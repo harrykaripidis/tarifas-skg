@@ -1,4 +1,5 @@
 @echo off
+cd /d "%~dp0"
 title Tarifas Thessaloniki (tarifas-skg)
 echo ============================================
 echo   Tarifas Thessaloniki - Local Launcher
@@ -22,8 +23,25 @@ if not exist node_modules (
     )
 )
 
+echo Preparing database...
+call node tools/db.mjs
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
+
+if not exist public\thessaloniki\pieces\first.json (
+    echo Generating Thessaloniki map pieces...
+    set "CITY_ID=thessaloniki"
+    call node tools/pieces.mjs
+    if errorlevel 1 (
+        pause
+        exit /b 1
+    )
+)
+
 echo Starting Thessaloniki city server (port 5191)...
-start "Tarifas City Server" cmd /k "set CITY_ID=thessaloniki&& npm run city"
+start "Tarifas City Server" cmd /k "cd /d "%~dp0" && set "CITY_ID=thessaloniki" && npm run city"
 
 timeout /t 4 /nobreak >nul
 

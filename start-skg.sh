@@ -7,6 +7,14 @@ if [ ! -d node_modules ]; then
   npm install
 fi
 
+echo "Preparing database..."
+node tools/db.mjs
+
+if [ ! -f public/thessaloniki/pieces/first.json ]; then
+  echo "Generating Thessaloniki map pieces..."
+  CITY_ID=thessaloniki node tools/pieces.mjs
+fi
+
 echo "Starting Thessaloniki city server (port 5191)..."
 CITY_ID=thessaloniki npm run city &
 CITY_PID=$!
