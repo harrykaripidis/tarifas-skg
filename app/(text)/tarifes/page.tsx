@@ -6,7 +6,7 @@ const YEAR = CHECKED.slice(0, 4);
 const euro = (v: number) => `${v.toFixed(v % 1 ? 2 : 0).replace('.', ',')}\u00a0€`, about = (v: number) => `${v.toFixed(1).replace('.', ',')}0\u00a0€`;
 const day = (s: string) => new Date(s).toLocaleDateString('el', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export const metadata: Metadata = shared(`Ταρίφες ταξί στην Αθήνα ${YEAR}: χιλιόμετρο, νύχτα, αεροδρόμιο`,
+export const metadata: Metadata = shared(`Ταρίφες ταξί στη Θεσσαλονίκη ${YEAR}: χιλιόμετρο, νύχτα, αεροδρόμιο`,
   `Σημαία ${euro(FLAG)}, ${euro(DAY)} το χιλιόμετρο, ${euro(NIGHT)} μετά τα μεσάνυχτα. Αεροδρόμιο – κέντρο ${euro(FLAT.day)} ή ${euro(FLAT.night)}. Δώρο Χριστουγέννων το 2026 δεν υπάρχει.`, '/tarifes');
 
 const PRICES: [string, string][] = [
@@ -22,7 +22,7 @@ const PRICES: [string, string][] = [
 export default function Page() {
   return (
     <main>
-      <h1>Πόσο κάνει το ταξί στην Αθήνα</h1>
+      <h1>Πόσο κάνει το ταξί στη Θεσσαλονίκη</h1>
       <p>Οι ταρίφες που ισχύουν από τις {day(SINCE)}, με τον ΦΠΑ. Τις ελέγξαμε στις {day(CHECKED)}.</p>
       <table>
         <tbody>{PRICES.map(([what, price]) => <tr key={what}><th scope="row">{what}</th><td>{price}</td></tr>)}</tbody>
@@ -41,7 +41,7 @@ export default function Page() {
       <h2>Έχει δώρο Χριστουγέννων το ταξί;</h2>
       <p>Τα Χριστούγεννα του 2026 όχι. Το υπουργείο Υποδομών και Μεταφορών το ξεκαθάρισε στις 15 Δεκεμβρίου: στις γιορτές δεν εισπράττεται δώρο και το κόμιστρο δεν αλλάζει. Φιλοδώρημα αφήνετε αν θέλετε. Αν ακούσατε και καλή ιστορία, το σκέφτεστε.</p>
       <h2>Και από την άλλη μεριά του ταξιμέτρου;</h2>
-      <p>Το Ταρίφας είναι παιχνίδι στον browser: οδηγείτε εσείς το ταξί, στην ίδια Αθήνα, με την ίδια σημαία και τις ίδιες ταρίφες. GPS δεν έχει. Η οδήγηση είναι δωρεάν.</p>
+      <p>Το Ταρίφας είναι παιχνίδι στον browser: οδηγείτε εσείς το ταξί, στην ίδια Θεσσαλονίκη, με την ίδια σημαία και τις ίδιες ταρίφες. GPS δεν έχει. Η οδήγηση είναι δωρεάν.</p>
       <p><a className="go" href="/?via=tarifes">Οδηγήστε ένα</a> <a href="/odigos">Πώς παίζεται</a></p>
       <h2>Πού τα βρήκαμε</h2>
       <p>Στο <a href={GAZETTE} rel="noopener">ΦΕΚ Β΄ 5674/18.09.2026</a> και, για το δώρο, στο <a href={MINISTRY} rel="noopener">έγγραφο του υπουργείου</a> που δημοσίευσε η ομοσπονδία των ταξί. Αν κάτι έχει αλλάξει από τότε, ισχύει αυτό που λέει το ΦΕΚ και όχι εμείς.</p>

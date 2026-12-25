@@ -6,9 +6,9 @@ import { latest } from '@/lib/updates';
 import '../../src/ui/style.css';
 
 export const metadata: Metadata = {
-  ...shared('Ταρίφας: οδηγείτε ταξί στην αληθινή Αθήνα', ABOUT, '/'),
+  ...shared('Ταρίφας: οδηγείτε ταξί στην αληθινή Θεσσαλονίκη', ABOUT, '/'),
   // what a search engine shows: nobody there knows yet that this is a game
-  title: 'Ταρίφας: το παιχνίδι που σας κάνει ταξιτζή στην Αθήνα',
+  title: 'Ταρίφας: το παιχνίδι που σας κάνει ταξιτζή στη Θεσσαλονίκη',
   description: 'Ο πελάτης θέλει Κυψέλη. GPS δεν έχει, κομπολόι έχει. Τα άλλα ταξί τα οδηγούν παίκτες. Ανοίγει στον browser, χωρίς κατέβασμα, και οδηγείτε δωρεάν.',
   appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: NAME },
 };
