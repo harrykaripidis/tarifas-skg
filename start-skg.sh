@@ -14,4 +14,4 @@ trap "kill $CITY_PID 2>/dev/null || true" EXIT
 
 sleep 2
 echo "Starting web app at http://localhost:5180/thessaloniki ..."
-npm run dev
+npx next dev -H localhost -p 5180

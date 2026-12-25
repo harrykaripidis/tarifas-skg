@@ -31,5 +31,5 @@ echo Opening http://localhost:5180/thessaloniki ...
 start "" "http://localhost:5180/thessaloniki"
 
 echo Starting web app (port 5180)...
-call npm run dev
+call npx next dev -H localhost -p 5180
 pause
