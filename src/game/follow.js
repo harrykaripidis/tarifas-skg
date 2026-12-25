@@ -28,19 +28,7 @@ export class Follow {
     this.hide();
   }
   /** Every frame of a shift. taken: what is new in the game stands in its place (updates.js). */
-  update(dt, game, taken) {
-    if (this.on) return void (((this.left -= dt) <= 0 || game.onair.soon) && this.hide());
-    if (this.told || this.opened) return;
-    if (this.record.there) (this.secs += dt), (this.unsaved += dt);
-    if (this.unsaved > EVERY) this.save();
-    this.calm = this.secs >= AFTER && lull(game) && !taken ? this.calm + dt : 0;
-    if (this.calm < CALM) return;
-    this.told = true;
-    this.save();
-    this.left = SHOWN;
-    this.show((this.on = true));
-    this.seen('drive');
-  }
+  update() {}
   hide() {
     if (this.on) this.show((this.on = false));
   }

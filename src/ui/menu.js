@@ -20,7 +20,7 @@ const MAIL = 'hello@tarifas.cab', TWITTER = 'christosporios';
 const CAB = '<svg aria-hidden="true" viewBox="0 0 92 36"><rect class="lamp" x="41" width="15" height="6" rx="1.4"/><path fill-rule="evenodd" d="M3 28c-1.6-7 .6-10.5 5.5-11.6L24 13.8C30 8 36 5.5 45 5.5h8c8.5 0 13.5 3 18.5 8.6l12 2.2c4.5 1 6 4 6 8.2 0 1.8-.5 3.5-1.5 3.5H80a9 9 0 0 0-17 0H31a9 9 0 0 0-17 0H3ZM31 14.3h13V9c-6 .2-9.5 1.8-13 5.3Zm17 0h18.5C63 10.6 59 9 53 9h-5v5.3Z"/><circle cx="22.5" cy="29.7" r="6.3"/><circle cx="71.5" cy="29.7" r="6.3"/></svg><small aria-hidden="true"></small>';
 const WORN = 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.';
 /** What the cab has in tow, once there is room behind it: our Instagram. With thumbs only its name: a link would take them away from a page that is still loading. */
-const TOW = `${TOUCH ? '<span' : `<a href="${PAGE}" target="_blank" rel="me noopener"`} class="tow" aria-label="Instagram: @${INSTAGRAM}"><svg viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" rx="4"/><circle cx="8" cy="8" r="3.3"/><path d="M11.9 4.1h.01"/></svg>@${INSTAGRAM}</${TOUCH ? 'span' : 'a'}>`, ROOM = 0.5;
+const TOW = '', ROOM = 0.5;
 
 const BLANK = '<button class="tick"><span><b>&nbsp;</b><i>&nbsp;<br>&nbsp;</i></span><em></em></button>'; // keeps the room until the server has said what there is
 const HOW = `<div class="page"><h2>Πώς παίζεται</h2><ol>
@@ -91,7 +91,7 @@ export class Menu {
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <section class="offer"><div class="tickets two">${BLANK}${BLANK}</div></section>
         <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a>${last ? '<a href="/nea" data-page="news">Τα νέα</a>' : ''}<button data-page="code">Έχω κωδικό</button><button data-page="own" hidden>Τα κλειδιά σας</button><button class="who"></button></nav>
-        <p class="foot"><a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a> <a class="insta" href="${PAGE}" target="_blank" rel="me noopener">Instagram</a> <a href="/diafimistite" target="_blank">Διαφημιστείτε</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a> <a href="mailto:${MAIL}">${MAIL}</a></p></div>
+        <p class="foot"><a href="/diafimistite" target="_blank">Διαφημιστείτε</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a> <a href="mailto:${MAIL}">${MAIL}</a></p></div>
       </div>
       ${CAN ? '<button class="help whole"></button>' : ''}
       <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
@@ -120,7 +120,7 @@ export class Menu {
       e.preventDefault();
       this.page(b.dataset.page, b);
     };
-    this.at('.insta').onclick = () => hud.onFollow?.('foot');
+    if (this.at('.insta')) this.at('.insta').onclick = () => hud.onFollow?.('foot');
     if (this.at('a.tow')) this.at('a.tow').onclick = () => hud.onFollow?.('load');
     this.at('.who').onclick = () => {
       driver.woman = !driver.woman;

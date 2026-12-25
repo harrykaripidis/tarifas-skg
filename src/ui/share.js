@@ -136,7 +136,7 @@ export async function receipt(hud, { ride, line }, note) {
     head: 'Στείλτε την σε φίλο', says: 'Όποιος έχει τον σύνδεσμο βλέπει αυτή την εικόνα και τίποτε άλλο.', alt: 'Η απόδειξη της κούρσας', shape: '1200 / 630',
     todo: TOUCH
       ? [[navigator.share ? 'Στείλτε την' : 'Αντιγραφή συνδέσμου', navigator.share ? friend : copied, navigator.share ? 'share' : 'link'], ...(whole ? [['Εικόνα για story', story, 'story']] : [])]
-      : [['Αντιγραφή συνδέσμου', copied, 'link'], ['Στο Facebook', post('https://www.facebook.com/sharer/sharer.php', () => ({ u: link })), 'facebook'], ['Στο X', post('https://x.com/intent/post', () => ({ text, url: link })), 'x']],
+      : [['Αντιγραφή συνδέσμου', copied, 'link']],
   }, note);
   const from = performance.now();
   let code;

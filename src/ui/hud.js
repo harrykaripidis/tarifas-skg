@@ -33,7 +33,7 @@ export class Hud {
     this.st = el('div', 'stats');
     this.rc = el('div', 'receipt');
     this.kb = el('div', 'keys', `<button class="help" aria-expanded="false">${cap('menu', '?')}<span class="for-keys">Πλήκτρα</span><span class="for-pad">Κουμπιά</span></button><a class="onair" target="_blank" rel="noopener" hidden></a>` +
-      `<a class="onair insta" href="${PAGE}" target="_blank" rel="me noopener" hidden><kbd>O</kbd><i>Ακολουθήστε αυτό το ταξί στο <span>Instagram</span></i></a><a class="onair insta update" target="_blank" hidden></a><div class="hint"></div>`);
+      `<a class="onair insta update" target="_blank" hidden></a><div class="hint"></div>`);
     this.hint = this.kb.lastChild;
     this.hp = el('div', 'allkeys', `<div class="for-keys">${keyList()}</div><div class="for-pad">${buttonList()}</div>`);
     this.kb.firstChild.onclick = () => (this.kb.firstChild.blur(), this.help());
@@ -259,14 +259,10 @@ export class Hud {
     this.opens(a, () => this.onVisit?.());
   }
   /** Our Instagram, after a long drive: a line like that, and the same key. on: whether it stands there. */
-  follow(on) {
-    const a = this.kb.children[2];
-    a.hidden = !on;
-    this.opens(a, () => this.onFollow?.('drive'));
-  }
+  follow() {}
   /** What is new in the game, in the same place (game/updates.js). late: this page was open before that and has to be loaded again to have it, which is what one press does. Otherwise it opens the page about it. */
   update(what) {
-    const a = this.kb.children[3];
+    const a = this.kb.querySelector('a.update');
     a.hidden = !what;
     if (!what) return;
     a.classList.toggle('late', what.late);

@@ -4,9 +4,9 @@ export default {
   of: 'ΘΕΣΣΑΛΟΝΙΚΗΣ', council: 'ΘΕΣΣΑΛΟΝΙΚΗΣ',
   /** The middle of the world, x = z = 0: Πλατεία Αριστοτέλους. */
   lat: 40.6325, lon: 22.9407,
-  /** Kordelio and Evosmos to Panorama, down to the airport. One sheet, with the sea in it. See athens/city.js. */
-  x0: -5250, z0: -6750,
-  centre: { sheet: [0, 0, 55, 82], far: [1625, 3500, 3] },
+  /** Port, Mylos, Ampelokipoi, Ano Poli, Sykies to Toumba, Charilaou, Pylaia, and south to Voulgari/Kalamaria. One sheet, with the sea in it. See athens/city.js. */
+  x0: -3250, z0: -3250,
+  centre: { sheet: [0, 0, 32, 34], far: [750, 1000, 5] },
   south: null,
   yard: () => false,
   sea: true,

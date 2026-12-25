@@ -9,8 +9,9 @@ import { Game } from '../game';
 const { is, path } = SIGNS.thessaloniki, ABOUT = about(is), COLOURS = Object.fromEntries(Object.entries(CITIES.thessaloniki.poster).map(([k, v]) => [`--${k}`, v])); // those of its cabs
 
 export async function generateMetadata(): Promise<Metadata> {
-  if (!(await opened()).includes('thessaloniki')) return { robots: { index: false, follow: false } };
-  return { ...shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${is}`, ABOUT, path), title: `${NAME}: το παιχνίδι που σας κάνει ταξιτζή στη ${is}` };
+  const title = `${NAME}: το παιχνίδι που σας κάνει ταξιτζή στη ${is}`;
+  if (!(await opened()).includes('thessaloniki')) return { title, robots: { index: false, follow: false } };
+  return { ...shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${is}`, ABOUT, path), title };
 }
 
 /** Thessaloniki. Until it opens nobody else hears that there is one. */
