@@ -3,6 +3,12 @@
 A game about driving a cab in **Thessaloniki** (and Athens), on the real OpenStreetMap map of the city. Half of it is driving, half is telling passengers stories that never happened. Forked from [`christosporios/tarifas`](https://github.com/christosporios/tarifas).
 
 ```bash
+# Quick start (starts both web app and Thessaloniki city server):
+# Windows: double-click start-windows.bat
+# Linux/macOS:
+./start-skg.sh
+
+# Or manually in two terminals:
 npm install
 npm run dev                         # http://localhost:5180/thessaloniki
 CITY_ID=thessaloniki npm run city   # in a second window: Thessaloniki multiplayer server (port 5191)
