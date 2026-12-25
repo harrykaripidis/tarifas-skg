@@ -1,6 +1,28 @@
-# Ταρίφας
+# Ταρίφας Θεσσαλονίκη (`tarifas-skg`)
 
-A game about driving a cab in Athens, on the real map of the city. Half of it is driving, half is telling passengers stories that never happened.
+A game about driving a cab in **Thessaloniki** (and Athens), on the real OpenStreetMap map of the city. Half of it is driving, half is telling passengers stories that never happened. Forked from [`christosporios/tarifas`](https://github.com/christosporios/tarifas).
+
+```bash
+npm install
+npm run dev                         # http://localhost:5180/thessaloniki
+CITY_ID=thessaloniki npm run city   # in a second window: Thessaloniki multiplayer server (port 5191)
+```
+
+For solo testing without the city server: `http://localhost:5180/thessaloniki?alone`.
+
+## Thessaloniki (`public/thessaloniki/`)
+
+- **Map bounds:** Port, Mylos, Vardaris, Railway Station, Ampelokipoi, Neapoli, Sykies, Ano Poli/Kastra, Centre, **Toumba (Upper/Lower Toumba & Toumba Stadium)**, Charilaou, Depot, Voulgari, and Kalamaria edge (`32×34` chunks, `8×8.5 km` centered on Aristotelous Square).
+- **Fetch raw OSM + DEM data:** `node tools/fetch-thessaloniki.mjs` (downloads into `data/thessaloniki/`).
+- **Build map:** `CITY_ID=thessaloniki node tools/build-thessaloniki.mjs` (generates `public/thessaloniki/map/` including 730 chunks, 53k+ buildings, 17,475 road segments, 774 OASTH bus stops, 55 famous destinations, 15 OSM 3D landmarks, and a custom **3D Toumba Stadium**).
+- **Build map pieces:** `CITY_ID=thessaloniki node tools/pieces.mjs` (cuts `public/thessaloniki/pieces/`).
+- **Seafront leveling:** Flattens the DEM strip along Leoforos Nikis (`1.5 m`) so coastal roads have smooth cross-slopes instead of building-height cliffs.
+- **City config & roads:** `src/cities/thessaloniki/city.js`, `src/cities/thessaloniki/roads.js`, `src/cities/thessaloniki/talk.js` (2,258 pre-recorded Thessaloniki voice clips in `public/spoken/`).
+- **Branding:** Social media links/popups (Instagram, Twitter/X, Facebook) removed from the UI, and site metadata/copy updated to Thessaloniki.
+
+---
+
+### Original README (Upstream)
 
     npm install
     npm run dev        # http://localhost:5180, and http://localhost:5180/admin
