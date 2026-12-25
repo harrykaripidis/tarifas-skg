@@ -23,9 +23,9 @@ if not exist node_modules (
 )
 
 echo Starting Thessaloniki city server (port 5191)...
-start "Tarifas City Server" cmd /k "set CITY_ID=thessaloniki && npm run city"
+start "Tarifas City Server" cmd /k "set "CITY_ID=thessaloniki" && npm run city"
 
-timeout /t 2 /nobreak >nul
+timeout /t 4 /nobreak >nul
 
 echo Opening http://localhost:5180/thessaloniki ...
 start "" "http://localhost:5180/thessaloniki"
