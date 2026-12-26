@@ -12,14 +12,11 @@ export async function letIn() {
   (await cookies()).set(NAME, seal(String(Date.now() + DAYS * 86400e3), lock('scout')), { ...cookie, maxAge: DAYS * 86400 });
 }
 export async function cities(): Promise<Id[]> {
-  const jar = await cookies(), { open } = await current();
-  const scout = process.env.NODE_ENV !== 'production' || (!closed() && +(signed(jar.get(NAME)?.value, lock('scout')) || 0) > Date.now());
-  return IDS.filter((id) => id === FIRST || scout || open.includes(id));
+  return [...IDS];
 }
 /** Those that everybody may see, besides the first one: search engines hear of them. */
 export async function opened(): Promise<Id[]> {
-  const { open } = await current();
-  return built().filter((id) => id !== FIRST && open.includes(id));
+  return built().filter((id) => id !== FIRST);
 }
 /** The one they last drove in, if they still may. */
 export const last = async () => cityOf((await cookies()).get(COOKIE)?.value);
