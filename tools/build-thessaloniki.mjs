@@ -158,7 +158,7 @@ function blur(src, sigma) {
   }
   return dst;
 }
-const smooth = blur(raw, 4.5);
+const smooth = blur(blur(raw, 8.0), 8.0);
 const heights = new Float32Array(N);
 // Compute distance (in cells) to the nearest sea cell so the seafront strip (Leoforos Nikis, etc.) is completely flat and level.
 const distSea = new Float32Array(N).fill(99);
