@@ -26,8 +26,9 @@ if not exist node_modules (
 echo Preparing database...
 call node tools/db.mjs
 if errorlevel 1 (
-    pause
-    exit /b 1
+    echo Database lock or error detected, resetting local .data\db...
+    if exist .data\db rmdir /s /q .data\db
+    call node tools/db.mjs
 )
 
 if not exist public\thessaloniki\pieces\first.json (

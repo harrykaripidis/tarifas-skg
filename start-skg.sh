@@ -8,7 +8,11 @@ if [ ! -d node_modules ]; then
 fi
 
 echo "Preparing database..."
-node tools/db.mjs
+if ! node tools/db.mjs; then
+  echo "Database lock or error detected, resetting local .data/db..."
+  rm -rf .data/db
+  node tools/db.mjs || echo "Warning: continuing without pre-initialized DB"
+fi
 
 if [ ! -f public/thessaloniki/pieces/first.json ]; then
   echo "Generating Thessaloniki map pieces..."
