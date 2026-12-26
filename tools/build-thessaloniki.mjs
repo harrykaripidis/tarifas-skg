@@ -166,10 +166,10 @@ for (let j = 0; j < HNZ; j++) {
   for (let i = 0; i < HNX; i++) {
     if (wet[j * HNX + i]) {
       distSea[j * HNX + i] = 0;
-      for (let dj = -6; dj <= 6; dj++) {
+      for (let dj = -14; dj <= 14; dj++) {
         const nj = j + dj;
         if (nj < 0 || nj >= HNZ) continue;
-        for (let di = -6; di <= 6; di++) {
+        for (let di = -14; di <= 14; di++) {
           const ni = i + di;
           if (ni < 0 || ni >= HNX) continue;
           const d = Math.hypot(di, dj);
@@ -186,10 +186,10 @@ for (let i = 0; i < N; i++) {
     continue;
   }
   const h = Math.max(1.5, smooth[i] + 0.5);
-  // Keep everything within ~50m (2 cells) of the sea flat at 1.5m, then blend smoothly up to ~150m (6 cells)
-  if (distSea[i] <= 2) heights[i] = 1.5;
-  else if (distSea[i] < 6) {
-    const t = (distSea[i] - 2) / 4;
+  // Keep everything within ~150m (6 cells) of the sea flat at 1.5m, then blend smoothly up to ~350m (14 cells)
+  if (distSea[i] <= 6) heights[i] = 1.5;
+  else if (distSea[i] < 14) {
+    const t = (distSea[i] - 6) / 8;
     const s = t * t * (3 - 2 * t);
     heights[i] = 1.5 * (1 - s) + h * s;
   } else {
@@ -584,6 +584,22 @@ for (const e of els.values()) {
   if (ring.length >= 3 && Math.abs(G.ringArea(ring)) > 40) parks.push({ ring, kind });
 }
 log('parks', parks.length, 'trees', trees.length, 'pois', pois.length);
+
+// Never let a cell under a drivable street dip into the sea (0m): keep it at 1.5m minimum.
+for (const e of edges) {
+  if (e.cls > 4) continue;
+  for (const [x, z] of e.pts) {
+    const ci = Math.round((x - GX) / G.CELL), cj = Math.round((z - GZ) / G.CELL);
+    for (let dj = -1; dj <= 1; dj++) {
+      for (let di = -1; di <= 1; di++) {
+        const i = ci + di, j = cj + dj;
+        if (i >= 0 && i < HNX && j >= 0 && j < HNZ && heights[j * HNX + i] < 1.5) {
+          heights[j * HNX + i] = 1.5;
+        }
+      }
+    }
+  }
+}
 
 // Gentle slopes on streets
 log('streets softened:', gentle(heights, streetsOf(graph()), { sheet: GRID }));
