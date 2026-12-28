@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="bannerTitle bannerDesc">
+  <title id="bannerTitle">Ταρίφας Θεσσαλονίκη — Tarifas Thessaloniki</title>
+  <desc id="bannerDesc">A taxi game on the real map of Thessaloniki. Made by Harris Karipidis.</desc>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8f2e3"/>
+      <stop offset="0.55" stop-color="#efe6cf"/>
+      <stop offset="1" stop-color="#e7d9b9"/>
+    </linearGradient>
+    <clipPath id="cardClip">
+      <rect x="16" y="16" width="1248" height="288" rx="26"/>
+    </clipPath>
+    <clipPath id="mapClip">
+      <rect x="830" y="36" width="394" height="242" rx="20"/>
+    </clipPath>
+  </defs>
+
+  <!-- Warm paper card -->
+  <g clip-path="url(#cardClip)">
+    <rect x="16" y="16" width="1248" height="288" fill="url(#paper)"/>
+    <circle cx="70" cy="20" r="210" fill="#ffc400" opacity="0.07"/>
+    <circle cx="790" cy="320" r="190" fill="#0b2f78" opacity="0.05"/>
+
+    <!-- Taxi checker band along the bottom -->
+    <rect x="16" y="288" width="1248" height="16" fill="#0b2f78"/>
+    <g fill="#ffc400">
+      <rect x="16" y="288" width="16" height="16"/>
+      <rect x="48" y="288" width="16" height="16"/>
+      <rect x="80" y="288" width="16" height="16"/>
+      <rect x="112" y="288" width="16" height="16"/>
+      <rect x="144" y="288" width="16" height="16"/>
+      <rect x="176" y="288" width="16" height="16"/>
+      <rect x="208" y="288" width="16" height="16"/>
+      <rect x="240" y="288" width="16" height="16"/>
+      <rect x="272" y="288" width="16" height="16"/>
+      <rect x="304" y="288" width="16" height="16"/>
+      <rect x="336" y="288" width="16" height="16"/>
+      <rect x="368" y="288" width="16" height="16"/>
+      <rect x="400" y="288" width="16" height="16"/>
+      <rect x="432" y="288" width="16" height="16"/>
+      <rect x="464" y="288" width="16" height="16"/>
+      <rect x="496" y="288" width="16" height="16"/>
+      <rect x="528" y="288" width="16" height="16"/>
+      <rect x="560" y="288" width="16" height="16"/>
+      <rect x="592" y="288" width="16" height="16"/>
+      <rect x="624" y="288" width="16" height="16"/>
+      <rect x="656" y="288" width="16" height="16"/>
+      <rect x="688" y="288" width="16" height="16"/>
+      <rect x="720" y="288" width="16" height="16"/>
+      <rect x="752" y="288" width="16" height="16"/>
+      <rect x="784" y="288" width="16" height="16"/>
+      <rect x="816" y="288" width="16" height="16"/>
+      <rect x="848" y="288" width="16" height="16"/>
+      <rect x="880" y="288" width="16" height="16"/>
+      <rect x="912" y="288" width="16" height="16"/>
+      <rect x="944" y="288" width="16" height="16"/>
+      <rect x="976" y="288" width="16" height="16"/>
+      <rect x="1008" y="288" width="16" height="16"/>
+      <rect x="1040" y="288" width="16" height="16"/>
+      <rect x="1072" y="288" width="16" height="16"/>
+      <rect x="1104" y="288" width="16" height="16"/>
+      <rect x="1136" y="288" width="16" height="16"/>
+      <rect x="1168" y="288" width="16" height="16"/>
+      <rect x="1200" y="288" width="16" height="16"/>
+      <rect x="1232" y="288" width="16" height="16"/>
+    </g>
+  </g>
+
+  <!-- Text block -->
+  <g font-family="Arial, Helvetica, sans-serif">
+    <rect x="64" y="42" width="300" height="30" rx="15" fill="#ffc400"/>
+    <text x="214" y="62" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="2.4" fill="#0b2f78">THESSALONIKI · GREECE</text>
+
+    <text x="64" y="136" font-size="54" font-weight="800" letter-spacing="0.5" fill="#0b2f78">ΤΑΡΙΦΑΣ ΘΕΣΣΑΛΟΝΙΚΗ</text>
+    <text x="66" y="174" font-size="22" font-weight="700" letter-spacing="5" fill="#b4691d">TARIFAS THESSALONIKI</text>
+    <text x="66" y="210" font-size="20" fill="#2c3a57">A taxi game on the real map of Thessaloniki</text>
+
+    <!-- Credit -->
+    <rect x="64" y="234" width="292" height="42" rx="21" fill="#0b2f78"/>
+    <circle cx="90" cy="255" r="5" fill="#ffc400"/>
+    <a href="https://github.com/harrykaripidis" target="_blank">
+      <text x="226" y="261" text-anchor="middle" font-size="18" font-weight="700" fill="#f8f2e3">Made by Harris Karipidis</text>
+    </a>
+  </g>
+
+  <!-- Map card with taxi -->
+  <rect x="830" y="36" width="394" height="242" rx="20" fill="#f9f4e6"/>
+  <g clip-path="url(#mapClip)">
+    <!-- Faded streets -->
+    <g fill="none" stroke="#e7dbb9" stroke-linecap="round">
+      <path d="M 832 84 L 1226 112" stroke-width="8"/>
+      <path d="M 852 146 L 1226 62" stroke-width="8"/>
+      <path d="M 902 280 L 972 34" stroke-width="8"/>
+      <path d="M 1012 280 L 1058 34" stroke-width="8"/>
+      <path d="M 1110 280 L 1142 34" stroke-width="8"/>
+      <path d="M 832 190 L 1226 176" stroke-width="4"/>
+      <path d="M 944 280 L 1000 34" stroke-width="4"/>
+      <path d="M 1076 280 L 1100 34" stroke-width="4"/>
+    </g>
+    <!-- Sea corner -->
+    <path d="M 1168 280 Q 1176 250 1206 244 Q 1218 242 1230 246 L 1230 280 Z" fill="#c6dbea"/>
+    <!-- Dashed route -->
+    <path d="M 862 96 C 918 64 956 106 1000 82 S 1082 62 1118 90" fill="none" stroke="#e2934a" stroke-width="5" stroke-linecap="round" stroke-dasharray="10 9"/>
+    <circle cx="862" cy="96" r="8" fill="#0b2f78" stroke="#f9f4e6" stroke-width="3"/>
+    <circle cx="1118" cy="90" r="8" fill="#ffc400" stroke="#0b2f78" stroke-width="3"/>
+
+    <!-- Ground shadow -->
+    <ellipse cx="1027" cy="252" rx="172" ry="12" fill="#0b2f78" opacity="0.14"/>
+    <line x1="848" y1="259" x2="1206" y2="259" stroke="#d9c9a3" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Taxi body -->
+    <path d="M 868 224 Q 868 230 876 230 L 1180 230 Q 1188 230 1188 224 L 1188 204 Q 1186 187 1170 181 L 1146 175 L 1116 136 Q 1104 120 1086 120 L 1022 120 Q 1004 120 994 132 L 954 175 L 894 183 Q 870 188 868 204 Z" fill="#0b2f78"/>
+
+    <!-- White roof sign -->
+    <rect x="1018" y="94" width="72" height="26" rx="7" fill="#ffc400" stroke="#0b2f78" stroke-width="3"/>
+    <text x="1054" y="112" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="1" fill="#0b2f78">TAXI</text>
+
+    <!-- Windows -->
+    <path d="M 966 172 L 998 136 Q 1002 132 1010 132 L 1040 132 L 1040 172 Z" fill="#e8f0f8"/>
+    <path d="M 1052 132 L 1082 132 Q 1092 132 1100 143 L 1118 172 L 1052 172 Z" fill="#e8f0f8"/>
+
+    <!-- Checker stripe -->
+    <g fill="#f0f0ec">
+      <rect x="896" y="190" width="14" height="14"/>
+      <rect x="924" y="190" width="14" height="14"/>
+      <rect x="952" y="190" width="14" height="14"/>
+      <rect x="980" y="190" width="14" height="14"/>
+      <rect x="1008" y="190" width="14" height="14"/>
+      <rect x="1036" y="190" width="14" height="14"/>
+      <rect x="1064" y="190" width="14" height="14"/>
+      <rect x="1092" y="190" width="14" height="14"/>
+      <rect x="1120" y="190" width="14" height="14"/>
+    </g>
+
+    <!-- Lights -->
+    <ellipse cx="874" cy="202" rx="7" ry="6" fill="#ffc400"/>
+    <rect x="1179" y="196" width="9" height="11" rx="3" fill="#e2934a"/>
+
+    <!-- Wheels -->
+    <g>
+      <circle cx="924" cy="232" r="26" fill="#14213d"/>
+      <circle cx="924" cy="232" r="12" fill="#c9d3e0"/>
+      <circle cx="924" cy="232" r="5" fill="#0b2f78"/>
+      <circle cx="1128" cy="232" r="26" fill="#14213d"/>
+      <circle cx="1128" cy="232" r="12" fill="#c9d3e0"/>
+      <circle cx="1128" cy="232" r="5" fill="#0b2f78"/>
+    </g>
+  </g>
+  <rect x="830.5" y="36.5" width="393" height="241" rx="20" fill="none" stroke="#d9c9a3" stroke-width="1.5"/>
+</svg>

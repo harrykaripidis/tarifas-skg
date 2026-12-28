@@ -1,4 +1,10 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="Ταρίφας Θεσσαλονίκη (Tarifas Thessaloniki) — a taxi game on the real map of Thessaloniki. Made by Harris Karipidis." width="100%">
+</p>
+
 # Ταρίφας Θεσσαλονίκη (`tarifas-skg`)
+
+Made by **[Harris Karipidis](https://github.com/harrykaripidis)**.
 
 A game about driving a cab in **Thessaloniki** (and Athens), on the real OpenStreetMap map of the city. Half of it is driving, half is telling passengers stories that never happened. Fork of [`christosporios/tarifas`](https://github.com/christosporios/tarifas), kept up to date with upstream.
 
@@ -40,7 +46,7 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 
 The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells everybody where the others are. `npm run robots -- --n 120` fills it with pretend drivers, `CITY_LICENCES=1 npm run city` lets one person with two browsers try the queue, and `http://localhost:5180/?alone` plays without it (only at home, for tests and screenshots). `npm test` runs the tests of the city and of how the other cabs move.
 
-`deploy/` puts everything on a server of our own. `first-boot.sh` goes into the "user data" of a new droplet, which then puts every new commit of its branch online by itself (`up.sh`), next to the old one and without a gap; `up.sh back` returns to the one before. A change of the database may only add something: see «Zero downtime» in `docs/multiplayer.md`. The game is at www.tarifas.cab. Vercel has only its DNS. Keys and passwords are in `/srv/env` on the server (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD`); after changing them: `rm /srv/tried && systemctl start follow`. For payments put `STRIPE_SECRET_KEY` there (first a test key): `up.sh` then tells Stripe where to send word of them, and adds `STRIPE_WEBHOOK_SECRET` itself. With `STRIPE_PUBLISHABLE_KEY` as well, people pay without leaving the game, and with `RESEND_API_KEY` they get their code by email too, and whoever has an account in `/admin` gets their link.
+`deploy/` puts everything on a server of our own. `first-boot.sh` goes into the "user data" of a new droplet, which then puts every new commit of its branch online by itself (`up.sh`), next to the old one and without a gap; `up.sh back` returns to the one before. A change of the database may only add something: see «Zero downtime» in `docs/multiplayer.md`. In this fork the game runs solo on Vercel at <https://tarifas-skg.vercel.app/thessaloniki>. Keys and passwords are in `/srv/env` on the server (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD`); after changing them: `rm /srv/tried && systemctl start follow`. For payments put `STRIPE_SECRET_KEY` there (first a test key): `up.sh` then tells Stripe where to send word of them, and adds `STRIPE_WEBHOOK_SECRET` itself. With `STRIPE_PUBLISHABLE_KEY` as well, people pay without leaving the game, and with `RESEND_API_KEY` they get their code by email too, and whoever has an account in `/admin` gets their link.
 
 ## Where things are
 
