@@ -6,7 +6,7 @@ globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.location ??= { search: '' };
 globalThis.devicePixelRatio ??= 1;
 globalThis.document ??= { body: { classList: { add() {}, contains: () => false } }, createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
-const { PaperMap, rose } = await import('./hud.js'), { Overview } = await import('./overview.js');
+const { PaperMap, chart, openZoom, rose, SMALL } = await import('./hud.js'), { Overview } = await import('./overview.js');
 
 const W = 800, H = 600, WHERE = 'Είστε εδώ';
 /** A canvas context that remembers what was drawn on it. */
@@ -106,4 +106,24 @@ test('on the big map in /admin the compass sits in the lower corner, clear of it
   assert.ok(gLog.some(([k, x, y]) => k === 'translate' && x === W - r - 12 && y === H - r - 12));
   assert.ok(gLog.some(([k, t]) => k === 'fillText' && t === 'N'));
   assert.ok(!said(gLog, WHERE), 'nobody is "you" there');
+});
+test('the map opens with the side streets of the part on it, and a whole village of them is drawn in a few paths', () => {
+  for (const h of [390, 720, 950, 1440]) assert.ok(openZoom(h) > SMALL, `side streets on the map at ${h} px high`);
+  const nav = { ...EMPTY(), edges: Array.from({ length: 150 }, (_, i) => ({ cls: 4, hw: 3, len: 80, name: 0, pts: [[-1000 + i * 10, 0], [-920 + i * 10, 0]] })), names: [['', '']] };
+  const draw = (k) => { const log = []; chart(pen(log), nav, { x: 0, z: 0, k }, [W, H], {}); return log; };
+  const side = (log) => log.filter(([k, p, v]) => k === '=' && p === 'strokeStyle' && v === '#cfc4a8');
+  const log = draw(openZoom(720));
+  assert.ok(side(log).length, 'side streets drawn');
+  const strokes = log.filter(([k]) => k === 'stroke').length; // 3 paths for the 150 side streets, and the boundary of the city
+  assert.ok(strokes <= 4, `150 side streets go in 3 paths (got ${strokes} strokes with the boundary)`);
+  assert.ok(!side(draw(SMALL)).length, 'below the threshold the paper keeps only the avenues and the main streets');
+});
+test('at the zoom the map opens with, it asks for the side streets of the view too', () => {
+  const asked = [], m = Object.assign(Object.create(PaperMap.prototype), {
+    nav: { grown: 1 }, c: { clientWidth: 1100, clientHeight: 605 },
+    pieces: { hold: (name, spots) => (asked.push(...spots), Promise.resolve()) },
+  });
+  void m.fetch({ x: 9453, z: 11942, k: openZoom(720) });
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0].wide > 0 && asked[0].side > 0, 'both wide and side squares');
 });

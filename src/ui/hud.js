@@ -66,6 +66,12 @@ export class Hud {
     this.kick.onclick = () => (this.kick.blur(), this.onKick?.());
     this.kick.onpointerup = (e) => e.isPrimary || this.onKick?.(); // see choices
     this.jb.append(this.note, this.kick, this.new);
+    // A hidden button in the top left corner: nothing is drawn for it, and whoever knows it is there opens the teleport.
+    this.secret = el('button', 'secret');
+    this.secret.type = 'button';
+    this.secret.tabIndex = -1;
+    this.secret.setAttribute('aria-hidden', 'true');
+    root.append(this.secret);
   }
   /** under: the same in the player's language. */
   subtitle(text, who, secs, under) {
@@ -397,7 +403,9 @@ export class Hud {
   }
 }
 
-export const SMALL = 0.17, TINY = 0.05; // pixels to a metre: with fewer the map has no side streets, and with fewer than that only the avenues and the main streets
+export const SMALL = 0.1, TINY = 0.05; // pixels to a metre: with fewer the map has no side streets, and with fewer than that only the avenues and the main streets
+/** Pixels to a metre when the paper map opens: from top to bottom it shows 4.2 km, so the side streets of the part are on it even on a small screen. Never less than SMALL, so the map does not open without them. */
+export const openZoom = (height = innerHeight) => Math.max(SMALL * 1.15, height / 5000);
 /** The streets of a part of the city on paper, with the names that have room there. view: { x, z, k } its middle and how many pixels a metre gets. known: streets in red. shut: closed ones. taken: where
     no name should stand, [x, y, how far around it] in pixels, for a place that is given as { X, Z }. Returns where a place is on it, and the words on it: { X(x), Z(z), words }, each [x, y, half as wide, half as high, how far it is turned] in pixels. Also at the end of a film of a ride (src/clip/paint.js). */
 export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [], taken = () => [] }) {
@@ -428,15 +436,32 @@ export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [],
   const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
   const list = nav.edges.filter((e) => e && e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
   const width = (e) => Math.max([5.5, 5, 3.8, 2.8, 1.1, 0.8, 0.6][e.cls], e.hw * 2 * k * 0.8);
-  for (const pass of [0, 1])
-    for (const e of list) {
-      if (!pass && e.cls > 3) continue;
+  const colour = ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'];
+  const path = (e) => (g.beginPath(), e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b)))));
+  const stroke = (e) => (path(e), (g.lineWidth = width(e)), (g.strokeStyle = colour[e.cls]), g.stroke());
+  for (const e of list) if (e.cls < 4) {
+    path(e);
+    g.lineWidth = width(e) + 1.6;
+    g.strokeStyle = '#a58e63';
+    g.stroke();
+  }
+  for (const e of list) if (e.cls > 4) stroke(e);
+  // Side streets at the far view go together by width: a few long paths instead of thousands of small ones, so a phone keeps up with a whole village on the paper.
+  const batches = new Map();
+  for (const e of list) if (e.cls === 4) {
+    const w = Math.round(width(e) * 5) / 5, group = batches.get(w);
+    group ? group.push(e) : batches.set(w, [e]);
+  }
+  for (const [w, group] of batches) {
+    g.strokeStyle = colour[4];
+    g.lineWidth = w;
+    for (let i = 0; i < group.length; i += 64) {
       g.beginPath();
-      e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
-      g.lineWidth = width(e) + (pass ? 0 : 1.6);
-      g.strokeStyle = pass ? ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
+      for (const e of group.slice(i, i + 64)) e.pts.forEach(([a, b], j) => (j ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
       g.stroke();
     }
+  }
+  for (const e of list) if (e.cls < 4) stroke(e);
   // where they have driven, as far as the last passenger who paid
   g.strokeStyle = '#c8261b';
   g.lineWidth = Math.max(2.4, Math.min(4.5, k * 7));
@@ -689,7 +714,7 @@ export class PaperMap {
     this.atlas?.show();
     if (this.pinned?.el) this.pinned = null; // that no street goes there they have read
     if (this.car) this.turn();
-    this.view ??= this.mark ? this.both() : { ...this.part, k: Math.min(innerWidth, innerHeight) / 6200 };
+    this.view ??= this.mark ? this.both() : { ...this.part, k: openZoom() };
     this.draw();
     this.onOpen?.();
   }

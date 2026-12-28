@@ -40,6 +40,8 @@ import { People } from './actors/people.js';
 import { GAVE_UP, TOO_MUCH } from './ui/graphics.js';
 import { Atlas } from './ui/atlas.js';
 import { Hud, PaperMap } from './ui/hud.js';
+import { Teleport } from './ui/teleport.js';
+import { snapToRoad } from './game/teleport.js';
 import { Door } from './ui/door.js';
 import { APPLE, BELOW, choose, chosen, earn, FEW, FILMS, found, goesOn, half, HANDS, holds, LEAN, LEVEL, LEVELS, LIGHT, lower, meant, noFilm, PROVED, REAL_CARS, restart, restarted, shed, SMALL, spent, TRIAL, without, yields } from './level.js';
 import { joined } from './cab/joined.js';
@@ -479,8 +481,8 @@ others.onPalm = (c) => street.palms.show(c);
 traffic.onHonk = others.onHorn = (c) => sound.toot(Math.hypot(c.x - car.x, c.z - car.z));
 people.onScare = (p) => sound.say('Έι! Πρόσεχε!', castFor(p), true);
 
-function onRoad({ e, s }) {
-  if (car.land(nav, { e, s })) return;
+function onRoad({ e, s }, clear) {
+  if (car.land(nav, { e, s }, clear)) return;
   const [x, z, dx, dz] = nav.at(e, s, 1), off = e.fwd.at(-1); // the lane by the kerb
   car.place(x - dz * off, z + dx * off, Math.atan2(dz, dx));
 }
@@ -705,11 +707,12 @@ pad.put = (to) => ((car.lever = to), change(0, to));
 byHand();
 const OVER = -Math.PI; // over the right shoulder: the driver sits on the left
 const gaze = { yaw: 0, to: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 }, turning = new Turning(); // to: where the mouse, a key or somebody beside the cab has it, yaw: that and the turn
-let playing = false, wasReady = false;
+let playing = false, wasReady = false, teleport = null;
 picture.keep = () => playing && last.keep();
 hud.graphics.now = () => ({ level: about, share: view.scale / view.pace.most, short: view.scale < 0.95, fps: playing && 1000 / stats.ms });
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (teleport?.open) return; // the password field and the map have the keys
   if (/^(Arrow|Space)/.test(e.code) && playing && !hud.card) e.preventDefault();
   const louder = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key]; // what is printed on it: these keys are not in the same place everywhere
   if (louder && playing) return volume(louder);
@@ -776,6 +779,17 @@ const setLook = (on) => {
 };
 document.addEventListener('pointerlockchange', () => !document.pointerLockElement && gaze.free && setLook(false));
 map.onOpen = () => gaze.free && setLook(false); // the mouse is for the map now
+teleport = new Teleport(root, { nav, pieces, car, map, coast: () => CITY.coast(), onPick: teleportTo });
+hud.secret.onclick = () => {
+  hud.secret.blur();
+  if (!playing || door.open || hud.card || teleport.open) return;
+  keys.clear();
+  Object.assign(input, { gas: 0, brake: 0, steer: 0, hand: false });
+  if (map.open) map.toggle(false);
+  if (gaze.free) setLook(false);
+  record.input = performance.now();
+  teleport.ask();
+};
 /** The GPS and the blue lights are switched off and on by a press on them. more: pixels around them, for a finger. */
 const onIt = (it, { clientX, clientY }, more = 0) => {
   if (!it || !playing || map.open) return false;
@@ -824,6 +838,7 @@ function readInput(dt) {
   if (map.open) map.free(gas > 0.5 || Math.abs(steer) > 0.5);
   if (hud.card) hud.card.free(gas > 0.5 || Math.abs(steer) > 0.5);
   if (map.open || hud.card) gas = steer = 0;
+  if (teleport?.open) gas = brake = steer = 0;
   input.gas += (gas - input.gas) * Math.min(1, dt * 7);
   input.brake += (brake - input.brake) * Math.min(1, dt * 11);
   if (input.brake < 0.02) input.brake = 0;
@@ -835,7 +850,7 @@ function readInput(dt) {
   const wheel = pad.holds && !car.manual; // its brake only brakes, see cab/brakes.js
   if (wheel && !taught && foot.waits) (taught = true), hud.toast('Για όπισθεν πατήστε το φρένο δύο φορές γρήγορα', 6);
   input.stay = fares.state === 'boarding' || fares.state === 'paying' || handbrake.on || (wheel && !foot.back); // nobody rolls back while somebody is getting in or out
-  input.hand = on('ShiftLeft', 'ShiftRight') || handbrake.on || !!hud.card?.holds;
+  input.hand = on('ShiftLeft', 'ShiftRight') || handbrake.on || !!hud.card?.holds || !!teleport?.open;
   gaze.glance = on('KeyB') ? OVER : ((on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0)) * 1.2;
   if (pad.look) {
     if (!gaze.stick) tips.used('look');
@@ -897,6 +912,24 @@ async function go(spot, place) {
   traffic.anew(), people.anew(); // the streets that the others were on go now
   going = 0;
   city.most = 1;
+}
+/** The hidden teleport: loads the streets and the city there, puts the cab by the kerb of an open road with no speed, and the world settles round it. In the city of others, the page then says where it has gone: the server takes a jump it did not see coming after it insists for a moment. */
+function teleportTo(spot) {
+  if (!playing || !spot) return;
+  const { x, z } = spot;
+  void go({ x, z }, () => {
+    const on = snapToRoad(nav, x, z) || spot;
+    if (on?.e) {
+      const movers = [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid, ...street.onward.solid];
+      const clear = (px, pz) => !movers.some((m) => Math.hypot(m.x - px, m.z - pz) < 8 + m.len / 2);
+      onRoad({ e: on.e, s: on.s }, clear);
+    } else car.place(on.x, on.z, on.h || 0);
+    keys.clear();
+    Object.assign(input, { gas: 0, brake: 0, steer: 0, hand: false });
+    map.view = map.ring = map.pinned = null; // the next map opens where the cab is now
+    record.input = performance.now();
+    hud.toast(on?.street ? `Μετάβαση: ${on.street}` : 'Μετάβαση', 3);
+  });
 }
 /** again: the old shift goes on. Otherwise a new one starts from nothing. */
 function begin(again) {

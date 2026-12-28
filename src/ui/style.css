@@ -96,6 +96,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .playing .stats, .playing .keys, .playing .prompt { visibility: visible; }
 .credit { position: absolute; right: 12px; bottom: 8px; font-size: 11px; opacity: .72; text-shadow: 0 1px 3px #000; }
 .credit a { color: inherit; }
+.secret { position: absolute; left: 0; top: 0; z-index: 4; width: 26px; height: 26px; padding: 0; border: 0; background: transparent; opacity: 0; pointer-events: auto; cursor: default; -webkit-tap-highlight-color: transparent; }
+.secret:focus { outline: none; }
 .receipt { position: absolute; right: 26px; top: 50%; width: 300px; translate: 360px -50%; transition: translate .45s cubic-bezier(.2,.8,.2,1); background: #fbfaf5; color: var(--ink); padding: 18px 18px 14px; font: 13px/1.55 'Game euro', ui-monospace, "SF Mono", Menlo, monospace; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
 .receipt.on { translate: 0 -50%; }
 .receipt h2 { font: 600 12px ui-monospace, Menlo, monospace; letter-spacing: .14em; text-align: center; margin: 0 0 3px; opacity: .7; }
@@ -525,6 +527,29 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .spot button:hover { background: #fff; }
 .spot button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .error { position: absolute; inset: 0; display: grid; place-content: center; background: #0d1016; padding: 40px; max-width: none; text-align: center; }
+/* the hidden teleport: the password, then the paper map to pick where the cab goes */
+.teleport { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: rgba(11,13,17,.82); color: #f3eee0; font-family: var(--text); pointer-events: auto; }
+.teleport.on { display: grid; }
+.teleport [hidden] { display: none !important; }
+.teleport button { cursor: pointer; font-family: inherit; }
+.tp-pass { width: min(420px, 100%); padding: 24px 26px 18px; background: #16150f; box-shadow: 0 18px 60px rgba(0,0,0,.55); }
+.tp-pass h2, .tp-top h2 { margin: 0; color: #ffc400; font-size: 30px; font-weight: 900; letter-spacing: -.02em; }
+.tp-pass p { margin: 8px 0 0; font-size: 15px; line-height: 1.4; }
+.tp-pass form { display: grid; gap: 0; }
+.tp-pass .row { display: flex; margin-top: 16px; }
+.tp-pass input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 2px solid #fffdf4; border-right: 0; border-radius: 0; background: #fffdf4; color: #16150f; font: 700 19px var(--text); letter-spacing: .04em; }
+.tp-pass .row button { height: 48px; padding: 0 20px; border: 0; background: #ffc400; color: #16150f; font-size: 16px; font-weight: 800; }
+.tp-wrong { min-height: 1.3em; color: #ff9b86; font-size: 14px !important; }
+.tp-exit { justify-self: start; margin-top: 8px; padding: 6px 0; border: 0; background: none; color: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.tp-pick { width: min(1120px, 96vw); height: min(820px, 92vh); display: flex; flex-direction: column; gap: 10px; }
+.tp-top p { margin: 4px 0 0; font-size: 13px; opacity: .8; }
+.tp-map { flex: 1; min-height: 0; width: 100%; display: block; background: #efe6cf; box-shadow: 0 20px 70px rgba(0,0,0,.6); cursor: crosshair; touch-action: none; }
+.tp-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tp-where { flex: 1; min-width: 160px; margin: 0; font-size: 15px; font-weight: 600; }
+.tp-go { min-height: 46px; padding: 0 24px; border: 0; background: #ffc400; color: #16150f; font-size: 17px; font-weight: 900; }
+.tp-go:disabled { opacity: .4; cursor: default; }
+.tp-foot .tp-exit { margin-top: 0; }
+@media (max-width: 600px) { .tp-top h2 { font-size: 24px; } .tp-pick { height: 96vh; } }
 @media (prefers-reduced-motion: reduce) { .onair, .loud path { animation: none !important; } .onair:not(.insta) { box-shadow: 0 0 0 2px var(--cab); } }
 @media (prefers-reduced-motion: reduce) { .receipt, .map, .spot, .fold, .prompt, .hint { transition: none; } }
 
