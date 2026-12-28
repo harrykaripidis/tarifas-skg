@@ -135,3 +135,11 @@ Tick «Χρειάζεται ανανέωση της σελίδας» when a page
 **What we learn about a machine or about how somebody plays stands on `/aporrito`, and can be switched off there.** All of it goes through `note()` in `src/game/record.js`, which takes nothing once it is off (`src/allow.js`). The game itself asks nobody, before or during a ride. Everything new that is kept or sent, every new cookie, every company that gets something and everything new that the browser remembers has to go on that page, with how long it stays.
 
 **Whatever is in `/admin` Claude can do and see as well.** So a new page, number or button there gets its tool in `lib/mcp.ts` in the same pull request. `lib/mcp.test.ts` fails when an action of `app/admin/actions.ts` has no tool, or when a page reads something from `lib/` that no tool reads. What a page works out in the browser, as the map does, no test sees: think of it yourself. Rather a new tool with a name of its own than one more field in an old one: a Claude that is connected already hears of new tools within minutes, but goes on with the old form of those it knows, and sends what it does not know as text (`plain` in `lib/mcp.ts` understands that). A tool that is not `reads`, or that is marked `admins`, a reader's Claude neither sees nor can call. Only a person can log in, say who may come in and with which rights, let in another program, drive from a place on the map, listen to the drivers' voices and speak to them.
+
+## Licence
+
+Anybody may use, change and pass on this code, but not commercially: [PolyForm Noncommercial 1.0.0](LICENSE.md). Whoever passes it on passes this line on too:
+
+Required Notice: Copyright Christos Porios and the contributors to Ταρίφας (https://www.tarifas.cab)
+
+What comes from others keeps its own terms, whatever that licence says: the data of the maps (OpenStreetMap and Overture Maps, mostly ODbL; ESA WorldCover, CC BY 4.0), the fonts (`src/ui/fonts/LICENSE`, `src/world/fonts/LICENCES`), the photographs, models and signs that are CC0, and the packages from npm. Where each is used stands above.
