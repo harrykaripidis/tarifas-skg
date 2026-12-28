@@ -13,8 +13,9 @@
   closed by force.
 
   Examples:
-    start-friends.bat                          (auto: Cloudflare quick tunnel; serveo.net if Cloudflare DNS is slow)
-    start-friends.bat -Tunnel serveo           (force serveo.net over SSH - starts in seconds)
+    start-friends.bat                          (auto: Tailscale Funnel if logged in, else Cloudflare/serveo)
+    start-friends.bat -Tunnel tailscale        (stable https://<pc>.<tailnet>.ts.net URL via Tailscale Funnel, free)
+    start-friends.bat -Tunnel serveo           (force serveo.net over SSH; anonymous tunnels expire after 10 min!)
     start-friends.bat -Tunnel cloudflared      (force Cloudflare quick tunnel, wait as long as needed)
     start-friends.bat -Tunnel none             (local only: http://localhost:8080/thessaloniki)
     start-friends.bat -NoOpen                  (do not open the browser automatically)
@@ -25,7 +26,7 @@ param(
   [int]$ProxyPort = 8080,
   [int]$WebPort = 5180,
   [int]$CityPort = 5191,
-  [ValidateSet('auto', 'cloudflared', 'serveo', 'none')]
+  [ValidateSet('auto', 'tailscale', 'cloudflared', 'serveo', 'none')]
   [string]$Tunnel = 'auto',
   [int]$TunnelWait = 45,
   [int]$Licences = 0,
@@ -283,6 +284,44 @@ function Start-CloudflaredTunnel {
   return $c
 }
 
+function Get-TailscaleExe {
+  $cmd = Get-Command tailscale -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $p = 'C:\Program Files\Tailscale\tailscale.exe'
+  if (Test-Path -LiteralPath $p) { return $p }
+  return $null
+}
+
+function Start-TailscaleTunnel {
+  $ts = Get-TailscaleExe
+  if (-not $ts) { throw "Tailscale is not installed. Install it from https://tailscale.com/download/windows, sign in, then run: tailscale up --hostname=tarifas-skg --unattended" }
+  $raw = ''
+  try { $raw = (& $ts status --json 2>$null | Out-String) } catch {}
+  $st = $null
+  try { $st = $raw | ConvertFrom-Json } catch {}
+  if (-not $st -or $st.BackendState -ne 'Running') {
+    throw "Tailscale is not logged in. Run in a terminal: tailscale up --hostname=tarifas-skg --unattended (sign in at the printed link), then try again."
+  }
+  $hostName = ([string]$st.Self.DNSName).TrimEnd('.')
+  if (-not $hostName) { throw "Tailscale did not report a DNS name for this PC." }
+  Step "Enabling Tailscale Funnel for local port $ProxyPort (stable https://$hostName)..."
+  $out = (& $ts funnel --yes --bg "$ProxyPort" 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) {
+    if ($out -match 'access denied|permission|elevat|admin|administrator') {
+      throw "Tailscale Funnel needs an Administrator console on Windows. Run start-friends.bat from a terminal opened as Administrator (right-click Start > Terminal (Admin)), or enable it once in the Tailscale admin console. Details: $out"
+    }
+    if ($out -match 'funnel.*(not enabled|disabled)|enable.*funnel') {
+      $approve = [regex]::Match($out, 'https://login\.tailscale\.com/[^\s]+')
+      if ($approve.Success) { try { Start-Process $approve.Value } catch {} }
+      throw "Tailscale Funnel is not enabled on your tailnet yet. Approve it at $($approve.Value) (a browser tab was opened), then run start-friends again. Details: $out"
+    }
+    throw "tailscale funnel failed: $out"
+  }
+  $script:FunnelEnabled = $true
+  $url = "https://$hostName"
+  return @{ Name = 'tailscale'; Process = $null; Url = $url; Host = $hostName; Provider = 'tailscale' }
+}
+
 function Start-ServeoTunnel {
   $ssh = Get-Command ssh -ErrorAction SilentlyContinue
   if (-not $ssh) { return $null }
@@ -434,6 +473,8 @@ try {
   $public = $null
   if ($NoTunnel -or $Tunnel -eq 'none') {
     Step "Local-only mode: no public tunnel (http://localhost:$ProxyPort/thessaloniki)"
+  } elseif ($Tunnel -eq 'tailscale') {
+    $public = Start-TailscaleTunnel
   } elseif ($Tunnel -eq 'serveo') {
     $public = Start-ServeoTunnel
     if (-not $public) { throw "Could not start a serveo.net tunnel. Check your internet connection and that OpenSSH (ssh) is installed." }
@@ -445,35 +486,38 @@ try {
       throw "Cloudflare assigned $($public.Host) but its DNS record did not become visible. Try again, or run: start-friends.bat -Tunnel serveo"
     }
   } else {
-    $cf = $null
-    try { $cf = Start-CloudflaredTunnel } catch { Say "    Cloudflare quick tunnel failed: $($_.Exception.Message)" 'Yellow' }
-    if ($cf) {
-      Say "    Waiting for Cloudflare to publish $($cf.Host) in DNS..." 'DarkGray'
-      $published = Wait-Published -Tunnel $cf -TimeoutSec $TunnelWait
-      if ($published) {
-        $public = $cf
-      } elseif ($cf.Process.HasExited) {
-        Stop-ChildProcess $cf
-      } else {
-        Say "    Cloudflare's quick-tunnel DNS is slow right now (known Cloudflare issue: new trycloudflare.com names can take minutes to appear)." 'Yellow'
-        $sv = $null
-        try { $sv = Start-ServeoTunnel } catch { Say "    serveo.net tunnel failed: $($_.Exception.Message)" 'Yellow' }
-        if ($sv) {
-          Stop-ChildProcess $cf
-          $public = $sv
-          Say "    Using serveo.net for this session instead." 'Yellow'
-        } else {
-          Say "    serveo.net fallback is not available (ssh not found); continuing to wait for Cloudflare (up to 10 minutes)..." 'Yellow'
-          if (-not (Wait-Published -Tunnel $cf -TimeoutSec 600)) { throw "Cloudflare did not publish $($cf.Host) in DNS. Check your internet connection, or try again." }
+    try { $public = Start-TailscaleTunnel } catch { Say "    Tailscale Funnel not used: $($_.Exception.Message)" 'DarkGray' }
+    if (-not $public) {
+      $cf = $null
+      try { $cf = Start-CloudflaredTunnel } catch { Say "    Cloudflare quick tunnel failed: $($_.Exception.Message)" 'Yellow' }
+      if ($cf) {
+        Say "    Waiting for Cloudflare to publish $($cf.Host) in DNS..." 'DarkGray'
+        $published = Wait-Published -Tunnel $cf -TimeoutSec $TunnelWait
+        if ($published) {
           $public = $cf
+        } elseif ($cf.Process.HasExited) {
+          Stop-ChildProcess $cf
+        } else {
+          Say "    Cloudflare's quick-tunnel DNS is slow right now (known Cloudflare issue: new trycloudflare.com names can take minutes to appear)." 'Yellow'
+          $sv = $null
+          try { $sv = Start-ServeoTunnel } catch { Say "    serveo.net tunnel failed: $($_.Exception.Message)" 'Yellow' }
+          if ($sv) {
+            Stop-ChildProcess $cf
+            $public = $sv
+            Say "    Using serveo.net for this session instead." 'Yellow'
+          } else {
+            Say "    serveo.net fallback is not available (ssh not found); continuing to wait for Cloudflare (up to 10 minutes)..." 'Yellow'
+            if (-not (Wait-Published -Tunnel $cf -TimeoutSec 600)) { throw "Cloudflare did not publish $($cf.Host) in DNS. Check your internet connection, or try again." }
+            $public = $cf
+          }
         }
       }
-    }
-    if (-not $public) {
-      $sv = $null
-      try { $sv = Start-ServeoTunnel } catch { Say "    serveo.net tunnel failed: $($_.Exception.Message)" 'Yellow' }
-      if (-not $sv) { throw "Could not start a free tunnel (Cloudflare quick tunnel and serveo.net both failed). Check your internet connection." }
-      $public = $sv
+      if (-not $public) {
+        $sv = $null
+        try { $sv = Start-ServeoTunnel } catch { Say "    serveo.net tunnel failed: $($_.Exception.Message)" 'Yellow' }
+        if (-not $sv) { throw "Could not start a free tunnel (Cloudflare quick tunnel and serveo.net both failed). Check your internet connection." }
+        $public = $sv
+      }
     }
   }
 
@@ -564,7 +608,7 @@ try {
   Say '  Friends need: nothing to install - just open the link in a browser (phone or PC).' 'Gray'
   Say ''
   Say '  KEEP THIS WINDOW OPEN while you play. Press Ctrl+C to stop the game and close the link.' 'Yellow'
-  Say '  Logs: friends\.logs\     Tunnel addresses are random and change every run.' 'DarkGray'
+  Say '  Logs: friends\.logs\     Cloudflare/serveo addresses are random and change every run; Tailscale is stable.' 'DarkGray'
   Say '============================================================' 'Green'
   Say ''
 
@@ -591,6 +635,9 @@ try {
 } finally {
   if ($script:Children.Count -gt 0) { Say 'Stopping friends mode...' 'DarkGray' }
   Stop-AllChildren
+  if ($script:FunnelEnabled) {
+    try { $ts = Get-TailscaleExe; if ($ts) { & $ts funnel reset *> $null } } catch {}
+  }
   Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
 }
 exit $exitCode

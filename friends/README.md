@@ -14,15 +14,20 @@ It will:
    take a few minutes; later runs are quick).
 2. Prepare two small local databases: `.data\db` (web app) and `.data\city-db` (city server). PGlite only allows one
    process per folder, so they are kept apart. `.data\db` is never opened by the city server.
-3. Start a free public tunnel (no account):
+3. Start a free public tunnel (no paid plan):
+   - **Tailscale Funnel** (recommended, stable): if Tailscale is installed and logged in, the script runs
+     `tailscale funnel --yes --bg 8080` and uses the fixed address `https://<pc>.<tailnet>.ts.net` (here
+     `https://tarifas-skg.tailbe926f.ts.net`). It does not expire and does not change between runs. One-time setup:
+     install Tailscale, `tailscale up --hostname=tarifas-skg --unattended`, sign in in the browser, and enable Funnel
+     for the tailnet at the printed `https://login.tailscale.com/f/funnel?...` link. When friends mode stops it resets
+     the Funnel config.
    - **Cloudflare quick tunnel** via `cloudflared.exe` (downloaded once into `friends\.cache\`, about 55 MB, from
-     Cloudflare's official GitHub release). Normally the `https://<random>.trycloudflare.com` address works within
-     seconds.
-   - If Cloudflare does not publish the new address in DNS within 45 seconds (a known Cloudflare quick-tunnel delay,
-     [cloudflared#1835](https://github.com/cloudflare/cloudflared/issues/1835)), the script automatically falls back to
-     a **serveo.net** tunnel over SSH (`https://<random>.serveousercontent.com`), which needs no download and no
-     account and starts in a couple of seconds. (localhost.run was tested and rejected: it worked for plain pages but
-     stalled the 10-per-second city WebSocket stream, so it is not used.)
+     Cloudflare's official GitHub release) if Tailscale is not available. The `https://<random>.trycloudflare.com`
+     address is temporary.
+   - **serveo.net** over SSH (`https://<random>.serveousercontent.com`) as the last fallback. Anonymous serveo tunnels
+     **expire after 10 minutes** (serveo's documented policy), so only use `-Tunnel serveo` for a quick test.
+     (localhost.run was tested and rejected: it worked for plain pages but stalled the 10-per-second city WebSocket
+     stream, so it is not used.)
 4. Start the local pieces:
    - web app (Next.js production server, `127.0.0.1:5180`, `SITE_URL=https://<tunnel>`)
    - Thessaloniki city server (`127.0.0.1:5191`, `CITY_ID=thessaloniki`, `LOCAL_DB=.data/city-db`)
@@ -43,9 +48,10 @@ drive. No account, no signup, no app. The link works for people outside your Wi-
 ## Options
 
 ```
-start-friends.bat                          auto: Cloudflare quick tunnel; serveo.net if Cloudflare DNS is slow
+start-friends.bat                          auto: Tailscale Funnel if logged in, else Cloudflare/serveo
+start-friends.bat -Tunnel tailscale        stable https://<pc>.<tailnet>.ts.net URL via Tailscale Funnel (recommended)
 start-friends.bat -Tunnel cloudflared      force Cloudflare quick tunnel (wait up to 10 minutes for its DNS)
-start-friends.bat -Tunnel serveo           force serveo.net over SSH (starts in seconds)
+start-friends.bat -Tunnel serveo           force serveo.net over SSH (anonymous tunnels expire after 10 minutes)
 start-friends.bat -Tunnel none             local only: http://localhost:8080/thessaloniki
 start-friends.bat -Licences 40             more than the default 20 drivers at once (max 150 in the game)
 start-friends.bat -NoOpen                  do not open the browser automatically
@@ -60,8 +66,12 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
 ## Limits to know
 
 - **Your PC must stay on** with the friends window open; it is the server. If it sleeps or closes, the link dies.
-- **The link is temporary and random every run.** It changes each time you start friends mode, so send the new link
-  after a restart. Free tunnels have no uptime guarantee (serveo.net and trycloudflare are shared free services).
+- **The link depends on the tunnel.** With Tailscale Funnel the address is fixed (`https://tarifas-skg.tailbe926f.ts.net`)
+  and does not change between runs; it only works while this PC is on with friends mode running. Cloudflare quick
+  tunnels and serveo get a new random address every run, and anonymous serveo tunnels expire after 10 minutes.
+  Free tunnels have no uptime guarantee.
+- **Tailscale Funnel is in beta and is free on the Personal plan.** One-time setup is needed (install, log in, enable
+  Funnel for the tailnet). If Funnel is not enabled the script falls back to Cloudflare/serveo automatically.
 - **Cloudflare quick tunnels are having DNS delays right now** (new `trycloudflare.com` names can take minutes to
   appear, see [cloudflared#1835](https://github.com/cloudflare/cloudflared/issues/1835)). The script waits 45 s for
   Cloudflare and then uses serveo.net instead, so you still get a working link in under a minute. Use
