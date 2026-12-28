@@ -99,7 +99,7 @@ test('links are links, and nothing else in a text is HTML', () => {
   assert.equal(html('Α\nβ\n\n\nγ'), '<p>Α<br>β</p><p>γ</p>');
   assert.equal(html('Στον [οδηγό](/odigos).'), '<p>Στον <a href="/odigos">οδηγό</a>.</p>');
   assert.equal(html('[εδώ](https://a.gr/x?b=1&c=2) και https://www.b.gr/.'), '<p><a href="https://a.gr/x?b=1&amp;c=2" target="_blank" rel="noopener">εδώ</a> και <a href="https://www.b.gr/" target="_blank" rel="noopener">b.gr</a>.</p>');
-  assert.equal(html('Στο hello@tarifas.cab. Και https://www.tiktok.com/@tarifas.cab'), '<p>Στο <a href="mailto:hello@tarifas.cab">hello@tarifas.cab</a>. Και <a href="https://www.tiktok.com/@tarifas.cab" target="_blank" rel="noopener">tiktok.com/@tarifas.cab</a></p>');
+  assert.equal(html('Στο hello@example.com. Και https://www.tiktok.com/@tarifas.cab'), '<p>Στο <a href="mailto:hello@example.com">hello@example.com</a>. Και <a href="https://www.tiktok.com/@tarifas.cab" target="_blank" rel="noopener">tiktok.com/@tarifas.cab</a></p>');
   for (const bad of ['<script>alert(1)</script>', '[x](javascript:alert(1))', '[x](//evil.gr)', '[x](https://a.gr/"onclick="alert(1))', '[<img src=x onerror=alert(1)>](/a)'])
     assert.ok(!/<(?!\/?(p|a|br)\b)|href="(?!https?:|\/[^/])|" ?on/.test(html(bad)), html(bad));
   assert.equal(html('  '), '');

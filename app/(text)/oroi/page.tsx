@@ -8,7 +8,7 @@ import { DEAR, PLAIN } from '@/lib/passes';
 import { OFTEN, sells } from '@/lib/pay';
 import { settled } from '@/lib/settings';
 import { CHILD } from '@/lib/shield';
-import { MAIL } from '@/lib/site';
+import { CONTACT } from '@/lib/site';
 import { shared } from '@/app/shared';
 import * as FINE from '@/src/game/fine.js';
 import { lasts } from '@/src/game/lasts.js';
@@ -23,7 +23,7 @@ export default async function Page() {
   await connection(); // the keys may have come after the last build
   const shop = sells() || key('SELLER'); // Stripe wants to read about the pass before it lets anybody pay
   const { fine, radio, moderate, guard, tape, friends } = await settled().catch(() => ({ fine: false, radio: 0, moderate: false, guard: 'off', tape: false, friends: 'on' })); // while an admin has it closed there is not a word about it
-  const mail = <a href={`mailto:${MAIL}`}>{MAIL}</a>;
+  const mail = <a href={CONTACT} target="_blank" rel="noopener noreferrer">GitHub</a>;
   return (
     <main>
       <h1>Όροι</h1>

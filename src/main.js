@@ -415,9 +415,9 @@ const dial = (cabin.tuning = new Dial(game, cross.fingers)); // the hand on the 
 const moutza = (game.moutza = new Moutza(game, smoke.fingers, cross.fingers)); // the open palm, on 5
 const better = new Better(game, view); // the finer cab, for those with the pass
 const own = new Own(game, view); // and what the driver has bought for it
-new Atlas(root, map, { // the map with every shop: for those who have bought it, and for as long as the finer pass runs
+new Atlas(root, map, { // the map with every shop: on for everybody in this fork, so the shops show from the start
   price: PRICES.atlas,
-  get has() { return bought.has.has('atlas') || better.due; },
+  get has() { return true; },
   get ready() { return fares.done > 0; }, // first they learn what the map is
   get money() { return fares.money; },
   buy() { const ok = fares.buy('atlas', called('atlas')); if (ok) record.note('atlas', { yes: true }); return ok; },

@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 /** Where the game lives. On our own server SITE_URL says so; on Vercel it is the project's domain. */
 export const SITE = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:5180');
 export const NAME = 'Ταρίφας';
-export const MAIL = 'hello@tarifas.cab';
+export const CONTACT = 'https://github.com/harrykaripidis/tarifas-skg/issues';
 /** What the game is, in one city: its name as one says it, «στην …». */
 export const about = (city: string) => `Οδηγείτε ταξί στην αληθινή ${city}, χωρίς GPS. Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Τα άλλα ταξί τα οδηγούν παίκτες.`;
 export const ABOUT = about('Θεσσαλονίκη');

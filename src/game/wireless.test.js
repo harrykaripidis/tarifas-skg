@@ -494,7 +494,7 @@ test('whoever has spoken for Golden Dawn, Kasidiaris or the Nazis reads once tha
   const m = { t: 'quiet', secs: 70 * 365 * 86400, extreme: true, ai: true, who: '1a2b3c4d' };
   w.hear(m), w.hear(m);
   assert.equal(signs.length, 1), assert.equal(said.length, 1);
-  assert.match(signs[0].join(' '), /ναζί.*Χρυσή Αυγή.*Κασιδιάρη.*εξτρεμισμός.*ποτέ\..*hello@tarifas\.cab με τον κωδικό 1a2b3c4d\. .*εξτρεμισμό$/), assert.match(said[0], /για πάντα.*εξτρεμισμό/);
+  assert.match(signs[0].join(' '), /ναζί.*Χρυσή Αυγή.*Κασιδιάρη.*εξτρεμισμός.*ποτέ\..*github\.com\/harrykaripidis\/tarifas-skg\/issues με τον κωδικό 1a2b3c4d\. .*εξτρεμισμό$/), assert.match(said[0], /για πάντα.*εξτρεμισμό/);
   w.cut('extreme'), w.on = false, w.cut('extreme');
   assert.equal(said.length, 2), assert.deepEqual(used, ['air cut']);
   assert.match(said[1], /^Ασύρματος: .*εξτρεμισμό.*ναζί.*Χρυσή Αυγή.*Κασιδιάρη/);
@@ -507,7 +507,7 @@ test('whoever has said that they are a child reads kind words, and the wireless 
     w.hear({ t: 'quiet', secs: 70 * 365 * 86400, young: true, who: '1a2b3c4d' });
     assert.deepEqual([tuned, w.want, w.agreed, w.refused, Object.values(kept)], [[false], false, false, true, [{ since: 5, on: false, rules: 0 }]]);
     const [[text, head, kind]] = signs;
-    assert.match(text, /Δεν κάνατε κάτι κακό.* οριστικά\..*hello@tarifas\.cab με τον κωδικό 1a2b3c4d\.$/), assert.match(head, /18/), assert.ok(kind);
+    assert.match(text, /Δεν κάνατε κάτι κακό.* οριστικά\..*github\.com\/harrykaripidis\/tarifas-skg\/issues με τον κωδικό 1a2b3c4d\.$/), assert.match(head, /18/), assert.ok(kind);
     assert.doesNotMatch(text + head, /παιδί|ανήλικ|Λόγος|προειδοποίηση/);
   } finally {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: real });

@@ -3,7 +3,7 @@ import { connection } from 'next/server';
 import { maybeDb } from '@/lib/db';
 import { reach, type Reach } from '@/lib/reach';
 import { current } from '@/lib/settings';
-import { MAIL } from '@/lib/site';
+import { CONTACT } from '@/lib/site';
 import { shared } from '@/app/shared';
 import { ALL, H, W } from '@/src/world/posters.js';
 import { HOURS, PRICE, SECS, SHARE } from './offer';
@@ -12,11 +12,7 @@ import stop from './stop.avif';
 const COST = `${PRICE}\u00a0€ + ΦΠΑ`;
 export const metadata: Metadata = shared('Διαφήμιση στο Ταρίφας', `Διαφήμιση στο ραδιόφωνο και στις στάσεις του παιχνιδιού. ${COST} για ${HOURS} ώρες. Στατιστικά και οδηγίες.`, '/diafimistite');
 
-/** What an email needs so that nobody has to ask for the rest. */
-const LETTER = `mailto:${MAIL}?${Object.entries({
-  subject: 'Διαφήμιση στο Ταρίφας',
-  body: ['Επωνυμία:', 'ΑΦΜ:', 'ΔΟΥ:', 'Διεύθυνση:', '', 'Σύνδεσμος:', 'Ημερομηνία και ώρα έναρξης:', '', `Επισυνάπτω εικόνα (${W} × ${H}) και ηχητικό (MP3, έως ${SECS} δευτερόλεπτα).`].join('\r\n'),
-}).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
+const LETTER = CONTACT;
 
 const num = (n: number) => Math.round(n).toLocaleString('el'), athens = { timeZone: 'Europe/Athens' } as const;
 const weekday = (d: string) => new Date(d + 'T12:00Z').toLocaleDateString('el', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
@@ -70,13 +66,13 @@ export default async function Page() {
           <li>Στο ραδιόφωνο κάθε {breaks} λεπτά, με το όνομα και τον σύνδεσμό σας στην οθόνη</li>
           <li>Στο {SHARE}% των στάσεων ({num((ALL * SHARE) / 100)} από τις {num(ALL)})</li>
         </ul>
-        <p><a className="go" href={LETTER}>Στείλτε email</a></p>
+        <p><a className="go" href={LETTER} target="_blank" rel="noopener noreferrer">Επικοινωνία στο GitHub</a></p>
       </section>
       {!!r?.day.players && <Players r={r} />}
       {!!r?.ads.length && <Radio r={r} />}
       <h2>Οδηγίες</h2>
       <ol>
-        <li>Στείλτε στο <a href={LETTER}>{MAIL}</a>:
+        <li>Στείλτε μας τα στοιχεία στο <a href={LETTER} target="_blank" rel="noopener noreferrer">GitHub</a>:
           <ul>
             <li>εικόνα {W} × {H} pixel, PNG ή JPEG</li>
             <li>ηχητικό έως {SECS} δευτερόλεπτα, MP3</li>

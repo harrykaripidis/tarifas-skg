@@ -31,7 +31,7 @@ test('whoever pays gets one letter with their code, however often we are told', 
   await until(async () => (await count('sent')) > 0);
   const { code } = (await held(A))!, [{ url, key, name, body }] = asked;
   assert.deepEqual([asked.length, url, key, name], [1, 'https://api.resend.com/emails', 'Bearer re_none', 'code/cs_test_somepayment1']);
-  assert.deepEqual([body.to, body.from, read(body.subject.split(': ')[1])], [TO, 'Ταρίφας <hello@tarifas.cab>', code]);
+  assert.deepEqual([body.to, body.from, read(body.subject.split(': ')[1])], [TO, 'Ταρίφας <onboarding@resend.dev>', code]);
   assert.equal(await count('sent'), 1);
 });
 test('the pass does not wait for the letter, and does not mind if there is none', async () => {

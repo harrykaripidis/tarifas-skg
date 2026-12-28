@@ -3,7 +3,7 @@ import { key } from './keys';
 import { NAME } from './site';
 import { why } from './why';
 
-const FROM = 'hello@tarifas.cab'; // resend.com/domains has to know the part behind the @
+const FROM = 'onboarding@resend.dev'; // Resend's test sender; set your own verified sender domain here if you send mail
 export const AGAIN = [0, 5e3, 60e3, 600e3]; // milliseconds before each time we try. After that it is lost
 
 export const mails = () => !!key('RESEND_API_KEY');

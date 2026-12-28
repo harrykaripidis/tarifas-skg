@@ -1,4 +1,4 @@
-import { MAIL } from '@/lib/site';
+import { CONTACT } from '@/lib/site';
 import './text.css';
 
 export default function TextLayout({ children }: { children: React.ReactNode }) {
@@ -6,7 +6,7 @@ export default function TextLayout({ children }: { children: React.ReactNode }) 
     <html lang="el">
       <body>
         {children}
-        <footer><a href="/">Ταρίφας, το παιχνίδι</a> <a href="/odigos">Πώς παίζεται</a> <a href="/nea">Τα νέα του παιχνιδιού</a> <a href="/tarifes">Ταρίφες ταξί</a> <a href="/filoi">Φέρτε φίλους</a> <a href="/diafimistite">Διαφημιστείτε</a> <a href="/aporrito">Τι κρατάμε</a> <a href="/oroi">Όροι</a> <a href={`mailto:${MAIL}`}>{MAIL}</a> <span className="made">Made by <a href="https://github.com/harrykaripidis" target="_blank" rel="noopener noreferrer">Harris Karipidis</a></span></footer>
+        <footer><a href="/">Ταρίφας, το παιχνίδι</a> <a href="/odigos">Πώς παίζεται</a> <a href="/nea">Τα νέα του παιχνιδιού</a> <a href="/tarifes">Ταρίφες ταξί</a> <a href="/filoi">Φέρτε φίλους</a> <a href="/diafimistite">Διαφημιστείτε</a> <a href="/aporrito">Τι κρατάμε</a> <a href="/oroi">Όροι</a> <a href={CONTACT} target="_blank" rel="noopener noreferrer">GitHub</a> <span className="made">Made by <a href="https://github.com/harrykaripidis" target="_blank" rel="noopener noreferrer">Harris Karipidis</a></span></footer>
       </body>
     </html>
   );

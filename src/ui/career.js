@@ -3,7 +3,6 @@
 import { el, esc, euro } from './bits.js';
 import { file } from '../files.js';
 
-const MAIL = 'hello@tarifas.cab';
 const DRUMS = 5, TURNS = 2; // figures before the comma, and how often the last of them goes round on its way
 const cap = (s) => s[0].toUpperCase() + s.slice(1), whole = (n) => Math.round(n).toLocaleString('el-GR'), tenth = (n) => n.toLocaleString('el-GR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const place = (to) => esc(cap(to)), hours = (secs) => `${Math.floor(secs / 3600)}:${String(Math.floor(secs / 60) % 60).padStart(2, '0')}`;
@@ -29,7 +28,7 @@ export const sums = (is, more) => sum(hours(is.secs), 'ώρες στο τιμό�
 /** Their rank, and how far it is to the next one. */
 export const rank = ({ rank: { el: name, next, share } }) => `<h3>${name}</h3>${next ? `<p>${some(next.fares, 'Μία καλή κούρσα ακόμη', '# καλές κούρσες ακόμη')} για «${next.el}».</p><i style="--at:${share}"></i>` : '<p>Πιο πάνω δεν έχει.</p>'}`;
 /** Only for the few who drive the most. */
-export const first = (more) => (more && more.top ? `<h3>Είστε στο 5% με τις περισσότερες ώρες στο τιμόνι.</h3><p>Τι θα αλλάζατε στο παιχνίδι; Γράψτε μας στο <a href="mailto:${MAIL}">${MAIL}</a>.</p>` : '');
+export const first = (more) => (more && more.top ? `<h3>Είστε στο 5% με τις περισσότερες ώρες στο τιμόνι.</h3><p>Τι θα αλλάζατε στο παιχνίδι; Ανοίξτε θέμα στο <a href="https://github.com/harrykaripidis/tarifas-skg/issues" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>` : '');
 /** met, left: ids. A guest who has not been met is a shadow without a name; away: and does not come to this city. */
 export function guests({ guests: { met, left } }, names) {
   const n = met.length, tile = (id, cls, name) => `<li${cls}><i><img src="${file(`photo/guests/${id}.webp`)}" alt="" width="288" height="288" decoding="async"></i><span>${name}</span></li>`;

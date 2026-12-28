@@ -21,7 +21,7 @@ test('the figures and the rank', () => {
 });
 test('only the few who drive the most are asked to write, and nothing is promised for it', () => {
   assert.deepEqual([first(null), first(false), first({ top: false })], ['', '', '']);
-  assert.equal(text(first({ top: true })), 'Είστε στο 5% με τις περισσότερες ώρες στο τιμόνι. Τι θα αλλάζατε στο παιχνίδι; Γράψτε μας στο hello@tarifas.cab .');
+  assert.equal(text(first({ top: true })), 'Είστε στο 5% με τις περισσότερες ώρες στο τιμόνι. Τι θα αλλάζατε στο παιχνίδι; Ανοίξτε θέμα στο GitHub .');
 });
 test('who has not been met is a shadow without a name, and each has a picture', () => {
   const met = ['airbnb', 'frapes'], left = NAMES.filter((id) => !met.includes(id)).map((id) => ({ id, at: id === 'pateras' ? 'Στην Αθήνα' : '' })), html = guests({ guests: { met, left } }, names), shown = text(html);

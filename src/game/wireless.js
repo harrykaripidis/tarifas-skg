@@ -559,7 +559,7 @@ export default class Wireless {
   }
   /** They have said that they are a child (lib/shield.ts). Not a punishment, and it must not read like one. The wireless closes, and opens only for whoever says once more that they are an adult: to hear it, because the city does not let them speak any more, and shows this again if they try. who: what they write to us if it is a mistake, so that we find them. */
   adults({ who }) {
-    this.scold(`Καταλάβαμε ότι είστε μικρότεροι. Δεν κάνατε κάτι κακό, και η βάρδια σας συνεχίζεται κανονικά. Στον ασύρματο μιλάνε άγνωστοι μεταξύ τους, γι’ αυτό σας τον κλείσαμε οριστικά. Αν έγινε λάθος, γράψτε μας στο hello@tarifas.cab με τον κωδικό ${who}.`, 'Ο ασύρματος είναι για 18 και πάνω', true);
+    this.scold(`Καταλάβαμε ότι είστε μικρότεροι. Δεν κάνατε κάτι κακό, και η βάρδια σας συνεχίζεται κανονικά. Στον ασύρματο μιλάνε άγνωστοι μεταξύ τους, γι’ αυτό σας τον κλείσαμε οριστικά. Αν έγινε λάθος, γράψτε μας στο https://github.com/harrykaripidis/tarifas-skg/issues με τον κωδικό ${who}.`, 'Ο ασύρματος είναι για 18 και πάνω', true);
     this.agreed = false;
     this.choose(false);
     this.tune(false);
@@ -568,7 +568,7 @@ export default class Wireless {
   extreme({ who }) {
     if (this.barred) return this.sign || this.g.hud.toast('Ο ασύρματός σας έκλεισε για πάντα, για εξτρεμισμό. Ακούτε, αλλά δεν μιλάτε.', 7);
     this.barred = true;
-    this.scold(`Υποστηρίξατε τους ναζί, τη Χρυσή Αυγή ή τον Κασιδιάρη. Αυτό είναι εξτρεμισμός και εδώ δεν χωράει: δεν θα ξαναμιλήσετε στον ασύρματο, ποτέ. Ακούτε και οδηγείτε κανονικά. Αν έγινε λάθος, γράψτε μας στο hello@tarifas.cab με τον κωδικό ${who}.`, 'Εκτός ασυρμάτου για εξτρεμισμό');
+    this.scold(`Υποστηρίξατε τους ναζί, τη Χρυσή Αυγή ή τον Κασιδιάρη. Αυτό είναι εξτρεμισμός και εδώ δεν χωράει: δεν θα ξαναμιλήσετε στον ασύρματο, ποτέ. Ακούτε και οδηγείτε κανονικά. Αν έγινε λάθος, γράψτε μας στο https://github.com/harrykaripidis/tarifas-skg/issues με τον κωδικό ${who}.`, 'Εκτός ασυρμάτου για εξτρεμισμό');
   }
   /** They have spoken like a colleague, says the city (lib/moderate.ts): a good word, and half a star for the ride that needs it most. */
   thanks() {
