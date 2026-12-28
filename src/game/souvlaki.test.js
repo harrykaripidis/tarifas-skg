@@ -111,7 +111,8 @@ test('an answer may be spoken', () => {
 test('he comes over to who has stopped, can pay and has none, at any hour; the spit is outside from eleven until four', () => {
   const now = { hour: 14, rain: 0, still: 3, done: 3, state: 'free', hailer: 1e9, money: 10, since: Infinity }, has = { bites: 0 };
   for (const hour of [3, 9, 14, 23]) assert.equal(may({ ...now, hour }, has), '');
-  for (const [more, why] of [[{ money: PRICES.souvlaki - 1 }, 'no money'], [{ since: 60 }, 'too soon'], [{ still: 1 }, 'moving'], [{ hailer: 20 }, 'somebody waits'], [{ done: 0 }, 'first ride']]) assert.equal(may({ ...now, ...more }, has), why);
+  for (const [more, why] of [[{ money: PRICES.souvlaki - 1 }, 'no money'], [{ since: 60 }, 'too soon'], [{ still: 1 }, 'moving'], [{ state: 'ride', ride: 5 }, 'just got in'], [{ done: 0 }, 'first ride']]) assert.equal(may({ ...now, ...more }, has), why);
+  for (const more of [{ hailer: 23 }, { state: 'ride', ride: 9, left: 100 }]) assert.equal(may({ ...now, ...more }, has), '');
   assert.equal(may(now, { bites: 2 }), 'has one');
   assert.deepEqual([10.9, 11, 23, 3.9, 4, 8].map(turning), [false, true, true, true, false, false]);
 });

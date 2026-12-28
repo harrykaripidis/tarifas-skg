@@ -14,7 +14,7 @@ set -Eeuo pipefail
 cd "$(dirname "$0")"
 AT=${SRV:-/srv}/backup
 KEEP=30                   # days. The privacy page says so too
-WITHOUT=(logs spoken box talks addresses) # the diary of every visit, recordings that are made again by themselves, and how the machine was doing: nine tenths of the whole. And what drivers said to each other: that is deleted after 48 hours, and a copy is not. Nor the addresses of the players, for the same reason
+WITHOUT=(logs spoken takes box talks tapes held held_lines addresses) # the diary of every visit, recordings that are made again by themselves, and how the machine was doing: nine tenths of the whole. And what drivers said to each other: that is deleted after 48 hours, and a copy is not. Nor how it sounded, nor what an admin keeps of it for longer. Nor the addresses of the players, for the same reason
 export LC_ALL=C
 umask 077
 mkdir -p "$AT"

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { asc } from 'drizzle-orm';
 import type { Note } from '../db/schema';
+import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
 const { db } = await import('./db'), { afar: table, logs, players, rides, sessions } = await import('../db/schema'), { afar, RINGS } = await import('./afar'), { minute } = await import('../server/past'), spread = (metres: number[]) => minute({ free: metres.length, paid: 0, waiting: 0 }, metres, null);
@@ -15,7 +16,7 @@ const trail = (from: number, to: number, x: number): Note => [to + 0.4, 'trail',
 const noted = async () => (await (await db()).select().from(table).orderBy(asc(table.at))).map((r) => [Math.round((NOW - r.at.getTime()) / 60_000), [...r.far].sort((a, b) => a - b)]);
 
 before(async () => {
-  const d = await db(), { migrate } = await import('drizzle-orm/pglite/migrator'), old = join(mkdtempSync(join(tmpdir(), 'tarifas-')), 'migrations');
+  const d = await fresh({ migrated: false }), { migrate } = await import('drizzle-orm/pglite/migrator'), old = join(mkdtempSync(join(tmpdir(), 'tarifas-')), 'migrations');
   cpSync('db/migrations', old, { recursive: true });
   const book = join(old, 'meta/_journal.json'), all = JSON.parse(readFileSync(book, 'utf8'));
   writeFileSync(book, JSON.stringify({ ...all, entries: all.entries.slice(0, all.entries.findIndex((e: { tag: string }) => e.tag === FIRST)) }));

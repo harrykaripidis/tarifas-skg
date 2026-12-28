@@ -108,6 +108,13 @@ export const spoken = pgTable('spoken', {
   wantedAt: now('wanted_at'), // when it was last among what passengers may say, to the hour
 });
 
+/** What a live voice has read before and may have to say again: directions with the names of streets, and remarks. See lib/takes.ts. */
+export const takes = pgTable('takes', {
+  id: text().primaryKey(), // made from the voice and the words
+  sound: bytes().notNull(), // as it came: 16 bits, 24,000 times a second
+  usedAt: now('used_at'), // when it was last said, to the day
+}, (t) => [index('takes_used').on(t.usedAt)]);
+
 /** Every time a driver said something, word for word as the server got it, with what it answered. */
 export const answers = pgTable('answers', {
   id: uuid().primaryKey().defaultRandom(),
@@ -142,6 +149,8 @@ export const events = pgTable('events', {
   what: text().notNull(),
   how: text().notNull(),
   secs: integer(), // that it took, if that matters
+  place: text(), // where, if that matters: of a taxi rank its x and z
+  euros: real(), // of the game, that it cost the driver, if it did
   at: now('at'),
 }, (t) => [primaryKey({ columns: [t.visit, t.what, t.how, t.t] }), index('events_at').on(t.at)]);
 
@@ -158,7 +167,7 @@ export const passes = pgTable('passes', {
   id: text().primaryKey(), // of the Checkout Session at Stripe, or one of ours if nobody paid for it
   code: text().unique(), // what one types in to take the pass to a browser. See lib/codes.ts
   mine: text().unique(), // of a prize, whose code many have seen: another one, for whoever was the first to type that in. Only they see it
-  kind: text().notNull().default('paid'), // or friend, press, gift, prize, test
+  kind: text().notNull().default('paid'), // or friend, press, gift, prize, referral, rider, test
   fine: boolean().notNull().default(false), // the finer of the two passes (src/game/fine.js). A version from before there were two leaves it out, and gives a plain one
   name: text(), // who it is for, if an admin gave it
   hours: integer().notNull().default(24), // how long it is good for, from when it is first used
@@ -170,7 +179,7 @@ export const passes = pgTable('passes', {
   refundedAt: timestamp('refunded_at', { withTimezone: true }), // the money went back, or an admin took the code back
 }, (t) => [index('passes_player').on(t.playerId), index('passes_payment').on(t.payment)]);
 
-/** What is new in the game, in our own words: /nea and the menu show it, and whoever is driving hears of it. Not the news of the day: those are in `prompts`. See lib/updates.ts. */
+/** What is new in the game, in our own words: /nea and the menu show it, and whoever is driving hears of it. What is for one city only does not stand in the menu. Not the news of the day: those are in `prompts`. See lib/updates.ts. */
 export const updates = pgTable('updates', {
   id: text().primaryKey(),
   title: text().notNull(),
@@ -178,9 +187,26 @@ export const updates = pgTable('updates', {
   reload: boolean().notNull().default(false), // a page that was open before it only has it once it is loaded again
   at: timestamp({ withTimezone: true }), // when it went out, or will. null: a draft
   pinned: boolean().notNull().default(false), // the menu names it instead of the last one. One at a time
+  city: text(), // only for those who drive there, or have in the last days. Null: for everybody
+  past: boolean().notNull().default(false), // of those only for whoever had driven there before it went out: thanks, for example, are nothing for somebody who comes later
   createdAt: now('created_at'),
   updatedAt: now('updated_at'),
 }, (t) => [index('updates_at').on(t.at)]);
+
+/** Who likes which of those. */
+export const likes = pgTable('likes', {
+  updateId: text('update_id').notNull().references(() => updates.id, { onDelete: 'cascade' }),
+  playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  at: now('at'),
+}, (t) => [primaryKey({ columns: [t.updateId, t.playerId] }), index('likes_player').on(t.playerId)]);
+
+/** Which half of a trial somebody is in (lib/trials.ts), drawn once. Whoever is not in it has no row. Not tied to `players`: a trial may begin before the first shift, in the queue for example. forget() in lib/play.ts and prune() in lib/kept.ts take these out. */
+export const trials = pgTable('trials', {
+  name: text().notNull(),
+  playerId: uuid('player_id').notNull(),
+  arm: text().$type<'on' | 'off'>().notNull(),
+  at: now('at'),
+}, (t) => [primaryKey({ columns: [t.name, t.playerId] }), index('trials_at').on(t.name, t.at), index('trials_player').on(t.playerId)]);
 
 /** Counts by day: what the conversations used, for the limits, and how often the page was opened. */
 export const usage = pgTable('usage', {
@@ -284,6 +310,7 @@ export const radioAds = pgTable('radio_ads', {
   gain: real().notNull().default(1), // makes it as loud as the others
   hash: text().notNull(), // of the recording: its address changes with it
   sound: bytes().notNull(),
+  city: text('only_in'), // only heard there. Null: in every city. Not called `city` as in `airings`: the version before joins the two and asks for `city`, without saying whose
   createdAt: now('created_at'),
   updatedAt: now('updated_at'),
 }, (t) => [index('radio_ads_hash').on(t.hash)]);
@@ -310,23 +337,55 @@ export const openings = pgTable('openings', {
   times: integer().notNull().default(1),
 }, (t) => [primaryKey({ columns: [t.at, t.playerId] }), index('openings_player').on(t.playerId)]);
 
-/** What drivers said to each other on the wireless, while it is being checked: see lib/moderate.ts. After 48 hours nothing is left of it but the strikes, without a word of what was said, and those go when they no longer count. */
+/** What drivers said to each other on the wireless, and an admin to all of them, while it is being checked: see lib/moderate.ts. After 48 hours nothing is left of it but the strikes, without a word of what was said, and those go when they no longer count. */
 export const talks = pgTable('talks', {
   id: uuid().primaryKey().defaultRandom(),
-  playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
-  licence: integer().notNull(), // the number that the others saw
-  city: city(), // and where: every city has a channel of its own
+  playerId: uuid('player_id').references(() => players.id, { onDelete: 'cascade' }), // null: an admin, from the base
+  licence: integer(), // the number that the others saw, and null with an admin
+  city: city(), // and where: every city has a wireless of its own
+  channel: smallint().notNull().default(1), // and on which of its channels. There is a second one while the first is full (server/turns.ts). 0: on both, from the base
   at: timestamp({ withTimezone: true }).notNull(),
   secs: real().notNull(),
   text: text().notNull().default(''),
-  strike: text({ enum: ['attack', 'hate', 'filth', 'contact'] }), // null: nothing wrong with it
-  why: text().notNull().default(''), // for the admin, in Greek
+  strike: text({ enum: ['attack', 'hate', 'filth', 'contact', 'extreme', 'young'] }), // null: nothing wrong with it. extreme: support for Golden Dawn, Kasidiaris or the Nazis, for which one is off the air for good. young: no strike, and it never counts, but they said that they are a child, and are off the air for it
+  why: text().notNull().default(''), // for the admin, in Greek. Without a strike: what lib/shield.ts would have done, while it only watches
   counts: boolean().notNull().default(true), // of a strike. Not one for what was said before they were cut off for the one before, and not one that an admin has taken back
+  back: timestamp({ withTimezone: true }), // of a strike that took them off the air: until when. Whoever gets another one right after that is off it for longer. null: it did not, or it was before 27 Dec 2026
+  carried: text().array().notNull().default([]), // of a strike: the passes that have gone to another browser since then, by their ids. It counts there as well: see follow() in lib/strikes.ts
   trouble: text(), // why it was not written down, or not checked
   role: real(), // how much it sounds like a real cabbie, from 0 to 1: see lib/thanks.ts. null: nobody asked
-  thanks: text({ enum: ['sent', 'soon', 'most'] }), // what came of it. null: it did not sound like one
+  thanks: text({ enum: ['sent', 'soon', 'most', 'told'] }), // what came of it. null: it did not sound like one
   amiss: boolean().notNull().default(false), // an admin says that this was wrong
 }, (t) => [index('talks_at').on(t.at), index('talks_player').on(t.playerId, t.at)]);
+/** How such a line sounded, while an admin has it recorded (lib/tapes.ts, which also deletes it after 48 hours). It goes with its line, and with the player. Only of drivers who have agreed to it. */
+export const tapes = pgTable('tapes', {
+  talkId: uuid('talk_id').primaryKey().references(() => talks.id, { onDelete: 'cascade' }),
+  at: timestamp({ withTimezone: true }).notNull(), // that of the line
+  agreed: smallint().notNull(), // to which rules of the wireless they had said yes (RULES in src/game/wire.js)
+  sound: bytes().notNull(),
+}, (t) => [index('tapes_at').on(t.at)]);
+/** A stretch of the wireless that an admin keeps for longer, because the police may want it, until an admin deletes it. */
+export const held = pgTable('held', {
+  id: text().primaryKey(),
+  city: city(),
+  since: timestamp({ withTimezone: true }).notNull(),
+  till: timestamp({ withTimezone: true }).notNull(),
+  why: text().notNull(),
+  createdAt: now('created_at'),
+});
+/** What was said in it, copied from `talks` and `tapes`. Tied to neither, nor to `players`: it stays when those are deleted. */
+export const heldLines = pgTable('held_lines', {
+  heldId: text('held_id').notNull().references(() => held.id, { onDelete: 'cascade' }),
+  talkId: uuid('talk_id').notNull(),
+  playerId: uuid('player_id'), // null: an admin, from the base
+  licence: integer(),
+  at: timestamp({ withTimezone: true }).notNull(),
+  secs: real().notNull(),
+  text: text().notNull(),
+  strike: text(),
+  channel: smallint().notNull().default(1),
+  sound: bytes(), // null: it was not recorded
+}, (t) => [primaryKey({ columns: [t.heldId, t.talkId] })]);
 
 /** From which addresses each player came to the city, and when: see lib/bans.ts, which also deletes them. Not tied to `players`: somebody who is kept out and has everything about them deleted is still kept out. */
 export const addresses = pgTable('addresses', {
@@ -335,6 +394,30 @@ export const addresses = pgTable('addresses', {
   firstAt: now('first_at'),
   lastAt: now('last_at'),
 }, (t) => [primaryKey({ columns: [t.playerId, t.ip] }), index('addresses_ip').on(t.ip), index('addresses_last').on(t.lastAt)]);
+
+/** Somebody who brings friends: the code of their link, /f/<code>. See lib/friends.ts. Not tied to `players`: whoever has never driven may have one. */
+export const invites = pgTable('invites', {
+  code: text().primaryKey(), // five signs
+  playerId: uuid('player_id').notNull().unique(),
+  key: text().notNull().unique(), // of the address with which they find their friends again in another browser. Only they see it
+  device: text(), // what kind of browser they have, as a short word that nobody can read back. null: we made the code without them, for a receipt that they had sent
+  createdAt: now('created_at'),
+  opened: integer().notNull().default(0), // how many times somebody came to the game by it, the sender not counted since 26 Dec 2026, 21:00
+  knew: integer().notNull().default(0), // and of these somebody who had finished a ride before, and so cannot count. Since then
+  passId: text('pass_id').unique(), // what they got for it, one of `passes`
+  toldAt: timestamp('told_at', { withTimezone: true }), // when the last thing happened that they have heard of in the cab: a friend counts, or the pass is there
+});
+
+/** And whoever came by it, before their first ride was over. A row stays with its sender, under a number that is nobody's, when a friend who has counted has everything about them deleted. */
+export const invited = pgTable('invited', {
+  playerId: uuid('player_id').primaryKey(),
+  code: text().notNull().references(() => invites.code, { onDelete: 'cascade' }),
+  at: now('at'),
+  how: text({ enum: ['link', 'typed'] }).notNull(),
+  device: text(), // as above
+  countedAt: timestamp('counted_at', { withTimezone: true }),
+  refused: text({ enum: ['home', 'network'] }), // why they do not count: they play where their sender does, or where two others have counted already
+}, (t) => [index('invited_code').on(t.code)]);
 
 /** Programs that have asked to be connected to the panel, by their own word: anybody can register, and it gives them nothing. See lib/connect.ts. */
 export const connectors = pgTable('connectors', {
@@ -345,9 +428,51 @@ export const connectors = pgTable('connectors', {
   usedAt: timestamp('used_at', { withTimezone: true }), // when the admin last let it in
 });
 
-/** What the admin has let in: whoever holds its token can do all that the panel can. It ends with its row. */
+/** What a driver has: money, rides, stars, what is in the cab, the streets they know. The one copy that counts: the browser keeps another to play with (src/game/save.js). See lib/saves.ts. */
+export const saves = pgTable('saves', {
+  playerId: uuid('player_id').primaryKey().references(() => players.id, { onDelete: 'cascade' }),
+  v: uuid().notNull(), // the page that has written last. A browser that does not know it has an old copy, or somebody else's
+  items: jsonb().$type<Record<string, string>>().notNull().default({}), // as the browser keeps them, by the same names (src/game/saved.js)
+  streets: jsonb().$type<Record<string, string>>().notNull().default({}), // of each city, and apart from the rest because they are long and seldom new
+  moved: boolean().notNull().default(false), // it has gone to another browser, and here is nothing yet
+  before: jsonb().$type<Record<string, string>>(), // the items as they were before a new game, for two weeks: whoever did not mean it can be helped
+  beforeAt: timestamp('before_at', { withTimezone: true }),
+  createdAt: now('created_at'),
+  savedAt: now('saved_at'),
+}, (t) => [index('saves_v').on(t.v)]);
+
+/** The same on its way from one browser to another: a code, and once somebody has typed it in there, what came of it. See lib/moves.ts. Not tied to `players`: one of these numbers may be gone. */
+export const moves = pgTable('moves', {
+  id: uuid().primaryKey().defaultRandom(),
+  hash: text().notNull().unique(), // of the code, which nobody can read back
+  from: uuid('from_id').notNull(), // whoever had it. That browser keeps the number and has nothing any more
+  to: uuid('to_id'), // the new number of whoever has it now. null: nobody has typed it in
+  gone: uuid('gone_id'), // and the one that browser had until then, which is nobody's any more
+  createdAt: now('created_at'),
+  until: timestamp({ withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+}, (t) => [index('moves_from').on(t.from), index('moves_to').on(t.to), index('moves_gone').on(t.gone)]);
+
+/** Who may come into /admin with a letter to their address, and what they may do there: see lib/accounts.ts. */
+export const accounts = pgTable('accounts', {
+  id: text().primaryKey(),
+  email: text().notNull().unique(), // in small letters
+  role: text({ enum: ['admin', 'reader'] }).notNull(),
+  createdAt: now('created_at'),
+  seenAt: timestamp('seen_at', { withTimezone: true }), // when they last came in with a link
+});
+
+/** The links that were sent to them, only as hashes. Each goes with its first use. */
+export const links = pgTable('links', {
+  hash: text().primaryKey(),
+  accountId: text('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  until: timestamp({ withTimezone: true }).notNull(),
+}, (t) => [index('links_account').on(t.accountId)]);
+
+/** What was let in to /mcp: whoever holds its token can do what the one can who let it in. It ends with its row. */
 export const connections = pgTable('connections', {
   id: text().primaryKey(),
+  accountId: text('account_id').references(() => accounts.id, { onDelete: 'cascade' }), // who let it in. Null: somebody with the password, who may do everything
   client: text().notNull(), // the program: an id from `connectors`, or the address of its own description
   name: text().notNull(),
   host: text().notNull(), // where the answer was sent

@@ -10,10 +10,10 @@ const NAMES = Object.keys(GREENS).map((k) => k.split('_').map(Number)), SOME = N
 /** The layers of a piece that matter here, as the worker has them. */
 function ground(map) {
   const s = {};
-  for (const l of ['ground', 'forest']) { const T = map.tris(l).flat(); (s[l + 'P'] = Uint16Array.from(T.flatMap(([x, z]) => [Math.round((x - map.ox) * 50), Math.round((z - map.oz) * 50)]))), (s[l + 'I'] = Uint32Array.from(T, (_, k) => k)); }
+  for (const l of ['ground']) { const T = map.tris(l).flat(); (s[l + 'P'] = Uint16Array.from(T.flatMap(([x, z]) => [Math.round((x - map.ox) * 50), Math.round((z - map.oz) * 50)]))), (s[l + 'I'] = Uint32Array.from(T, (_, k) => k)); }
   return { s: { ...s, trees: Int16Array.from(map.old.flatMap(([[x, z]]) => [(x - map.ox) * 50, (z - map.oz) * 50, 1, 100])) } };
 }
-const area = (c) => ['ground', 'forest', 'site'].reduce((sum, l) => { const P = c.s[l + 'P'], I = c.s[l + 'I'] || []; let a = 0; for (let k = 0; k < I.length; k += 3) { const [p, q, r] = [I[k] * 2, I[k + 1] * 2, I[k + 2] * 2]; a += Math.abs((P[q] - P[p]) * (P[r + 1] - P[p + 1]) - (P[q + 1] - P[p + 1]) * (P[r] - P[p])) / 5000; } return sum + a; }, 0);
+const area = (c) => ['ground', 'wood', 'site'].reduce((sum, l) => { const P = c.s[l + 'P'], I = c.s[l + 'I'] || []; let a = 0; for (let k = 0; k < I.length; k += 3) { const [p, q, r] = [I[k] * 2, I[k + 1] * 2, I[k + 2] * 2]; a += Math.abs((P[q] - P[p]) * (P[r + 1] - P[p + 1]) - (P[q + 1] - P[p + 1]) * (P[r] - P[p])) / 5000; } return sum + a; }, 0);
 
 test('every piece has as many squares as it has room for, and each of them is laid once', () => {
   for (const [i, j] of NAMES) {
@@ -38,7 +38,7 @@ test('nothing is planted in a street, on a pavement, in the water or in a house,
 
 test('phones get few of them, of one tall sort and one low one, and hardly more ground to draw', () => {
   for (const [i, j] of SOME) {
-    const map = piece(i, j), c = ground(map), had = c.s.trees.length, count = () => ['ground', 'forest', 'site'].reduce((n, l) => n + (c.s[l + 'I']?.length || 0) / 3, 0), was = count();
+    const map = piece(i, j), c = ground(map), had = c.s.trees.length, count = () => ['ground', 'wood', 'site'].reduce((n, l) => n + (c.s[l + 'I']?.length || 0) / 3, 0), was = count();
     tend(c, i, j, false);
     const more = c.s.trees.slice(had), sorts = new Set(more.filter((_, k) => k % 4 === 2));
     assert.ok(more.length / 4 <= 120 && sorts.size <= 2, `${i}_${j}: ${more.length / 4} trees of ${sorts.size} sorts`);

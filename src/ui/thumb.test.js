@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ahead, gentle, turned } from './thumb.js';
+import { ahead, gentle, onto, turned } from './thumb.js';
 
 test('a thumb on the knob, or above the wheel, starts straight ahead', () => {
   for (const x of [90, 119, 149]) assert.equal(turned(x, ahead(x, 119)), 0);
@@ -25,4 +25,13 @@ test('gentle around the middle, all of it at the end', () => {
   assert.equal(gentle(1), 1);
   assert.equal(gentle(-1), -1);
   assert.ok(gentle(0.2) < 0.2 && gentle(-0.2) > -0.2);
+});
+
+test('a thumb that slides from the gas onto the brake brakes, and beside both it stays on the last one', () => {
+  const boxes = { gas: { left: 744, right: 826, top: 248, bottom: 372 }, brake: { left: 634, right: 730, top: 280, bottom: 372 } };
+  assert.equal(onto(780, 300, boxes, 'gas'), 'gas');
+  assert.equal(onto(737, 300, boxes, 'gas'), 'gas', 'between the two');
+  assert.equal(onto(700, 300, boxes, 'gas'), 'brake');
+  assert.equal(onto(700, 180, boxes, 'brake'), 'brake', 'above it');
+  assert.equal(onto(780, 260, boxes, 'brake'), 'gas');
 });

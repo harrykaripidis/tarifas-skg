@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { far, near, plain, posed } from './body.js';
+import { far, near, plain, posed, rider } from './body.js';
 import { scooterGeometry } from '../world/scooters.js';
 
 const size = (g) => g.index.count / 3, box = (g) => (g.computeBoundingBox(), g.boundingBox);
@@ -32,6 +32,19 @@ test('everybody stands on the ground, is as tall as gait.js and the hats expect,
     const { position: P, slot } = g.attributes, head = [];
     for (let i = 0; i < P.count; i++) if (slot.getX(i) === 0 && P.getY(i) > 1.6) head.push(P.getX(i));
     assert.ok(Math.max(...head) > 0.08 && Math.max(...head) < 0.15 && Math.min(...head) > -0.14, `head from ${Math.min(...head)} to ${Math.max(...head)}`);
+  }
+});
+
+test('hands come out of the sleeves: nobody sees through between the two', () => {
+  for (const [name, g] of Object.entries({ near: near(), far: far(), rider: rider(false) })) for (const w of [0, 1]) for (const heavy of [-0.1, 0, 0.7]) for (const arm of [3, 4]) { // heavy: from the leanest to the heaviest of people.js
+    const { position: P, slot, limb, woman, fat } = g.attributes, y = (i) => P.getY(i) + woman.getY(i) * w + fat.getY(i) * heavy, open = [new Map(), new Map()];
+    for (let k = 0; k < g.index.count; k += 3) { // an edge that belongs to one triangle only is an end
+      const t = [0, 1, 2].map((q) => g.index.getX(k + q)), s = slot.getX(t[0]);
+      if (s < 2 && t.every((i) => limb.getX(i) === arm)) for (let q = 0; q < 3; q++) { const e = [t[q], t[(q + 1) % 3]].sort((a, b) => a - b).join(); open[s].set(e, !open[s].has(e)); }
+    }
+    const ends = open.map((m) => [...m].filter(([, one]) => one).flatMap(([e]) => e.split(',').map((i) => y(+i)))), all = [0, 1].map((s) => Array.from({ length: P.count }, (_, i) => i).filter((i) => slot.getX(i) === s && limb.getX(i) === arm).map(y));
+    const hand = name === 'far' ? Math.max(...all[0]) : Math.min(...ends[0]), sleeve = name === 'far' ? Math.min(...all[1]) : Math.max(...ends[1].filter((v) => v < 1)); // far away both simply come to a point
+    assert.ok(hand - sleeve > 0.004 && hand - sleeve < 0.04, `${name}, ${w ? 'woman' : 'man'} ${heavy}, arm ${arm}: the hand begins at ${hand}, the sleeve ends at ${sleeve}`);
   }
 });
 

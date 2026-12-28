@@ -3,6 +3,7 @@
 // own hang alone. The rules are in posters.js.
 import * as THREE from 'three';
 import { CITY } from '#here';
+import { LOOK } from '#look';
 import { SMALL } from '../level.js';
 import { free, once } from './free.js';
 import { H, MOST, POSTERS, W, hang, vacant } from './posters.js';
@@ -34,7 +35,7 @@ async function putUp(on, parts, files = new Map()) {
     g.save();
     g.scale(w / W, h / H);
     if (got) g.drawImage(got, 0, 0, W, H), got.close();
-    else (own?.draw || vacant)(g, CITY.of);
+    else (LOOK.posters?.[id] || own?.draw || vacant)(g, CITY.of);
     g.restore();
     const d = g.getImageData(0, 0, w, h).data;
     for (let y = 0; y < h; y++) data.set(d.subarray(y * row, (y + 1) * row), (l * h + h - 1 - y) * row);

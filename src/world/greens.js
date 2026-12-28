@@ -5,7 +5,7 @@ import { CHUNK, pointInRing, rnd, X0, Z0 } from '../../tools/geo.mjs';
 import { put, split } from './grounds.js';
 import { GROUND } from '#ground';
 
-const Q = 1 / 50, BARE = 'ground', LAID = [null, 'forest', 'site']; // layers of the ground: what is there, and what comes there under trees and where there is grass (the last one is that of airfield.js)
+const Q = 1 / 50, BARE = 'ground', LAID = [null, 'wood', 'site']; // layers of the ground: what is there, and what comes there under trees and where there is grass (the first is that of slopes.js, the last that of airfield.js)
 const PINE = 2, CYPRESS = 3, BUSH = 6, THICKET = 7; // sorts of trees, as in grounds.js
 export const CELL = 10, SIDE = CHUNK / CELL;
 /** What a square can be: nothing, or earth without anything on it, with a tree or with a bush, by how far from a street that is: in metres up to each of these. And all of that once more for grass. */

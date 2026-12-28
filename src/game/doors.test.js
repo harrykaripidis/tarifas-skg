@@ -90,10 +90,12 @@ test('the first ride of all is a short one from every place where a shift starts
   const { Fares } = await import('./fares.js'), { SPAWNS } = await import('../../server/spawns');
   const rides = (done, times) => SPAWNS.flatMap(([name, x, z]) => Array.from({ length: times }, () => {
     const car = cab(x, z), to = Object.assign(Object.create(Fares.prototype), { g: { nav, car, sound: { recorded: () => false } }, ways, p: { voice: 'anna' }, done, good: done, lately: [], tourist: false }).destination();
-    return { name, to, dist: ways.plan(car, to).dist };
+    const w = ways.plan(car, to), dx = to.x - car.x, dz = to.z - car.z;
+    return { name, to, dist: w.dist, round: w.back || w.turns[0]?.kind === 'back' || dx * Math.cos(car.h) + dz * Math.sin(car.h) < -0.51 * Math.hypot(dx, dz) };
   }));
   const first = rides(0, 8), next = rides(1, 12), far = next.filter((r) => r.dist > 3000);
-  for (const [name] of SPAWNS) { const l = first.filter((r) => r.name === name).map((r) => r.dist).sort((a, b) => a - b); assert.ok(l[4] < 1150 && l.at(-1) < 2200, `${name}: ${l.map(Math.round)}`); }
+  for (const [name] of SPAWNS) { const l = first.filter((r) => r.name === name).map((r) => r.dist).sort((a, b) => a - b); assert.ok(l[4] < 1350 && l.at(-1) < 2200, `${name}: ${l.map(Math.round)}`); } // from Μεταξουργείο one in six is 1210 or 1301: with 1200 here one run in thirty failed
+  assert.ok(first.filter((r) => r.round).length < first.length * 0.1, 'and nobody has to turn the cab round first'); // from the Acropolis Museum there may be nothing else
   assert.ok(far.length > next.length * 0.17 && far.length < next.length * 0.45, `${far.length} of ${next.length}`);
   assert.ok(far.every(({ to }) => Math.hypot(to.x, to.z) > 1700), 'back to the centre');
 });

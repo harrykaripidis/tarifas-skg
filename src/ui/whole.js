@@ -4,6 +4,7 @@ import { TOUCH, awake } from './touch.js';
 /** Whether somebody at a computer can have it. */
 export const CAN = !TOUCH && !!document.fullscreenEnabled;
 export const whole = () => !!document.fullscreenElement;
+const HELD = 800; // milliseconds: a key that is held comes again within these, everywhere
 const STORE = 'tarifas-whole'; // in this tab: a page that starts over, for what is new or a card that gave up, goes on as it was
 const keep = (on) => {
   try {
@@ -46,6 +47,15 @@ export const resume = () => had && !whole() && fill();
 
 /** The key for it, and Esc. note(): somebody has used it. */
 export function listen(note) {
+  // Whoever keeps Esc down means it once. In full screen Chrome gives it to us again and again as if it were new, until it leaves by itself after a second and a half: a menu would open and close all that time. Nobody else hears of those. Should the end of a press get lost, the next one counts all the same
+  let down = -HELD;
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !e.isTrusted) return;
+    const held = e.repeat || e.timeStamp - down < HELD;
+    down = e.timeStamp;
+    if (held) e.preventDefault(), e.stopImmediatePropagation();
+  }, true);
+  addEventListener('keyup', (e) => e.key === 'Escape' && e.isTrusted && (down = -HELD), true);
   if (!CAN) return;
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;

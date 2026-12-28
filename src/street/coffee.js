@@ -59,9 +59,9 @@ export class Coffee extends Seller {
   may() {
     const { cabin: { drinker }, fares, clock } = this.g;
     this.wait = 0.4; // that is soon enough
-    if (this.served || !drinker?.low || fares.state !== 'free') return false;
+    if (this.served || !drinker?.low || !this.meant) return false;
     this.doorways = this.doors('cafes', NEAR);
-    return !!this.doorways.length && !may({ ...this.facts, money: fares.money, red: !drinker.empty && fares.red(), since: bought.since('cafe', clock.now) });
+    return !!this.doorways.length && !may({ ...this.here, money: fares.money, red: !drinker.empty && fares.red(), since: bought.since('cafe', clock.now) });
   }
   come() {
     const found = this.through(this.doorways);
@@ -82,7 +82,7 @@ export class Coffee extends Seller {
     this.late = late;
     super.answer(i, late);
     this.served = this.door;
-    if (!this.paid) bought.call('cafe', this.g.clock.now);
+    if (!this.paid && !late) bought.call('cafe', this.g.clock.now); // whoever did not know how to answer may try at the next one
     this.paid = false;
   }
   note(what) { super.note({ ...what, ...(what.yes && { euros: this.euros }) }); }

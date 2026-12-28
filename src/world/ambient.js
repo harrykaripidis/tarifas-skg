@@ -161,11 +161,7 @@ export class Ambient {
           o0 = vec4(L0 / 32., 1.); o1.rgb = Lx * 3. / 32.; o2 = vec4(Ly * 3. / 32., open / 16.); vec4 here = city(p); o3 = vec4(Lz * 3. / 32., here.a > 0. ? 1. : 1. - here.r); // how much of a street there is below this one
         }`,
     }));
-  }
-
-  /** Lays the four finished parts out for the materials. */
-  lay() {
-    this.laid ??= new Quad(new THREE.ShaderMaterial({
+    this.laid = new Quad(new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, vertexShader: quad, uniforms: { a: { value: null }, b: { value: null }, c: { value: null }, d: { value: null } },
       fragmentShader: `precision highp float; uniform sampler2D a, b, c, d; out vec4 o;
         vec4 at(int k, ivec2 p){ return k == 0 ? texelFetch(a, p, 0) : k == 1 ? texelFetch(b, p, 0) : k == 2 ? texelFetch(c, p, 0) : texelFetch(d, p, 0); }
@@ -179,6 +175,10 @@ export class Ambient {
           if (n > 0.) { sum *= ${LENT} / n; o = k == 1 ? vec4(sum.rgb, o.a) : sum; }
         }`,
     }));
+  }
+
+  /** Lays the four finished parts out for the materials. */
+  lay() {
     this.now.textures.forEach((t, q) => (this.laid.material.uniforms['abcd'[q]].value = t));
     this.run(this.flat, this.laid);
   }
@@ -300,10 +300,9 @@ void ambientAt(vec3 p, vec3 n){
   if (ambK <= 0.) return;
   g = clamp(g, .5, ${N}. - .5);
   const vec2 S = 1. / vec2(${N * 4}., ${N * 2}.);
-  const float H[8] = float[8](${HEIGHTS.map((h) => h.toFixed(1)).join(',')});
-  float h = p.y - aRead(g * S, 1.).a + n.y * .5; int k = 0;
-  for (int i = 1; i < 7; i++) if (h > H[i]) k = i;
-  float f = clamp((h - H[k]) / (H[k + 1] - H[k]), 0., 1.);
+  float h = p.y - aRead(g * S, 1.).a + n.y * .5, a = ${HEIGHTS[0].toFixed(1)}, b = ${HEIGHTS[1].toFixed(1)}; int k = 0; // between which two heights. Without an array to look it up in: see table() in actors/plates.js
+  ${HEIGHTS.slice(1, -1).map((y, i) => `if (h > ${y.toFixed(1)}) k = ${i + 1}, a = ${y.toFixed(1)}, b = ${HEIGHTS[i + 2].toFixed(1)};`).join(' ')}
+  float f = clamp((h - a) / (b - a), 0., 1.);
   vec2 u = (g + vec2(k % 4, k / 4) * ${N}.) * S, v = (g + vec2((k + 1) % 4, (k + 1) / 4) * ${N}.) * S;
   vec4 c = mix(aRead(u, 0.), aRead(v, 0.), f);
   if (c.a < ${(LENT * 0.1).toFixed(4)}) { ambK = 0.; return; }

@@ -1,12 +1,12 @@
-// Lets Claude into /admin, by a click of the admin: OAuth 2.1, for one person and one thing, the tools at /mcp (lib/mcp.ts).
-// Any program may introduce itself and ask. That gives it nothing: what counts is the answer on /admin/connect, behind the admin's password.
-// Whoever holds a token can do all that the panel can. So the database has only hashes, a code is good for one try within two minutes, a token for an hour,
+// Lets Claude into /admin, by a click of whoever is in there: OAuth 2.1, for one thing, the tools at /mcp (lib/mcp.ts).
+// Any program may introduce itself and ask. That gives it nothing: what counts is the answer on /admin/connect, behind the login.
+// Whoever holds a token can do what the one can who let it in, no more and never for longer: a reader's reads, and what an admin let in becomes a reader's together with them. So the database has only hashes, a code is good for one try within two minutes, a token for an hour,
 // and a refresh token for one time: if it comes again later than AGAIN somebody has a copy, and the whole connection ends. Another password ends them all.
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { connections, connectors, tokens } from '../db/schema';
-import { closed, lock } from './admin';
+import { accounts, connections, connectors, tokens } from '../db/schema';
+import { type Role, closed, lock } from './admin';
 import { db, rows, type Db } from './db';
 import { fetched, upTo } from './files';
 import { crowded, same, seal, sign, signed } from './guard';
@@ -125,15 +125,17 @@ async function make(t: Tx, connectionId: string, kind: Kind, more: { redirect?: 
   await t.insert(tokens).values({ hash: hash(token), connectionId, kind, until: new Date(Date.now() + SECS[kind] * 1000), ...more });
   return token;
 }
-/** The admin has said yes. Returns where to send them, with the code. */
-export async function agree(ask: Ask): Promise<string> {
+/** What a connection is tied to. Of an account it is another one than with the password: a version from before there were accounts (`up.sh back`) would let a reader's Claude do everything, and so does not know it at all. */
+const tied = (account: string | null) => lock(account ? `${RESOURCE} account` : RESOURCE);
+/** Somebody in the panel has said yes. by: their account, or null for whoever is there with the password. Returns where to send them, with the code. */
+export async function agree(ask: Ask, by: string | null): Promise<string> {
   const d = await db(), id = randomBytes(8).toString('hex');
   const code = await d.transaction(async (t) => {
-    await t.insert(connections).values({ id, client: ask.client, name: ask.name, host: ask.host, lock: lock(RESOURCE) });
+    await t.insert(connections).values({ id, accountId: by, client: ask.client, name: ask.name, host: ask.host, lock: tied(by) });
     await t.update(connectors).set({ usedAt: sql`now()` }).where(eq(connectors.id, ask.client));
     return make(t, id, 'code', { redirect: ask.redirect, challenge: ask.challenge });
   });
-  console.log(`[connect] ${id} was let in: ${JSON.stringify(ask.name)}, answer to ${ask.host}`);
+  console.log(`[connect] ${id} was let in by ${by || 'the password'}: ${JSON.stringify(ask.name)}, answer to ${ask.host}`);
   return answer(ask, { code });
 }
 export const refuse = (ask: Ask) => answer(ask, { error: 'access_denied' });
@@ -150,9 +152,9 @@ export async function token(req: Request): Promise<Response> {
   if (!sent || !one('client_id')) return no('invalid_request', 'Something is missing.');
   const got = await (await db()).transaction(async (t) => {
     // whoever comes with the same one in the same moment waits here, and then finds it used
-    const [r] = await t.select({ t: tokens, client: connections.client, lock: connections.lock, id: connections.id }).from(tokens).innerJoin(connections, eq(connections.id, tokens.connectionId)).where(and(eq(tokens.hash, hash(sent)), eq(tokens.kind, kind))).for('update');
+    const [r] = await t.select({ t: tokens, client: connections.client, lock: connections.lock, account: connections.accountId, id: connections.id }).from(tokens).innerJoin(connections, eq(connections.id, tokens.connectionId)).where(and(eq(tokens.hash, hash(sent)), eq(tokens.kind, kind))).for('update');
     if (!r) return null;
-    const why = r.t.usedAt && !(kind === 'refresh' && Date.now() - +r.t.usedAt < AGAIN * 1000) ? `a ${kind} came twice` : !same(r.lock, lock(RESOURCE)) ? 'the password has changed' : +r.t.until <= Date.now() ? `the ${kind} was too old` : r.client !== one('client_id') ? 'another program'
+    const why = r.t.usedAt && !(kind === 'refresh' && Date.now() - +r.t.usedAt < AGAIN * 1000) ? `a ${kind} came twice` : !same(r.lock, tied(r.account)) ? 'the password has changed' : +r.t.until <= Date.now() ? `the ${kind} was too old` : r.client !== one('client_id') ? 'another program'
       : kind === 'code' && (r.t.redirect !== one('redirect_uri') || !verified(one('code_verifier'), r.t.challenge!)) ? 'the code was not theirs' : '';
     if (why) {
       await t.delete(connections).where(eq(connections.id, r.id));
@@ -173,17 +175,18 @@ export async function revoke(req: Request): Promise<Response> {
   return new Response(null, { headers: SAFE });
 }
 
-export type Who = { id: string; name: string };
+/** account: whose connection it is, or null for one that was let in with the password. */
+export type Who = { id: string; name: string; account: string | null; role: Role };
 /** Whose token came with this request, if it is good. */
 export async function holder(req: Request): Promise<Who | null> {
   const sent = /^Bearer (a_[\w-]{43})$/i.exec(req.headers.get('authorization') || '')?.[1];
   if (!sent || closed()) return null;
-  const d = await db(), [c] = await d.select({ id: connections.id, name: connections.name, lock: connections.lock, usedAt: connections.usedAt }).from(tokens).innerJoin(connections, eq(connections.id, tokens.connectionId))
+  const d = await db(), [c] = await d.select({ id: connections.id, name: connections.name, lock: connections.lock, usedAt: connections.usedAt, account: connections.accountId, role: accounts.role }).from(tokens).innerJoin(connections, eq(connections.id, tokens.connectionId)).leftJoin(accounts, eq(accounts.id, connections.accountId))
     .where(and(eq(tokens.hash, hash(sent)), eq(tokens.kind, 'access'), sql`${tokens.until} > now()`));
   if (!c) return null;
-  if (!same(c.lock, lock(RESOURCE))) return await tidy(), null;
+  if (!same(c.lock, tied(c.account))) return await tidy(), null;
   if (!c.usedAt || Date.now() - +c.usedAt > 60_000) await d.update(connections).set({ usedAt: sql`now()` }).where(eq(connections.id, c.id));
-  return { id: c.id, name: c.name };
+  return { id: c.id, name: c.name, account: c.account, role: c.account ? c.role || 'reader' : 'admin' };
 }
 /** What everybody else hears, whatever they wanted: where to begin. */
 export const stranger = (req: Request) => new Response(JSON.stringify({ error: 'invalid_token', error_description: 'Connect first.' }), {
@@ -193,15 +196,18 @@ export const stranger = (req: Request) => new Response(JSON.stringify({ error: '
 /** Ends what was let in with another password, or from another address of ours, and what has nothing left that is good. */
 export async function tidy() {
   const live = sql`exists (select from tokens where connection_id = ${connections.id} and used_at is null and until > now())`;
-  await (await db()).delete(connections).where(closed() ? undefined : or(ne(connections.lock, lock(RESOURCE)), sql`not ${live}`));
+  await (await db()).delete(connections).where(closed() ? undefined : or(ne(connections.lock, sql`case when ${connections.accountId} is null then ${tied(null)} else ${tied('any')} end`), sql`not ${live}`));
 }
-export type Connection = { id: string; name: string; host: string; at: Date; used: Date | null };
-/** For /admin/claude. Those that were let in and never came for their token do not count. */
-export async function connected(): Promise<Connection[]> {
+/** account, by, role: whose it is, their address, and what they may do. No account: it was let in with the password. */
+export type Connection = { id: string; name: string; host: string; at: Date; used: Date | null; account: string | null; by: string | null; role: Role };
+/** For /admin/claude. Those that were let in and never came for their token do not count. of: only those of one account. */
+export async function connected(of?: string | null): Promise<Connection[]> {
   await tidy();
-  return (await db()).select({ id: connections.id, name: connections.name, host: connections.host, at: connections.createdAt, used: connections.usedAt }).from(connections)
-    .where(sql`exists (select from tokens where connection_id = ${connections.id} and kind = 'refresh')`).orderBy(desc(connections.createdAt));
+  const all = await (await db()).select({ id: connections.id, name: connections.name, host: connections.host, at: connections.createdAt, used: connections.usedAt, account: connections.accountId, by: accounts.email, role: accounts.role }).from(connections).leftJoin(accounts, eq(accounts.id, connections.accountId))
+    .where(and(sql`exists (select from tokens where connection_id = ${connections.id} and kind = 'refresh')`, mine(of))).orderBy(desc(connections.createdAt));
+  return all.map((c) => ({ ...c, role: c.account ? c.role || 'reader' : 'admin' }));
 }
-export async function disconnect(id: string) {
-  await (await db()).delete(connections).where(eq(connections.id, id));
+export async function disconnect(id: string, of?: string | null) {
+  await (await db()).delete(connections).where(and(eq(connections.id, id), mine(of)));
 }
+const mine = (of?: string | null) => (of === undefined ? undefined : of ? eq(connections.accountId, of) : isNull(connections.accountId));

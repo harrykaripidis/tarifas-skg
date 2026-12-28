@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inSteps } from '../breathe.js';
+import { bought } from '../game/bought.js';
 import { SMALL } from '../level.js';
 import { U } from '../world/materials.js';
 import { spent } from '../world/photo.js';
@@ -203,13 +204,14 @@ function* doily() {
 }
 
 // ---------------------------------------------------------------- the blue lights
+const BESIDE = -0.19; // from here on it is seen, to the right of the wheel, and only there it can be pressed: nobody switches off what is behind the wheel
 /** A strip from the electrical shop, stuck under the wood where one sees the glue. */
 function* lights() {
   const all = new THREE.Group(), blue = stuff({ color: 0x0a1230, roughness: 0.4, emissive: 0x2a5cff, emissiveIntensity: 1 });
   const line = (y, out) => Array.from({ length: 41 }, (_, i) => { const z = lerp(-0.74, 0.76, i / 40), [x] = onDash(0.86, z); return [x + out, y - z * z * 0.035, z]; });
   mesh(tube(line(0.7925, -0.0035), 0.0023, 120, false, 5), blue, all, false);
   yield;
-  all.userData.blue = blue;
+  Object.assign(all.userData, { blue, line: line(0.7925, -0.0035).map((p) => V(...p)).filter((p) => p.z > BESIDE) });
   return all;
 }
 const GLOW = { p: V(0.3, 0.9, 0.02), c: new THREE.Color(0.1, 0.28, 1), d: 0.92, k: 0.42 };
@@ -233,9 +235,9 @@ export class Dress {
   update(dt, car, has) {
     const { fringe, lights } = this.made, { cabin } = this, d = Math.min(dt, 0.033), night = U.night.value;
     for (const [id, g] of Object.entries(this.made)) g.children[0].visible = has.has(id);
-    const on = !!lights && has.has('lights');
+    const on = !!lights && has.has('lights') && !bought.dim;
     cabin.glow = on ? GLOW : null;
-    if (on) lights.children[0].userData.blue.emissiveIntensity = 0.55 + 0.75 * night;
+    if (lights) lights.children[0].userData.blue.emissiveIntensity = on ? 0.55 + 0.75 * night : 0;
     if (fringe) for (const [i, s] of fringe.children[0].userData.swings.entries()) {
       // as the beads at the mirror, only shorter
       const { a, b } = cabin.swing, stiff = 150 + 14 * ((i * 5) % PARTS);
@@ -243,5 +245,15 @@ export class Dress {
       s.vb += ((b * 1.3 - s.b) * stiff - s.vb * 4) * d, (s.b += s.vb * d);
       s.part.rotation.set(clamp(s.b, -0.3, 0.3) * 0.25, 0, clamp(s.a, -0.7, 0.7));
     }
+  }
+  /** Whether the strip of blue lights is at that place of the picture, from -1 to 1 across and up. u and v: how far beside it still counts. */
+  at(x, y, [u, v]) {
+    const strip = this.made.lights?.children[0], { camera } = this.cabin;
+    if (!strip?.visible) return false;
+    const line = strip.userData.line.map((p) => p.clone().applyMatrix4(strip.matrixWorld).applyMatrix4(camera.matrixWorldInverse)).filter((p) => p.z < -0.05).map((p) => p.applyMatrix4(camera.projectionMatrix));
+    return line.some((b, i) => {
+      const a = line[i - 1] || b, l = ((b.x - a.x) / u) ** 2 + ((b.y - a.y) / v) ** 2, t = l && clamp((((x - a.x) * (b.x - a.x)) / u ** 2 + ((y - a.y) * (b.y - a.y)) / v ** 2) / l, 0, 1);
+      return Math.hypot((x - a.x - (b.x - a.x) * t) / u, (y - a.y - (b.y - a.y) * t) / v) < 1;
+    });
   }
 }

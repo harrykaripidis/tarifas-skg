@@ -173,6 +173,10 @@ const talks = [
   { id: 'th-walls', near: ['the old walls', 380], say: [['Στα Κάστρα η θέα είναι δωρεάν.', 'Up at the walls the view is free.'], ['Το γόνατο το πληρώνεις μετά.', 'The knee you pay for later.']] },
   { id: 'th-festival', near: ['the port', 420], say: [['Στο λιμάνι κάνουν κάθε Νοέμβριο το φεστιβάλ κινηματογράφου.', 'They hold the film festival here at the port every November.'], ['Είδα μια ταινία τέσσερις ώρες. Στο τέλος ο άνθρωπος έκλεισε την πόρτα.', 'I saw a film four hours long. At the end the man closed the door.']] },
   { id: 'th-tsimiski', near: ['Tsimiski', 200], say: [['Εδώ μπήκα να πάρω ένα πουκάμισο. Πέντε λεπτά.', 'I went in here for a shirt. Five minutes.'], ['Εγώ πήρα το πουκάμισο. Ο γερανός πήρε το αυτοκίνητο.', 'I took the shirt. The tow truck took the car.']] },
+  { id: 'th-giannis', near: ['Bougatsa Giannis', 320], when: 'night', say: [['Εδώ τελειώνουν όλα τα βράδια. Και τα καλά και τα άλλα.', 'Every night out ends here. The good ones and the others.']], ask: [
+    [['Κρέμα ή κιμά;', 'Cream or mince?'], [['Κρέμα. Μετά κιμά. Μετά σπίτι.', 'Cream. Then mince. Then home.']], 1],
+    [['Έχει ουρά ως έξω.', 'The queue is out the door.'], [['Δεν πειράζει. Κανείς δεν βιάζεται να πάει σπίτι.', 'Never mind. Nobody is in a hurry to go home.']], 1]] },
+  { id: 'th-reggae', near: ['Bougatsa Giannis', 320], say: [['Τριάντα χρόνια παίζει ρέγκε ο Γιάννης.', 'Giannis has played reggae for thirty years.'], ['Μπαίνεις για μία με κρέμα και βγαίνεις πιο ήρεμος.', 'You go in for one with cream and come out calmer.']] },
   { id: 'th-hospital', near: ['Ippokrateio Hospital', 260], say: [['Στο Ιπποκράτειο γεννήθηκα εγώ. Τον γιατρό ακόμα τον ψάχνουν.', 'I was born at Ippokrateio. They are still looking for the doctor.']] },
   { id: 'th-toumba', near: ['Toumba Stadium', 420], say: [['Την Κυριακή στην Τούμπα δεν βρίσκεις πού να παρκάρεις.', 'On Sundays you can’t find parking in Toumba.'], ['Τη Δευτέρα βρίσκεις. Το δικό σου δεν βρίσκεις.', 'On Mondays you can. It’s your own car you can’t find.']] },
 ];
@@ -207,11 +211,12 @@ const wares = {
 /** What passengers say of the little tree (src/game/admire.js). */
 const admired = { tree: [{ el: 'Θάλασσα γράφει. Μυρίζει ταξί.', en: 'It says sea. It smells of taxi.' }] };
 
-/** What the marches are about. Each needs a tape of its own (public/voices/street/march-*.mp3 are those of Athens). */
+/** What the marches are about. Each has a tape of its own, in this order (`tapes` in march.js). */
 const causes = ['για το τέταρτο πόδι της Χαλκιδικής', 'υπέρ της μπουγάτσας με κιμά', 'για μία θέση πάρκινγκ', 'κατά της βιασύνης'];
 
 /** The one at the grill, and what passengers say to the smell, where they differ from src/game/souvlaki.js. */
 const snack = {
+  bougatsa: true, // here there is one with cheese as well, and nobody calls that a cheese pie (src/game/bougatsa.js)
   say: {
     souvlaki: ['Σάντουιτς γύρο, απ’ όλα; Τέσσερα ευρώ.'],
     souvlaki_sold: ['Μουστάρδα, κέτσαπ, πατάτα. Τζατζίκι θα βρείτε στην Αθήνα.'],
@@ -252,10 +257,10 @@ const shops = {
   // Άνω Πόλη
   upper: [['ΚΑΦΕΝΕΙΟ|ΤΑΒΕΡΝΑ|ΟΥΖΕΡΙ', 'με θέα, αν ανεβήκατε'], ['ΠΑΝΤΟΠΩΛΕΙΟ|ΨΙΛΙΚΑ', 'φέρνουμε και σπίτι, αργά'], ['ΦΟΥΡΝΟΣ|ΑΡΤΟΠΟΙΕΙΟ', '']],
   // everywhere
-  all: [['ΜΠΟΥΓΑΤΣΑ|ΜΠΟΥΓΑΤΣΑΤΖΙΔΙΚΟ', 'κρέμα · τυρί · κιμάς'], ['ΤΡΙΓΩΝΑ|ΣΙΡΟΠΙΑΣΤΑ|ΖΑΧΑΡΟΠΛΑΣΤΕΙΟ', 'και τετράγωνα, δεν τα ζητάει κανείς'], ['ΚΟΥΛΟΥΡΙΑ|ΚΟΥΛΟΥΡΟΠΩΛΕΙΟ', 'σκέτο κουλούρι'], ['ΣΑΝΤΟΥΪΤΣ|ΓΥΡΟΣ|ΣΟΥΒΛΑΚΙΑ', 'καλαμάκι δίνουμε με τον καφέ']],
+  all: [['ΤΡΙΓΩΝΑ|ΣΙΡΟΠΙΑΣΤΑ|ΖΑΧΑΡΟΠΛΑΣΤΕΙΟ', 'και τετράγωνα, δεν τα ζητάει κανείς'], ['ΚΟΥΛΟΥΡΙΑ|ΚΟΥΛΟΥΡΟΠΩΛΕΙΟ', 'σκέτο κουλούρι'], ['ΣΑΝΤΟΥΪΤΣ|ΓΥΡΟΣ|ΣΟΥΒΛΑΚΙΑ', 'καλαμάκι δίνουμε με τον καφέ']],
 };
 
-/** For the shelters, as in src/world/posters.js: what they would say. The pictures are still to be drawn. */
+/** For the shelters: what they say. All but the tunnel are drawn, in posters.js. */
 const posters = [
   { id: 'th-olympus', big: 'ΟΛΥΜΠΟΣ', text: 'Σήμερα: φαίνεται', small: 'Δελτίο ορατότητας. Για τους θεούς δεν δεσμευόμαστε.' },
   { id: 'th-leg', big: 'ΤΟ ΤΕΤΑΡΤΟ ΠΟΔΙ', text: 'Οικόπεδα στη Χαλκιδική, εκεί που δεν ψάξατε', small: 'Το ακριβές σημείο μετά την προκαταβολή.' },
@@ -273,7 +278,7 @@ const radio = [
   { name: 'ROCK RADIO', fm: '104.7', url: 'https://s9.yesstreaming.net:2199/proxy/anyhowmo/stream' },
   { name: 'IMAGINE', fm: '89.7', url: 'https://imagine897.radioca.st/stream' },
   { name: 'LIBERO', fm: '107.4', url: 'https://radio.libero.fm:10750/live' },
-  'ΔΕΥΤΕΡΟ', 'KOSMOS', 'ΤΡΙΤΟ', 'ZEPPELIN', 'ΕΡΑ ΣΠΟΡ', 'ΚΑΣΕΤΑ',
+  'ΔΕΥΤΕΡΟ', 'KOSMOS', 'ΤΡΙΤΟ', 'ZEPPELIN', 'ΕΡΑ ΣΠΟΡ', 'ME GUSTA', 'LAKKA SOULI', 'MUST X', 'ΚΑΣΕΤΑ',
 ];
 
 /** Where passengers want to go: [as they say it, in English, the street where a cab stops, how it is found on the map if not by its name]. Where that is in metres, the map says (tools/known.mjs does it for Athens).

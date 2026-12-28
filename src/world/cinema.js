@@ -28,14 +28,14 @@ const RED = 0x7c1420, GOLD = '#ffd36b', INK = '#17181b';
 /** The cinemas in the piece of the map that starts at ox, oz: [x, z from there, name, open-air, which film]. */
 export const cinemasIn = (ox, oz, size) => GROUND.cinemas.flatMap(([x, z, name, air], k) => (x / 10 >= ox && x / 10 < ox + size && z / 10 >= oz && z / 10 < oz + size ? [[x / 10 - ox, z / 10 - oz, name, !!air, k % FILMS.length]] : []));
 
-/** The stretch of wall that becomes the front of the cinema at x, z: { W, from, to }, in bays. walls: those of the piece, as fronts() in chunk.worker.js knows them. */
-export function stretch(walls, x, z) {
-  let best = null, least = FAR;
+/** The stretch of wall that becomes the front of the cinema at x, z: { W, from, to }, in bays. walls: those of the piece, as fronts() in chunk.worker.js knows them. wide, far: for what is no cinema (garage.js). */
+export function stretch(walls, x, z, wide = WIDE, far = FAR) {
+  let best = null, least = far;
   for (const W of walls) {
     if (W.len < LEAST || W.b.height < 3.6 || W.back) continue;
-    const u = (x - W.B[0]) * W.r[0] + (z - W.B[1]) * W.r[1], t = Math.max(0, Math.min(W.len, u)), d = Math.hypot(W.B[0] + W.r[0] * t - x, W.B[1] + W.r[1] * t - z) + (W.len < WIDE ? 3 : 0) + (W.busy ? 0 : 4);
+    const u = (x - W.B[0]) * W.r[0] + (z - W.B[1]) * W.r[1], t = Math.max(0, Math.min(W.len, u)), d = Math.hypot(W.B[0] + W.r[0] * t - x, W.B[1] + W.r[1] * t - z) + (far < FAR ? 0 : (W.len < wide ? 3 : 0) + (W.busy ? 0 : 4));
     if (d >= least) continue;
-    const { n } = W.w, most = Math.min(n, Math.max(1, Math.round(WIDE / W.bay)));
+    const { n } = W.w, most = Math.min(n, Math.max(1, Math.round(wide / W.bay)));
     let cost = 1e9, got = null;
     for (let size = most; size > 0 && size * W.bay >= LEAST; size--) for (let from = 0; from + size <= n; from++) {
       let c = Math.abs((from + size / 2) * W.bay - t) + (most - size) * 3;

@@ -19,7 +19,7 @@ function ride(more = {}, hour = 12) {
 const luck = (v, then) => { const { random } = Math; Math.random = () => v; try { return then(); } finally { Math.random = random; } };
 
 test('there is something to say about everything he sells, and it is short', () => {
-  assert.deepEqual(Object.keys(REMARKS).sort(), [...WARES, 'all'].sort());
+  assert.deepEqual(Object.keys(REMARKS).sort(), [...WARES.filter((id) => id !== 'cigar'), 'all'].sort(), 'a cigar gets its words while it is smoked, as in src/cab/lines.js');
   for (const l of LINES) for (const t of [l.el, l.en]) assert.ok(t.length < 90 && !t.includes('!'), t);
   assert.ok(DRESS.every((id) => REMARKS[id].length === 3));
 });
@@ -51,12 +51,13 @@ test('the first who sees something new says so, also if they have just talked ab
 });
 test('the lights are seen at night, and three of the four things are no longer a taxi', () => {
   bought.clear(), bought.add('lights');
-  assert.deepEqual([12, 17, 18, 23, 3, 7].map(dark), [false, false, true, true, true, false]);
+  assert.deepEqual([12, 17, 19, 23, 3, 7].map(dark), [false, false, true, true, true, false]);
   const day = ride(), night = ride({}, 22);
   day.a.fresh = 'lights';
   luck(0, () => (day.a.update(day.R, 900), night.a.update(night.R, 900)));
   assert.deepEqual([day.said.length, night.about()], [0, 'lights']);
   assert.deepEqual([sight(12), sight(22)], ['', ' In the cab the passenger sees blue neon light.']);
+  bought.dim = true, assert.equal(sight(22), '', 'the driver has switched them off'), (bought.dim = false);
   for (const id of DRESS) bought.add(id);
   const all = ride({}, 22);
   luck(0.1, () => all.a.update(all.R, 900));

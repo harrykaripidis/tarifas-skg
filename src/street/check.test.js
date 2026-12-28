@@ -1,0 +1,65 @@
+// The police at an alcohol test, without a picture: what it costs our own cab, and when.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+const nothing = () => null;
+Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {} }, document: { createElement: () => ({ getContext: nothing }) }, window: globalThis });
+globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
+const { Police } = await import('./check.js'), { SAY } = await import('../game/check.js');
+
+/** A street from west to east with a line at 0, and a cab 30 m before it. money: in its pocket, luck: what every die shows. */
+function street({ money = 50, luck = 0.9, ride = null, smoker = {} } = {}) {
+  const o = { id: 7, n: 1, name: 'Αθηνάς', e: { hw: 5 }, x: 0, z: 0, dx: 1, dz: 0, from: 0, to: 1e9 }, said = [], notes = [], toasts = [], car = { x: -30, z: 2, h: 0, v: 0, len: 4.6 };
+  const g = {
+    car, nav: { checks: { on: [o], now: 1000 } }, clock: { now: Date.UTC(2027, 4, 1) }, cabin: { smoker }, sound: { left: 0, say: () => 0 }, record: { note: (...n) => notes.push(n) }, hud: { subtitle: (t) => said.push(t), stats() {}, toast: (t) => toasts.push(t) },
+    fares: { money, ride, hush: -1, queue: [], talk: {}, saved: 0, save() { this.saved++; }, tell() {} }, traffic: { cars: [] },
+  };
+  const police = new Police({ g, sounds: { whistle() {}, once() {} }, sights: [] }), lane = { v: 2, open: 0, stop: { x: 0, z: 3, wave: 0 }, test: {} }, p = { o, voice: 'stavros', lanes: [lane], staff: [], cones: [], over: false };
+  police.window = () => {}, (police.posts = [p]);
+  const which = () => said.map((t) => Object.keys(SAY).find((k) => SAY[k].includes(t)));
+  /** Drives on like this for so many seconds, or until its nose is so far past the line. */
+  const drive = (v, secs, until = Infinity) => {
+    const real = Math.random;
+    Math.random = () => luck;
+    try { for (let t = 0; t < secs && car.x + 2.3 < until; t += 0.05) (car.v = v), (car.x += v * Math.cos(car.h) * 0.05), police.play(p, 0.05, true); } finally { Math.random = real; }
+  };
+  return { g, car, drive, which, notes, toasts, p, police };
+}
+const UNLUCKY = 0.1;
+
+test('whoever stops and blows pays nothing, or a fine for something else', () => {
+  const free = street(), dear = street({ luck: UNLUCKY }), poor = street({ luck: UNLUCKY, money: 9 }), broke = street({ luck: UNLUCKY, money: 1.5 });
+  for (const s of [free, dear, poor, broke]) s.drive(8, 9, -1), s.drive(0, 12);
+  assert.deepEqual([free, dear, poor, broke].map((s) => [s.g.fares.money, s.which().at(-1), s.toasts, s.notes[0][1].fine]), [
+    [50, 'zero', [], undefined], [40, 'fined', ['Πρόστιμο: −10 €'], 10], [5, 'fined', ['Πρόστιμο: −4 €'], 4], [1.5, 'broke', [], undefined]]);
+  assert.deepEqual([free.g.fares.saved, dear.g.fares.saved, dear.notes.length], [0, 1, 1]);
+  dear.drive(8, 9), assert.deepEqual([dear.g.fares.money, dear.notes.length], [40, 1], 'and then they may go');
+});
+test('what it is for is true: a cigarette, or somebody in the back', () => {
+  const smokes = street({ luck: UNLUCKY, smoker: { on: true } }), cigar = street({ luck: UNLUCKY, smoker: { on: true, cigar: true } }), two = street({ luck: UNLUCKY, ride: { p: { voice: 'anna' } } }), rare = street({ luck: UNLUCKY, ride: { p: { voice: 'anna', guest: 'frappes' } } });
+  for (const s of [smokes, cigar, two, rare]) s.drive(8, 9, -1), s.drive(0, 12);
+  assert.deepEqual([smokes, cigar, two, rare].map((s) => s.which().at(-1)), ['smoke', 'fined', 'belt', 'fined']);
+});
+test('whoever drives through is shouted at, and pays for certain', () => {
+  const s = street();
+  s.drive(9, 3.7), assert.deepEqual([s.which(), s.g.fares.money], [['ran'], 50], 'first only a shout');
+  s.drive(9, 6), assert.deepEqual([s.which(), s.g.fares.money, s.toasts, s.notes], [['ran', 'gone'], 40, ['Πρόστιμο, δεν σταματήσατε: −10 €'], [['check', { ran: true, fine: 10 }]]]);
+  const broke = street({ money: 1 });
+  broke.drive(9, 9), assert.deepEqual([broke.which(), broke.g.fares.money, broke.notes], [['ran'], 1, [['check', { ran: true }]]]);
+});
+test('whoever stops at the shout is tested like anybody else', () => {
+  const s = street();
+  s.drive(6, 9, 9), s.drive(0, 14);
+  assert.deepEqual([s.which()[0], s.which().at(-1), s.g.fares.money, s.notes[0][1].ran], ['ran', 'zero', 50, undefined]);
+});
+test('over the pavement, by the other lane or at a crawl is no way round, turning back is', () => {
+  for (const [z, v] of [[-4, 9], [7.5, 9], [2, 1.1]]) { const s = street(); (s.car.z = z), s.drive(v, 70), assert.equal(s.g.fares.money, 40, `${z} m to the side, ${v} m/s`); }
+  const next = street(), back = street();
+  (next.car.z = 20), next.drive(9, 9), assert.deepEqual([next.g.fares.money, next.which()], [50, []], 'another street');
+  back.drive(9, 9, -8), (back.car.h = Math.PI), back.drive(9, 5), assert.deepEqual([back.g.fares.money, back.which()], [50, []]);
+});
+test('whoever drives off in the middle of it pays as well', () => {
+  const s = street();
+  s.drive(8, 9, -1), s.drive(0, 1.5), assert.ok(s.police.visit), s.drive(9, 5);
+  assert.deepEqual([s.which().at(-1), s.g.fares.money, s.notes.map(([, m]) => [m.left, m.fine])], ['gone', 40, [[true, 10]]]);
+});

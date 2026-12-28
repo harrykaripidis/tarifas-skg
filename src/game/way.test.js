@@ -76,6 +76,8 @@ test('a road that is not in the genitive goes into the right case, and nobody sa
   assert.deepEqual(act('Ιερά Οδός', 'Iera Odos'), ['δεξιά στην Ιερά Οδό', 'turn right onto Iera Odos']);
   assert.deepEqual(act('Περιφερειακός Γαλατσίου', 'Periferiakos Galatsiou')[0], 'δεξιά στον Περιφερειακό Γαλατσίου');
   assert.deepEqual(act('Περιφερειακός Γαλατσίου', 'Periferiakos Galatsiou', true)[0], 'δεξιά, συνεχίζει ο Περιφερειακός Γαλατσίου');
+  assert.deepEqual(ways.line({ kind: 'back', side: 1, stay: called(['Αλεξάνδρας', 'Alexandras']), near: ['στους Αμπελοκήπους', 'Ampelokipoi'], light: true, lights: 1 }, 100), ['Στο πρώτο φανάρι κάντε αναστροφή.', 'At the first set of lights make a U-turn.']);
+  assert.deepEqual(ways.by({ kind: 'turn', street: called(['Πλατεία Βαρνάβα', 'Varnava Square']), near: ['στην πλατεία Βαρνάβα', 'Varnava Square'] })[0], '');
   assert.deepEqual(act('Ν. Π. Δημητρακοπούλου', 'N. P. Dimitrakopoulou'), ['δεξιά στη Δημητρακοπούλου', 'turn right onto Dimitrakopoulou']);
   assert.deepEqual(act('Αγ. Ισιδώρου', 'Ag. Isidorou'), ['δεξιά στην Αγίου Ισιδώρου', 'turn right onto Agiou Isidorou']);
   assert.deepEqual(act('3ης Σεπτεμβρίου', 'September 3'), ['δεξιά στην 3ης Σεπτεμβρίου', 'turn right onto 3rd of September']);

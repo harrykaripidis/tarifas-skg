@@ -1,6 +1,6 @@
 // Driving with two thumbs: the left one steers by sliding, see thumb.js, the right one has the pedals.
 // Dragging anywhere else still turns the head. Everything here is only made on devices without a mouse.
-import { ahead, gentle, turned } from './thumb.js';
+import { ahead, gentle, onto, turned } from './thumb.js';
 
 export const TOUCH = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
 /** Whether the phone's own list of apps and people takes this file. */
@@ -29,19 +29,27 @@ const HORN = 'M3 10v4h4l6 5V5L7 10H3zm13.5 2a4 4 0 0 0-2-3.4v6.8a4 4 0 0 0 2-3.4
 const MAP = 'M9 4 3 6.2V20l6-2.2 6 2.2 6-2.2V4l-6 2.2L9 4zm.8 2.2 4.4 1.6v10l-4.4-1.6v-10z';
 const RADIO = 'M6.5 7 17 3.2l.6 1.6L11.4 7H20a1.6 1.6 0 0 1 1.6 1.6v9.8A1.6 1.6 0 0 1 20 20H4a1.6 1.6 0 0 1-1.6-1.6V8.6A1.6 1.6 0 0 1 4 7h2.5zM8 10.2a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6zm5.6.6v1.8h5.4v-1.8h-5.4zm0 3.4V16h5.4v-1.8h-5.4z';
 const SMOKE = 'M2 15.4h13.4v3.4H2zm14.8 0h1.9v3.4h-1.9zm3.3 0H22v3.4h-1.9zM16.9 13.4c0-3.4-3.6-2.7-3.6-5.3 0-1.8 1.5-2.2 1.5-4.1h1.9c0 2.7-1.5 2.8-1.5 4 0 1.2 3.6 1 3.6 5.4z';
+const WINDOW = 'M2 19V9l6-5h14v15H2zm2-2h16V6H9l-5 4v7zm1-2v-3l14-4v7H5z';
 const FREDDO = 'M5.6 8.6h10.8l-1.3 12.9H6.9zM5 5.9h12v1.8H5zM10.6 5V3.4L15.8 1l.7 1.5-4.3 2V5z';
+const PALM = 'M10.9 13.7A1.35 1.35 0 0 1 8.3 14.3L5.9 4.9A1.35 1.35 0 0 1 8.5 4.3zM13.3 13.4A1.35 1.35 0 0 1 10.7 13.4L10.4 2.8A1.35 1.35 0 0 1 13 2.8zM15.6 14.3A1.35 1.35 0 0 1 13 13.7L15 3.9A1.35 1.35 0 0 1 17.6 4.5zM17.1 16.2A1.25 1.25 0 0 1 14.9 15L19.4 7A1.25 1.25 0 0 1 21.6 8.2zM10.5 17.1A1.4 1.4 0 0 1 8.7 19.3L2.3 13.9A1.4 1.4 0 0 1 4.1 11.7zM8.2 13.6h9.2l-.7 5.4a4 4 0 0 1-4 3.5h-.6a4.6 4.6 0 0 1-4.3-3.1z';
+
+const MENU = 'M4 6h16v2.4H4zm0 4.8h16v2.4H4zm0 4.8h16V18H4z';
+
+const PLUS = 'M10.6 4h2.8v6.6H20v2.8h-6.6V20h-2.8v-6.6H4v-2.8h6.6z', MINUS = 'M4 10.6h16v2.8H4z';
 
 const TAP = 300; // milliseconds
 
 export class Touch {
-  /** on: { horn(down), map(), radio(), smoke(), freddo(), wheel(end), tap(event): somebody only touched the place for the thumb, which part of the cab is behind } */
+  /** on: { horn(down), map(), radio(), smoke(), window(), freddo(), palm(), gear(by), hand(), menu(button), wheel(end), slid(): a thumb went from one pedal to the other, tap(event): somebody only touched the place for the thumb, which part of the cab is behind } */
   constructor(root, on) {
     this.gas = this.brake = this.steer = 0;
     const box = document.createElement('div');
     box.className = 'pads';
     box.innerHTML = `<div class="wheel" aria-label="Τιμόνι"><b><i></i></b></div>
       <button class="pedal brake" aria-label="Φρένο και όπισθεν"><b>Φρένο</b></button><button class="pedal gas" aria-label="Γκάζι"><b>Γκάζι</b></button>
-      <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Ραδιόφωνο: σταθμός και ένταση">${icon(RADIO)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button><button data-do="freddo" aria-label="Φρέντο">${icon(FREDDO)}</button></div>`;
+      <button class="park" data-do="hand" aria-label="Χειρόφρενο" aria-pressed="false" hidden><b>P</b></button>
+      <div class="gears"><button data-do="up" aria-label="Ταχύτητα πάνω">${icon(PLUS)}</button><output aria-label="Ταχύτητα"></output><button data-do="down" aria-label="Ταχύτητα κάτω">${icon(MINUS)}</button></div>
+      <div class="extras"><button data-do="horn" aria-label="Κόρνα">${icon(HORN)}</button><button data-do="map" aria-label="Χάρτης">${icon(MAP)}</button><button data-do="radio" aria-label="Ραδιόφωνο: σταθμός και ένταση">${icon(RADIO)}</button><button data-do="menu" aria-label="Μενού">${icon(MENU)}</button><button data-do="smoke" aria-label="Τσιγάρο">${icon(SMOKE)}</button><button data-do="freddo" aria-label="Φρέντο">${icon(FREDDO)}</button><button data-do="palm" aria-label="Μούντζα">${icon(PALM)}</button><button data-do="window" aria-label="Παράθυρο οδηγού">${icon(WINDOW)}</button></div>`;
     root.append(box);
     const wheel = box.querySelector('.wheel'), rail = wheel.firstChild, knob = rail.firstChild;
     let from = null, room = 0, tap = null; // where the thumb went down, how far the knob can go, and since when a finger that has not moved is there
@@ -88,22 +96,48 @@ export class Touch {
     });
     // or an iPhone takes a thumb that comes in from the edge for a wish to leave the page
     wheel.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-    press(box.querySelector('.gas'), () => (this.gas = 1), null, () => (this.gas = 0));
-    press(box.querySelector('.brake'), () => (this.brake = 1), null, () => (this.brake = 0));
-    this.pedal = box.querySelector('.brake');
-    this.right = box.querySelector('.gas');
+    // one thumb has both, and presses the one that it slides onto
+    const pedals = { gas: (this.right = box.querySelector('.gas')), brake: (this.pedal = box.querySelector('.brake')) }, under = {}; // under: which one each finger is on, by where it came down
+    const foot = () => {
+      for (const p in pedals) pedals[p].classList.toggle('down', !!(this[p] = +Object.values(under).includes(p)));
+    };
+    for (const came in pedals) press(pedals[came], () => ((under[came] = came), foot()), (e) => {
+      const to = onto(e.clientX, e.clientY, { gas: pedals.gas.getBoundingClientRect(), brake: pedals.brake.getBoundingClientRect() }, under[came]);
+      if (to === under[came]) return;
+      if (to !== came) on.slid();
+      (under[came] = to), foot();
+    }, () => (delete under[came], foot()));
     const act = (n) => box.querySelector(`[data-do=${n}]`);
     press(act('horn'), () => on.horn(true), null, () => on.horn(false));
     press(act('map'), on.map, null, () => {}); // not on a click: with the other thumb on the wheel or the gas there is none
+    press(act('window'), on.window, null, () => {});
     press(act('smoke'), on.smoke, null, () => {});
     press(act('freddo'), on.freddo, null, () => {});
+    press(act('palm'), on.palm, null, () => {});
+    press(act('up'), () => on.gear(1), null, () => {}); // with the other thumb on the wheel, too
+    press((this.lower = act('down')), () => on.gear(-1), null, () => {});
+    press((this.parks = act('hand')), on.hand, null, () => {});
+    this.shows = box.querySelector('output');
     act('radio').onclick = on.radio; // this one has to be a click, or iPhones play nothing
+    const menu = act('menu'); // and this one, or the finger would press what has just opened under it. With the other thumb on the wheel or the gas there is none
+    menu.onclick = () => on.menu(menu);
+    menu.onpointerup = (e) => e.isPrimary || on.menu(menu);
   }
-  /** What the brake does now: when the cab stands, or already rolls back, it goes backwards. stuck: and that is what the driver needs. */
-  back(v, stuck) {
-    const to = v < 0.4 ? 'Όπισθεν' : 'Φρένο', b = this.pedal.firstChild;
+  /** What the brake does now: when the cab stands, or already rolls back, it goes backwards. stuck: and that is what the driver needs. gear: what they are in, if they change by hand. Then the way back is a gear, and the brake only brakes. */
+  back(v, stuck, gear) {
+    if (gear !== undefined && gear !== this.gear) this.shows.textContent = gear > 0 ? gear : gear ? 'R' : 'N';
+    this.gear = gear;
+    this.lower.classList.toggle('need', stuck && gear > -1);
+    if (gear !== undefined) (stuck = false), (v = 1.1);
+    const to = v < 0.4 && !this.parked ? 'Όπισθεν' : 'Φρένο', b = this.pedal.firstChild;
     if ((v < 0.4 || v > 1) && b.textContent !== to) b.textContent = to; // in between it stays as it is
     this.pedal.classList.toggle('need', stuck);
+  }
+  /** The handbrake is there while the cab stands, and for as long as it is on. */
+  park(v, on) {
+    const gone = !on && Math.abs(v) > (this.parks.hidden ? 0.1 : 1);
+    if (gone !== this.parks.hidden) this.parks.hidden = gone;
+    if (on !== this.parked) this.parks.setAttribute('aria-pressed', (this.parked = on));
   }
   /** The gas glows until somebody new has found it. */
   go(on) {

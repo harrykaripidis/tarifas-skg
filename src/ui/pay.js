@@ -1,7 +1,10 @@
 // What the page says about paying, in the menu, on the black screen and in the street, and the way to Stripe's page. The one of ours is till.js.
 import { CITY } from '#here';
+import { lasts } from '../game/lasts.js';
+import { CREST, esc } from './bits.js';
 
 const WRONG = {
+  try: 'Εδώ μόνο δοκιμάζετε, δεν πληρώνει κανείς.', // src/trying.js
   full: 'Αυτή τη στιγμή δεν χωράει κανέναν άλλο η πόλη, ούτε όποιον πληρώνει. Δοκιμάστε σε λίγο.',
   enough: 'Πολλές προσπάθειες για σήμερα. Ξαναδοκιμάστε αύριο.',
   gone: 'Αυτό το πάσο δεν πουλιέται πια.', // taken out of sale while the page was open
@@ -16,19 +19,34 @@ const BACK = {
 /** The same for a code that somebody has typed in, or whose link they have opened. */
 const CODE = {
   over: 'Αυτός ο κωδικός δεν ισχύει πια.',
-  taken: 'Σας πρόλαβαν. Αυτόν τον κωδικό τον έχει ήδη άλλος οδηγός. Αν είστε εσείς, το μενού εκεί που τον βάλατε γράφει έναν δικό σας, για άλλη συσκευή.',
+  taken: 'Σας πρόλαβαν. Αυτόν τον κωδικό τον έχει ήδη άλλος οδηγός. Αν είστε εσείς, η αρχική σελίδα εκεί που τον βάλατε γράφει έναν δικό σας, για άλλη συσκευή.',
   unknown: 'Δεν υπάρχει τέτοιος κωδικός. Δείτε τον ξανά, γράμμα γράμμα.',
+  own: 'Αυτός είναι ο δικός σας κωδικός. Τον δίνετε σε φίλους.', // of somebody who brings friends (lib/friends.ts)
+  old: 'Αυτός ο κωδικός είναι για όποιον παίζει πρώτη φορά.',
+  often: 'Σήμερα αυτό το πάσο άλλαξε ήδη 3 φορές συσκευή. Ξαναδοκιμάστε μετά τα μεσάνυχτα.', // OFTEN in lib/pay.ts
+  move: 'Αυτός φέρνει την πρόοδό σας από άλλη συσκευή. Γράψτε τον στην αρχική σελίδα.', // lib/moves.ts
   enough: WRONG.enough,
   failed: 'Δεν μπορέσαμε να δούμε τον κωδικό. Δοκιμάστε ξανά σε λίγο.',
 };
-/** Brings a pass to this browser, by the payment or by its code. is: how it went. says: what is wrong, or nothing. */
+/** Brings a pass to this browser, by the payment or by its code. The code of a friend is good too, and brings none: is 'friend'. is: how it went. says: what is wrong, or nothing. */
 export async function fetchPass(what, code) {
   const r = await fetch('pay/back', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: what }) }).catch(() => null), v = (await r?.json().catch(() => null)) || {};
   const is = r?.ok && v.is ? v.is : v.error === 'enough' ? 'enough' : 'failed';
-  return { is, says: is === 'ok' ? '' : (code ? CODE : BACK)[is] || BACK.failed };
+  return { is, says: is === 'ok' || is === 'friend' ? '' : (code ? CODE : BACK)[is] || BACK.failed };
 }
 
 export const euros = (cents) => `${cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : cents / 100}\u00a0€`;
+/** Beside the price of the finer pass: the game has euros of its own, and drivers asked which of the two these were. */
+export const REAL = 'αληθινά λεφτά';
+/** Why the month costs somebody less: so many hours at the wheel, which the server has counted. */
+export const because = (hours) => `Έχετε έκπτωση, γιατί παίξατε ${hours} ώρες.`;
+/** The plain pass as it stands on the first page and in the menu of the street. The page behind it has the other one too. Whoever has driven for two hours gets the month for less. */
+export function plainOne({ passes, plain, drove }) {
+  const shown = passes.find((p) => p.was) || passes[0];
+  return { kind: 'talk', name: plain ? 'Με κουβέντα' : 'Χωρίς ουρά', says: drove ? because(drove) : plain ? 'Τους μιλάτε, σας απαντούν.' : 'Μπαίνετε αμέσως.', price: shown.cents, was: shown.was, hours: lasts(shown.hours) };
+}
+/** What one can buy, as a ticket: one press opens the page about it. */
+export const ticket = (t) => `<button class="tick ${t.kind}"><span><b>${t.kind === 'fine' ? CREST : ''}${esc(t.name)}</b><i>${esc(t.says)}</i></span><em><strong>${euros(t.price)}</strong><small>${t.was ? `<s>${euros(t.was)}</s>` : ''}${t.hours}${t.kind === 'fine' ? `<br>${REAL}` : ''}</small></em></button>`;
 /** «σήμερα στις 23:10», «αύριο στις 9:05», «μεθαύριο στη 1:20». Further away than that: the date. */
 export function till(at, now = Date.now()) {
   const t = new Date(at), midnight = (d) => new Date(d).setHours(0, 0, 0, 0), days = Math.round((midnight(at) - midnight(now)) / 86400e3);
@@ -36,9 +54,9 @@ export function till(at, now = Date.now()) {
   return `${['σήμερα', 'αύριο', 'μεθαύριο'][days] || `τις ${t.toLocaleDateString('el', { day: 'numeric', month: 'long' })}`} στ${t.getHours() === 1 ? 'η' : 'ις'} ${hour}`;
 }
 
-/** Asks for a till. what: 'fine' for the dearer pass, or which of the plain ones, { hours, cents }: they pay what this page has shown them, also if the price has changed since. here: for one on a page of ours. Gets { url }, a page at Stripe, or { id, secret, key } for its form, or { wrong }: why there is none. */
+/** Asks for a till. what: { fine: true, cents } for the dearer pass, or which of the plain ones, { hours, cents }: they pay what this page has shown them, also if the price has changed since. here: for one on a page of ours. Gets { url }, a page at Stripe, or { id, secret, key } for its form, or { wrong }: why there is none. */
 export async function start(what, here) {
-  const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ city: CITY.id, ...(what === 'fine' ? { fine: true } : { hours: what.hours, cents: what.cents }), ...(here && { here }) }) }).catch(() => null), v = (await r?.json().catch(() => null)) || {};
+  const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ city: CITY.id, ...(what.fine ? { fine: true, cents: what.cents } : { hours: what.hours, cents: what.cents }), ...(here && { here }) }) }).catch(() => null), v = (await r?.json().catch(() => null)) || {};
   return v.url || v.secret ? v : { wrong: WRONG[v.error] || 'Η πληρωμή δεν άνοιξε. Δοκιμάστε ξανά σε λίγο.' };
 }
 /** Leaves for Stripe's page. If that cannot be: says why. still(): whether they want to, by the time we know where it is. */

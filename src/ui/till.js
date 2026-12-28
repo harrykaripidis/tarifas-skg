@@ -98,7 +98,7 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
     if (!open) return can && late?.(can);
     has = can;
     page.innerHTML = `<h2>Πληρώθηκε.</h2><p role="status">${can ? `Το πάσο είναι δικό σας${end ? `, ως ${until(end)}` : ''}.` : esc(says || 'Το πάσο είναι δικό σας, αλλά η σύνδεση κόπηκε. Ανανεώστε τη σελίδα.')}</p>
-      ${code ? `<div class="code"><span>Κωδικός για άλλη συσκευή</span><strong>${esc(code)}</strong></div>` : ''}<button class="on">${esc(can ? on : 'Πίσω')}</button>`;
+      ${code ? `<div class="code"><span>Πάσο για άλλη συσκευή</span><strong>${esc(code)}</strong></div>` : ''}<button class="on">${esc(can ? on : 'Πίσω')}</button>`;
     page.querySelector('.on').onclick = () => sheets.back();
   };
 

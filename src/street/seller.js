@@ -17,7 +17,7 @@ const TAKE = /(^| )(παιρνω|παρω|δωσ\S*|φερ\S*)( |$)/; // said to
 const HANDS = [0.5, 1.13]; // metres before him and above the ground: where the tray is
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-/** A shallow tray on a strap: small dogs and magnets on it, scented trees along its edge, a leopard cover for a wheel and a doily that lean at the back, and a fringe on one end. He looks towards +x, and so do they. */
+/** A shallow tray on a strap: small dogs, magnets and a few cigars on it, scented trees along its edge, a leopard cover for a wheel and a doily that lean at the back, and a fringe on one end. He looks towards +x, and so do they. */
 export function tray() {
   const k = new Kit(), wood = 0x8a6238, w = 0.46, d = 0.26, dark = { rough: 0.6 };
   k.box(d, 0.008, w, 0, 0, 0, wood).box(0.008, 0.035, w, d / 2, 0, 0, wood).box(0.008, 0.035, w, -d / 2, 0, 0, wood);
@@ -29,6 +29,9 @@ export function tray() {
   });
   for (const z of [-0.12, 0.1]) for (const [x, y, dz, a, b, c, hue] of [[0, 0.036, 0, 0.022, 0.028, 0.022, 0x8a5a2c], [0.012, 0.078, 0, 0.022, 0.019, 0.019, 0x8a5a2c], [0.036, 0.07, 0, 0.017, 0.009, 0.01, 0xd9b98c], [0.052, 0.074, 0, 0.004, 0.004, 0.005, 0x141210], [0.01, 0.066, 0.021, 0.01, 0.024, 0.006, 0x4a2c16], [0.01, 0.066, -0.021, 0.01, 0.024, 0.006, 0x4a2c16]]) k.ball(x + 0.03, y, z + dz, a, b, c, hue, { rough: 0.6 }, 8);
   for (const [i, z] of [-0.045, 0.02].entries()) k.at(-0.02 + i * 0.03, 0.01, z, 0, 0.5).box(0.004, 0.036, 0.056, 0, 0, 0, i ? 0xc9ccd0 : 0x1d3f8c, { rough: 0.35 }), (k.m = null);
+  k.at(0.08, 0.034, 0.183, 0, -0.6).box(0.066, 0.016, 0.085, 0, 0, 0, 0x9a6534, { rough: 0.6 }).box(0.058, 0.002, 0.077, 0, 0.0085, 0, 0xe9dfc6, { rough: 0.9 }); // a box of cigars, tilted so that they can be seen over the edge
+  for (const z of [-0.026, 0, 0.026]) k.tube([-0.028, 0.015, z], [0.028, 0.015, z], 0.0095, 0.0095, 0x4f2a13, { rough: 0.75 }, 7).tube([-0.012, 0.015, z], [-0.002, 0.015, z], 0.0102, 0.0102, 0xb8272c, { rough: 0.35 }, 7);
+  k.m = null;
   const odd = (n) => (Math.sin(n * 12.9898) * 43758.5453) % 1, R = 0.112, r = 0.019; // the cover, and its spots: small rings and dots that lie on it
   k.at(-0.085, 0.13, -0.09, -0.1, 0.2).add(new THREE.TorusGeometry(R, r, 10, 36).rotateY(Math.PI / 2), 0xcfa063, { rough: 1 });
   for (let i = 0; i < 84; i++) {
@@ -66,12 +69,14 @@ export class Seller extends Caller {
   may() {
     const { fares, clock } = this.g;
     this.ware = offers({ money: fares.money, hour: clock.hour });
-    return this.ware && !fares.ride?.repair && !may({ ...this.facts, busy: this.engaged, ware: this.ware, since: bought.since('seller', clock.now), refused: bought.refused(['seller']), red: fares.red(LONG) });
+    const busy = this.engaged, why = this.trades ? 'mechanic' : may({ ...this.facts, busy, ware: this.ware, since: bought.since('seller', clock.now), refused: bought.refused(['seller']), red: fares.red(LONG) });
+    this.why = why === 'busy' ? busy : why; // for waits.js
+    return !why;
   }
   come() {
     const found = this.way();
-    this.wait = found ? 0 : 0.25; // no room now
-    if (!found) return;
+    this.wait = found ? 0 : 0.25;
+    if (!found) return void (this.why = 'no room'); // now
     const { way, to: [slot] } = found, [x, z] = way[0], l = look(), { fares, sound } = this.g;
     l.size = 0.98 + 0.04 * Math.random();
     l.kind[0] = 1.02 + 0.05 * Math.random(), l.kind[1] = l.kind[2] = l.kind[3] = 0; // a man in a jumper, with both hands free
@@ -92,12 +97,13 @@ export class Seller extends Caller {
     const { fares } = this.g, S = this.step;
     this.t += dt;
     if (S === 'come' || S === 'ask') {
-      const drove = v > 0.9;
+      const drove = this.drives(v);
       if (drove || !playing || /boarding|paying|leaving/.test(fares.state)) {
         if (S === 'ask' && drove) this.say('left'), this.note({ left: true });
         return this.leave();
       }
     }
+    if (S === 'come') fares.hush = Math.max(fares.hush, -0.6); // the passenger sees them coming: whoever begins to chat now sends them away again
     if (S === 'come' && (!this.who[0].way.length || this.t > SLOW)) {
       if (this.t > SLOW || fares.talk.busy) return this.leave();
       if (fares.hush > 0.6 || fares.asking) return; // not into the words of the passenger
@@ -120,7 +126,8 @@ export class Seller extends Caller {
   /** It is in the cab now, or will be in a moment. */
   sold() {
     bought.yes('seller');
-    this.g.fares.admire.fresh = this.ware;
+    if (this.ware === 'cigar') this.g.cabin.smoker?.treat(); // nobody looks at those in the cab, but in the driver's mouth
+    else this.g.fares.admire.fresh = this.ware;
   }
   /** The next time takes longer. */
   refused() { bought.no('seller'); }

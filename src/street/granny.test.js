@@ -32,9 +32,9 @@ test('she wears black, is an old woman and sits on a chair that is as high as sh
 });
 
 test('she comes out, turns after the cab, goes in when it rains and leaves with her piece of the map; the chair stays out', () => {
-  const things = new Set(), folk = new Set(), chunks = new Map([['a', { detail: 'on', d: { seats: SEATS, solid: [] } }]]), weather = { rain: 0 }, clock = { hour: 12 }, car = { x: -6900, z: 1207 }, city = { version: 1, chunks };
+  const things = new Set(), put = (name, x, y, z, h) => { const t = { name, x, z, h }; things.add(t); return t; }, folk = new Set(), chunks = new Map([['a', { detail: 'on', d: { seats: SEATS, solid: [] } }]]), weather = { rain: 0 }, clock = { hour: 12 }, car = { x: -6900, z: 1207 }, city = { version: 1, chunks };
   const st = { month: 11, g: { city, car, weather, clock }, places: { clear: () => true, nav: { offRoad: () => true }, y: () => 0, spot() {} },
-    things: { put: (name, x, y, z, h) => { const t = { name, x, z, h }; things.add(t); return t; }, drop: (t) => things.delete(t), set() {} }, folk: { add: (pose, x, y, z, h) => { const w = { x, z, h, look: look() }; folk.add(w); return w; }, drop: (w) => folk.delete(w) } };
+    things: { put, spare: put, drop: (t) => things.delete(t), set() {} }, folk: { add: (pose, x, y, z, h) => { const w = { x, z, h, look: look() }; folk.add(w); return w; }, drop: (w) => folk.delete(w) } };
   const g = new Grannies(st), names = () => [...things].map((t) => t.name).sort().join();
   g.update(0.1, 0);
   assert.equal(names(), 'plastic,plastic,skirt,skirt');

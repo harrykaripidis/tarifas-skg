@@ -15,7 +15,7 @@ Object.assign(globalThis, {
   addEventListener: (what, f) => (heard[what] = f), dispatchEvent: (e) => sent.push(`${e.type} ${e.code}`), requestAnimationFrame: () => 1, cancelAnimationFrame() {},
 });
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => connected } });
-const { Pad, beside, printed } = await import('./pad.js'), { BUTTONS } = await import('./bits.js'), { readFileSync } = await import('node:fs');
+const { Pad, beside, printed } = await import('./pad.js'), { wheeled } = await import('./wheels.js'), { BUTTONS, MORE_BUTTONS } = await import('./bits.js'), { readFileSync } = await import('node:fs');
 
 const ORDER = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'view', 'menu', 'l3', 'r3', 'up', 'down', 'left', 'right'];
 /** A controller in somebody's hands. down: names of buttons, or for the triggers how far. */
@@ -79,6 +79,20 @@ test('the left stick pushed in is the radio, held in the cigarette, and in a tur
   p.put(), assert.deepEqual(pad.step(), []);
   p.put({ l3: 1 }), pad.step(), (focus = false), assert.deepEqual(pad.step(), [], 'another window is not a press');
 });
+test('the right stick pushed in is the open palm, and held in the GPS', () => {
+  const p = hands(), pad = start(p);
+  p.put({ r3: 1 }), pad.step(), p.put(), assert.deepEqual(pad.step(), ['keydown Digit5', 'keyup Digit5']);
+  p.put({ r3: 1 }), pad.step(), assert.deepEqual([pad.step(600), pad.step(600)], [['keydown KeyG'], []]);
+  p.put(), assert.deepEqual(pad.step(), ['keyup KeyG']);
+});
+test('down is the address once more, and held it asks whether the passenger is to get out. On the map it is neither', () => {
+  const p = hands(), pad = start(p);
+  p.put({ down: 1 }), pad.step(), p.put(), assert.deepEqual(pad.step(), ['keydown KeyR', 'keyup KeyR']);
+  p.put({ down: 1 }), pad.step(), assert.deepEqual([pad.step(600), pad.step(600)], [['keydown KeyY'], []]);
+  p.put(), assert.deepEqual(pad.step(), ['keyup KeyY']);
+  pad.map = { open: true, push() {} };
+  p.put({ down: 1 }), assert.deepEqual([pad.step(), pad.step(900)], [[], []]), p.put(), assert.deepEqual(pad.step(), []);
+});
 test('whoever looks at another window, or pulls the plug, lets go of everything', () => {
   const p = hands(), pad = start(p);
   p.put({ rt: 1, lb: 1 }, [1, 0, 1, 0]), pad.step();
@@ -107,6 +121,120 @@ test('of one that is not of the standard only what is alike everywhere is taken'
   const cross = (v, down = {}) => (p.put(down, [0.5, 0, 1, 1, 0, 0, 0, 0, 0, v]), pad.step());
   cross(9 / 7), assert.deepEqual([cross(0), cross(5 / 7), cross(9 / 7), cross(-3 / 7), cross(-1 / 7)], [[], ['keydown KeyZ'], ['keyup KeyZ'], ['keydown KeyX'], ['keyup KeyX']], 'its cross is an axis: nothing, left, nothing, right, nothing');
   assert.deepEqual([cross(9 / 7, { left: 1, up: 1 }), pad.step(900)], [[], []], 'and what has the numbers of a cross is a gear');
+});
+const byHand = (...pads) => { const pad = start(...pads); return (pad.hand = true), pad; };
+test('changed by hand, the shoulders of a controller are the gears, and talking and the handbrake are on the two that answer', () => {
+  const p = hands(), pad = byHand(p);
+  p.put({ y: 1 }), pad.step(), p.put(), pad.step();
+  p.put({ rb: 1 }), assert.deepEqual([pad.step(), pad.step(900)], [['keydown Period', 'keyup Period'], []]), p.put(), assert.deepEqual(pad.step(), []);
+  p.put({ lb: 1 }), assert.deepEqual(pad.step(), ['keydown Comma', 'keyup Comma']), p.put(), pad.step();
+  p.put({ a: 1 }), assert.deepEqual(pad.step(), ['keydown Space']), p.put(), assert.deepEqual(pad.step(), ['keyup Space']);
+  p.put({ b: 1 }), assert.deepEqual(pad.step(), ['keydown ShiftLeft']), p.put(), pad.step();
+  assert.deepEqual([names['--pad-lb'], names['--pad-rb'], names['--pad-gu'], names['--pad-gd'], pad.names.lb], ['"A"', '"B"', '"RB"', '"LB"', 'A']);
+  pad.asked = () => true;
+  p.put({ a: 1 }), assert.deepEqual(pad.step(), ['keydown Digit1'], 'somebody asks'), p.put(), pad.step();
+  page = { matches: () => false, querySelectorAll: () => [], querySelector: () => null };
+  p.put({ rb: 1 }), assert.deepEqual(pad.step(), [], 'not on a page'), p.put(), pad.step();
+  page = null, (pad.hand = false), pad.turned();
+  p.put({ rb: 1 }), assert.deepEqual(pad.step(), ['keydown ShiftLeft'], 'automatic: as ever');
+  assert.equal(names['--pad-lb'], '"LB"');
+});
+/** A Logitech G29, as Chrome on Windows shows it. */
+const G29 = (index = 0) => {
+  const p = { index, id: 'G29 Driving Force Racing Wheel (Vendor: 046d Product: c24f)', mapping: '', connected: true, axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], buttons: [] };
+  p.put = ({ turn = 0, gas = 0, brake = 0 } = {}, ...down) => ((p.axes = [turn, 1, 1 - gas * 2, 0, 0, 1 - brake * 2, 0, 0, 0, 9 / 7]), (p.buttons = Array.from({ length: 25 }, (_, i) => ({ pressed: down.includes(i), value: +down.includes(i) }))));
+  return p.put(), (p.axes = p.axes.map(() => 0)), p;
+};
+test('a wheel that we know has its pedals, also before any button was pressed, and nobody drives off while the browser has not heard of them', () => {
+  const p = G29(), pad = start(p);
+  pad.step(), assert.equal(pad.gas, 0), p.put(), pad.step(), assert.deepEqual([pad.gas, pad.brake], [0, 0]);
+  p.put({ gas: 1 }), pad.step(), assert.deepEqual([pad.gas, pad.brake], [1, 0]);
+  p.put({ brake: 0.5 }), pad.step(), assert.deepEqual([pad.gas, pad.brake], [0, 0.5]);
+  p.put();
+  pad.step();
+  const { n } = pad;
+  for (let i = 0; i < 9; i++) pad.step();
+  assert.equal(pad.n, n, 'a clutch that nobody touches is nobody at the wheel');
+});
+test('its paddles change gears only by hand, and its stick is in a gear or in none', () => {
+  const p = G29(), pad = start(p), put = [];
+  pad.put = (g) => put.push(g);
+  p.put({}, 3), pad.step(), p.put(), pad.step();
+  p.put({}, 4), assert.deepEqual(pad.step(), ['keydown Space'], 'automatic: as ever'), p.put(), pad.step();
+  p.put({}, 14), pad.step(), assert.deepEqual([put, pad.lever], [[], null]), p.put(), pad.step();
+  pad.hand = true, pad.turned();
+  p.put({}, 4), assert.deepEqual(pad.step(), ['keydown Period', 'keyup Period']), p.put({}, 5), assert.deepEqual(pad.step(), ['keydown Comma', 'keyup Comma']);
+  p.put(), pad.step(), assert.deepEqual(put, [], 'whoever has no stick is not in neutral');
+  for (const [b, g] of [[12, 1], [null, 0], [13, 2], [17, 5], [null, 0], [18, -1]]) p.put({}, b), assert.deepEqual(pad.step(), []), assert.equal(put.at(-1), g);
+  assert.deepEqual([names['--pad-gu'], names['--pad-lb']], ['"δεξί"', '"X"'].map((s, i) => (i ? names['--pad-a'] : s)));
+});
+test('whoever shows us which is which has it that way, and what they pressed for that does nothing else', () => {
+  const p = G29(), pad = start(p), got = [];
+  p.id = 'Some Racing Wheel (Vendor: 1234 Product: 5678)', p.put({}, 3), pad.step(), p.put(), pad.step();
+  p.put({ gas: 1 }), pad.step(), assert.equal(pad.gas, 0, 'nobody knows where it is');
+  p.put(), pad.step(), pad.learn('gas', (is) => got.push(is)), pad.step();
+  for (const gas of [0.2, 0.7, 1, 1, 0.9, 0.5, 0]) p.put({ turn: 0.9, gas }), pad.step();
+  assert.deepEqual([got.length, got[0].axis, got[0].rest], [1, 2, 1]);
+  pad.step(2000), p.put({ gas: 1 }), pad.step(), assert.equal(pad.gas, 1), p.put(), pad.step(), assert.equal(pad.gas, 0);
+  pad.learn('up', (is) => got.push(is)), pad.step(), p.put({}, 0), assert.deepEqual(pad.step(), []), assert.equal(got[1].button, 0);
+  pad.hand = true, pad.turned(), assert.deepEqual([pad.step(), pad.step()], [[], []], 'still down'), p.put(), pad.step(), pad.step();
+  p.put({}, 0), assert.deepEqual(pad.step(), ['keydown Period', 'keyup Period']), p.put(), pad.step();
+  assert.equal(names['--pad-a'], '"1"', 'for the answer there is the key');
+  pad.forget(), pad.step(), p.put({ gas: 1 }), pad.step(), assert.equal(pad.gas, 0);
+});
+test('both pedals on one axis: nobody has to show us those of the old Logitech ones, and whoever shows them can press at once or have the foot down already', () => {
+  const p = hands(0, 'Logitech MOMO Racing  (Vendor: 046d Product: ca03)', ''), pad = start(p), got = [], both = (v, more = {}) => (p.put({ x: 0, ...more }, [0, v, 0, 0, 0, 0, 0, 0, 0, 3.3]), pad.step(), [pad.gas, pad.brake]);
+  both(0, { x: 1 }), both(0);
+  assert.deepEqual([both(-1), both(1), both(0)], [[1, 0], [0, 1], [0, 0]]);
+  p.id = 'Some Old Wheel (Vendor: 1234 Product: 5678)', assert.deepEqual(both(-1), [0, 0]), both(0);
+  const show = (what, ...way) => (pad.learn(what, (is) => got.push([is.axis, is.rest, is.full])), way.forEach((v) => both(v)), pad.step(400), pad.step(2000));
+  show('gas', 0, -1, -1, 0), show('brake', 1, 1, 0.4, 0);
+  assert.deepEqual(got, [[1, 0, -0.95], [1, 0, 0.95]]);
+  assert.deepEqual([both(-1), both(1), both(0)], [[1, 0], [0, 1], [0, 0]]);
+  show('gas', 0, -0.4, -1, -0.5, 0), assert.deepEqual(got[2], [1, 0, -0.95], 'slowly too');
+  p.id = 'Driving Force GT (Vendor: 046d Product: c29a)', pad.learn('horn', () => {}), pad.step(), both(0, { menu: 1 }), both(0), pad.step(2000);
+  const own = (gas, brake) => (p.put({}, [0, 1, gas, 0, 0, brake, 0, 0, 0, 3.3]), pad.step(), [pad.gas, pad.brake]);
+  assert.deepEqual([own(1, 1), own(-1, 1), own(1, -1)], [[0, 0], [1, 0], [0, 1]], 'whoever has shown us only the horn keeps the pedals that we know');
+  pad.forget();
+});
+test('a pedal of its own that goes only half way down, or through the middle, is still one that rests at its end', () => {
+  for (const [way, full] of [[[-1, -0.5, 0, -0.5, -1], -0.05], [[-1, 0, 0.6, 1, 0, -1], 0.9], [[0, -1, 0.01, 1, 0.5], 0.9]]) {
+    const p = hands(0, 'Some Racing Wheel (Vendor: 1234 Product: 5678)', ''), pad = start(p), got = [], at = (v) => (p.put({}, [0, 0, v, 0, 0, 0, 0, 0, 0, 3.3]), pad.step());
+    pad.learn('gas', (is) => got.push([is.axis, is.rest, is.full])), way.forEach(at), pad.step(400);
+    assert.deepEqual(got, [[2, -1, full]]);
+    pad.forget();
+  }
+});
+test('a wheel steers from its first degrees once somebody drives with its pedals, and one that only stands there leaves the cab to the keys', () => {
+  const p = G29(), pad = start(p), turn = (v, down = {}) => (p.put({ turn: v, ...down }), pad.step(), pad.steer);
+  p.put({}, 3), pad.step();
+  assert.equal(turn(0.05), 0, 'it stands there, turned a little');
+  assert.ok(Math.abs(turn(0.05, { gas: 0.5 }) - 0.06) < 0.01 && Math.abs(turn(0.05) - 0.06) < 0.01, 'also without the gas');
+  assert.ok(turn(0.49) > 0.7 && turn(0.7) === 1 && turn(-0.7) === -1 && turn(0.005) === 0);
+  heard.keydown({ isTrusted: true, code: 'KeyH' }), assert.ok(turn(0.05) > 0, 'the horn on the keyboard is no steering');
+  heard.keydown({ isTrusted: true, code: 'KeyA' }), assert.equal(turn(0.05), 0);
+  p.id = 'Thrustmaster T80 (Vendor: 044f Product: b66a)', assert.ok(Math.abs(wheeled(p, 0.5) - 0.495) < 0.01);
+});
+test('whoever shows us their horn has it there for as long as they press it, and no longer where it was', () => {
+  const p = G29(), pad = start(p), say = (b) => (p.put({}, b), pad.step());
+  say(3), say(), assert.equal(names['--pad-x'], '"○"');
+  assert.deepEqual([pad.knows('horn'), say(2), pad.pressed.horn, say()], [true, ['keydown KeyH'], 1, ['keyup KeyH']]);
+  pad.learn('horn', () => {}), pad.step(), say(23), say(), pad.step(3000);
+  assert.deepEqual([say(23), say(23), pad.pressed.horn, say(), say(2), say()], [['keydown KeyH'], [], 1, ['keyup KeyH'], [], []]);
+  assert.deepEqual([names['--pad-x'], pad.knows('horn')], ['"κουμπί 24"', true]);
+  pad.learn('horn', () => {}), pad.step(), say(4), say(), pad.step(6000);
+  assert.deepEqual([say(4), say(), say(0), say()], [['keydown KeyH'], ['keyup KeyH'], ['keydown Space'], ['keyup Space']], 'they talk with another one then');
+  say(4), page = { matches: () => false, querySelectorAll: () => [], querySelector: () => null }, assert.deepEqual(pad.step(), ['keyup KeyH'], 'not for ever, when a page opens'), page = null, say();
+  pad.forget(), assert.deepEqual([say(2), say()], [['keydown KeyH'], ['keyup KeyH']]);
+});
+test('a stick on a plug of its own does not take the place of the wheel', () => {
+  const p = G29(), shifter = hands(1, 'T.Rudder shifter (Vendor: 9999 Product: 0001)', ''), pad = byHand(p, shifter), put = [];
+  pad.put = (g) => put.push(g);
+  p.put({}, 3), pad.step(), p.put(), pad.step();
+  pad.learn('2', () => {}), pad.step(), shifter.put({ x: 1 }), pad.step(), shifter.put(), pad.step(), pad.step();
+  shifter.put({ x: 1 }), p.put({ gas: 1 }), pad.step();
+  assert.deepEqual([pad.index, pad.gas, put.at(-1)], [0, 1, 2]);
+  pad.forget();
 });
 test('the page speaks of the buttons for as long as somebody uses them', () => {
   const p = hands(0, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), pad = start(p);
@@ -152,10 +280,14 @@ test('while a page is open the stick chooses, a presses and b goes back; whoever
   p.put({ a: 1 }), assert.deepEqual([pad.step(), more.clicked], [[], true]);
   p.put({ b: 1 }), assert.deepEqual(pad.step(), ['keydown Escape', 'keyup Escape']);
 });
+test('the button that opens the menu closes it as well, and on any other page presses only a start button', () => {
+  const p = hands(), pad = start(p), on = (is) => ((page = { matches: (s) => is && s === '.options', querySelectorAll: () => [], querySelector: () => null }), p.put(), pad.step(), p.put({ menu: 1 }), pad.step());
+  assert.deepEqual([on(true), on(false)], [['keydown Escape', 'keyup Escape'], []]);
+});
 test('everything in the list has a name on every make, and its key is one that the game listens to', () => {
   const pad = readFileSync(new URL('./pad.js', import.meta.url), 'utf8'), game = ['../main.js', '../game/wireless.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join();
-  for (const id of ['', 'dualshock', 'switch']) for (const [b] of BUTTONS) for (const one of b.split(' ')) assert.ok(printed(id)[one], one);
+  for (const id of ['', 'dualshock', 'switch']) for (const [b] of [...BUTTONS, ...MORE_BUTTONS]) for (const one of b.split(' ')) assert.ok(printed(id)[one] || /^g[ud]$/.test(one), one); // those two are whichever buttons change gears
   const codes = [...pad.matchAll(/const (?:KEYS|HELD|TAPPED) = {(.*?)}/g)].flatMap(([, one]) => one.match(/'\w+'/g)).map((c) => c.slice(1, -1));
   assert.ok(codes.length > 10);
-  for (const c of codes) assert.ok(game.includes(c.replace('Digit1', '(Digit|Numpad)[12]')), c);
+  for (const c of codes) assert.ok(game.includes(c.replace('Digit1', '(Digit|Numpad)[12]').replace('Digit5', '(Digit|Numpad)5')), c);
 });

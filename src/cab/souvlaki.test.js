@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 const nothing = () => null, brush = new Proxy({}, { get: (_, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : nothing), set: () => true });
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {}, removeItem() {} }, location: { search: '' }, document: { body: { classList: { add() {} } }, createElement: () => ({ getContext: () => brush, style: {} }), addEventListener() {} } });
-const { Pita, SOUNDS, wrapped } = await import('./souvlaki.js'), { bought, BITES } = await import('../game/bought.js');
+const { Pita, wrapped } = await import('./souvlaki.js'), { SOUNDS } = await import('./eater.js'), { bought, BITES } = await import('../game/bought.js');
 
 const driver = (cabin = {}, more = {}) => {
   const car = { steer: 0, lateral: 0, accel: 0 }, fares = { talk: { busy: false }, asking: null, turning: false }, heard = [];

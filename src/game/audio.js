@@ -1,8 +1,10 @@
+import { DriverWindow } from './window.js';
 // Engine, rain, wipers and horn are synthesised. The radio plays stations live, and a cassette.
 import { TALK } from '#talk';
 import { file, load, whole } from '../files.js';
 import { aloud } from './aloud.js';
 import { key, levelled } from './cast.js';
+import { Engine } from './engine.js';
 import { Relay } from './flash.js';
 import { Rain } from './rain.js';
 const ERT = 'https://radiostreaming.ert.gr/ert-';
@@ -13,8 +15,12 @@ const STATE = [
   { name: 'ΤΡΙΤΟ', fm: '90.9', url: ERT + 'trito' },
   { name: 'ZEPPELIN', fm: '106.7', url: ERT + 'zeppelin' },
   { name: 'ΕΡΑ ΣΠΟΡ', fm: '101.8', url: ERT + 'erasport' },
+  { name: 'ME GUSTA', by: 'radiomegusta.com', url: 'https://radiomegusta.com/radio/stream/radiomegusta' }, // on the internet alone, so it has no frequency. They asked for it on 27 Dec 2026
+  // Two more without a frequency, which players asked for on 27 Dec 2026. «Ρεμπέτικο για λίγους» was asked for too: since March 2024 only its subscribers may listen, so it is not here
+  { name: 'LAKKA SOULI', by: 'lakkasouliradio.gr', url: 'https://eco.onestreaming.com/proxy/lakkasouli/stream' },
+  { name: 'MUST X', by: 'Radio Must', url: 'https://stream.radiomustathens.com/must-x' },
   // «Τουμπελέκι», recorded in Athens on 22 May 1931. Kostas Bezos, who called himself A. Kostis, wrote it, sang it and played the guitar. He died in 1943
-  { name: 'ΚΑΣΕΤΑ', by: 'Α. Κωστής, 1931', url: '/cab/cassette.mp3' },
+  { name: 'ΚΑΣΕΤΑ', by: 'Α. Κωστής, 1931', url: '/cab/cassette.mp3', tape: true },
 ];
 /** The dial of this city, from src/cities/<id>/talk.js. One of STATE stands there by its name, or with the frequency that it has there. */
 export const STATIONS = TALK.radio.map((st) => (st.url ? st : { ...STATE.find((s) => s.name === (st.name ?? st)), ...(st.fm && { fm: st.fm }) }));
@@ -112,23 +118,11 @@ export class Sound {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
-    // engine: harmonics through a low-pass, plus a rumble
-    this.eng = A.createGain();
-    this.eng.gain.value = 0;
-    this.engLp = A.createBiquadFilter();
-    this.engLp.type = 'lowpass';
-    this.engLp.Q.value = 0.8;
-    this.eng.connect(this.engLp).connect(this.out);
-    this.osc = [[0.5, 'triangle', 0.5], [1, 'sawtooth', 0.32], [1.5, 'triangle', 0.16], [2, 'sawtooth', 0.12]].map(([m, type, g]) => {
-      const o = A.createOscillator(), v = A.createGain();
-      o.type = type;
-      v.gain.value = g;
-      o.connect(v).connect(this.eng);
-      o.start();
-      return { o, m };
-    });
-    this.road = this.loop('bandpass', 420, 0.6);
-    this.wind = this.loop('lowpass', 500, 0.3);
+    this.engine = new Engine(A, this.out);
+    if (typeof StereoPannerNode !== 'undefined') this.window = new DriverWindow(A, this.out, this.engine.loud);
+    this.exterior = this.window?.input ?? this.out;
+    this.road = this.loop('lowpass', 300, 0.3);
+    this.wind = this.loop('lowpass', 300, 0.3);
     this.rain = new Rain(A, this.out);
     this.relay = new Relay(A, this.out);
     this.spray = this.loop('bandpass', 700, 0.4);
@@ -156,16 +150,14 @@ export class Sound {
   }
   update(car, gas, rain, wet) {
     if (!this.ctx) return;
-    const t = this.now, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
-    const f = 26 + car.rpm * 21, sp = Math.abs(car.v);
-    for (const { o, m } of this.osc) set(o.frequency, f * m * 1.5);
-    set(this.eng.gain, (0.05 + 0.055 * gas + car.rpm * 0.009) * car.tune.noise);
-    set(this.engLp.frequency, (210 + car.rpm * 105 + gas * 260) * (0.5 + 0.5 * car.tune.noise));
+    const t = this.now, set = (p, v, slow = 0.06) => p.setTargetAtTime(v, t, slow), sp = Math.abs(car.v);
+    this.engine.update(set, car, gas);
     const air = this.open || 0; // the driver's window, from 0 to 1
+    this.window?.update(air, this.town, this.wind, t);
     set(this.town.gain, 0.05 + air * 0.07);
-    set(this.road.gain, Math.min(0.11, sp * 0.0052) * (1 + air * 0.7));
-    set(this.road.filter.frequency, 280 + sp * 16 + wet * 160);
-    set(this.wind.gain, Math.min(0.1, sp * sp * 0.00016) * (1 + air * 0.9) + air * Math.min(0.03, sp * 0.002));
+    set(this.road.gain, Math.min(0.055, sp * 0.0026) * (1 + air * 0.7));
+    set(this.road.filter.frequency, 220 + sp * 4 + wet * 160);
+    set(this.wind.gain, Math.min(0.05, sp * sp * 0.00008) * (1 + air * 0.9) + air * Math.min(0.03, sp * 0.002));
     set(this.spray.gain, wet * Math.min(0.03, sp * 0.002) * (1 + air)); // tyres on a wet road
     this.rain.update(set, rain * (1 + air * 0.5), this.speaking || this.listening);
     set(this.skid.gain, Math.min(0.13, Math.max(0, (car.slip || 0) - 0.7) * 0.09) * (1 - wet * 0.6));
@@ -201,6 +193,11 @@ export class Sound {
     this.burst(190, 0.7, 0.32, v, 'lowpass', 60);
     this.burst(2600, 0.8, 0.22, v * 0.35, 'bandpass', 900);
   }
+  /** Another gear. went: it is in. Otherwise the teeth say no. */
+  gear(went) {
+    if (went) return this.burst(150, 0.8, 0.09, 0.2, 'lowpass', 60), this.burst(1500, 2, 0.03, 0.03);
+    for (let k = 0; k < 5; k++) setTimeout(() => this.burst(700 + Math.random() * 500, 3, 0.05, 0.13), k * 38);
+  }
   door() {
     this.burst(260, 1, 0.13, 0.5, 'lowpass', 80);
     setTimeout(() => this.burst(1900, 3, 0.04, 0.16), 60);
@@ -210,6 +207,10 @@ export class Sound {
   }
   kerb(f) {
     this.burst(120, 0.8, 0.14, 0.45 * f, 'lowpass', 50);
+  }
+  /** Once for every time the ABS lets go: a dull knock under the foot, never twice the same. */
+  abs() {
+    this.burst(110 + Math.random() * 50, 0.7, 0.07, 0.05 + Math.random() * 0.03, 'lowpass', 60);
   }
   meter() {
     this.tone(1720, 0.05, 0.03, 'square');
@@ -233,7 +234,7 @@ export class Sound {
       const b = A.createBiquadFilter();
       b.type = 'lowpass';
       b.frequency.value = 1900;
-      g.connect(b).connect(this.out);
+      g.connect(b).connect(this.exterior);
       this.h = { g, os };
     } else if (!on && this.h) {
       const { g, os } = this.h, t = this.ctx.currentTime;
@@ -245,7 +246,7 @@ export class Sound {
   /** Somebody else's horn. dist in metres. */
   toot(dist) {
     const v = 0.1 / (1 + dist * 0.09), f = 350 + Math.random() * 130;
-    for (const k of [0, 0.26]) this.tone(f, k ? 0.42 : 0.16, v, 'sawtooth', k), this.tone(f * 1.25, k ? 0.42 : 0.16, v * 0.8, 'sawtooth', k);
+    for (const k of [0, 0.26]) this.tone(f, k ? 0.42 : 0.16, v, 'sawtooth', k, this.exterior), this.tone(f * 1.25, k ? 0.42 : 0.16, v * 0.8, 'sawtooth', k, this.exterior);
   }
 
   /** Turns the dial: next station, or off after the last one. tell(station, state) updates the display. */
@@ -266,7 +267,7 @@ export class Sound {
     const a = (this.live = new Audio());
     a.preload = 'none';
     a.src = st.url;
-    if (st.by) (a.loop = true), (a.currentTime = this.wound || 0);
+    if (st.tape) (a.loop = true), (a.currentTime = this.wound || 0);
     a.volume = this.level();
     a.muted = this.silent;
     const fail = () => a === this.live && this.dial(tell);

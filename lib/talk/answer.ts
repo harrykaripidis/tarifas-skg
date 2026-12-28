@@ -2,20 +2,28 @@ import { ABROAD } from '../../src/game/tales.js';
 import { LOST, astray, type Question } from './ask';
 import type { Quick, Services, Voice } from './services';
 
-export const late = <T,>(ms: number, v?: T) => new Promise<T | undefined>((ok) => setTimeout(ok, ms, v));
+/** For races. unref: whoever has lost one should not keep a process that has nothing else to do. */
+export const late = <T,>(ms: number, v?: T) => new Promise<T | undefined>((ok) => void setTimeout(ok, ms, v).unref());
 
+/** How a passenger who gives in says what they pay, see `paying` in ask.ts. For the game, and never heard. */
+const PAYS = /\s*\[pays\s+(\d+(?:[.,]\d+)?)[^\]]*\]\s*/i;
+const DULL = ['agree', 'bored']; // moods
 /** Whether a recorded word is all the answer that is needed. It costs next to nothing, and the driver can go on at once. */
 export function enough(q: Question, quick: Quick) {
-  if (quick.way) return quick.way !== 'other'; // the map answers these, in the game
-  const said = q.talk.at(-1)?.text || '', drivers = q.talk.filter((l) => l.who === 'd').length;
+  if (quick.way) return quick.way !== 'other' && quick.way !== 'again'; // the map answers the rest, in the game
+  if (q.money) return false; // «για φαντάσου» is no answer to «δεκαεφτά ευρώ»
+  if (q.role || q.guide) return false; // the recorded reactions are in none of these voices
+  const said = q.talk.at(-1)?.text || '', asks = /[;?]\s*$/.test(said), drivers = q.talk.filter((l) => l.who === 'd').length;
   if (astray(q)) return !q.talk.some((l) => l.who === 'p' && ABROAD.some(([, en]) => en === l.text)); // «sorry, I don't speak Greek», once. After that they do their best
-  if (quick.mood === 'cold') return false; // an insult gets an answer of their own
-  if (q.rhythm === 'give') return quick.reply === false && !!quick.mood && !/[;?]\s*$/.test(said); // in the middle of a story: «πω πω!», and on with it
+  if (quick.maybe || quick.mood === 'cold') return false; // they see for themselves what it was about, and an insult gets an answer of their own
+  // To something sensible that asks for nothing a word is plenty. Until 27 Dec 2026, 97 of 100 answers were a line of their own, and passengers talked too much
+  if ((q.rhythm === 'give' || q.rhythm === 'rest') && !asks && quick.firm && DULL.includes(quick.mood || '') && (quick.marks?.absurd ?? 10) < 2) return true;
+  if (q.rhythm === 'give') return quick.reply === false && !!quick.mood && !asks; // in the middle of a story: «πω πω!», and on with it
   // a recorded question only where it surely fits what was said, and never two questions in a row
   if (q.rhythm !== 'ask' || !quick.follow || !quick.sure) return false;
   // nor after two words, or after something that is no story: «και μετά;» what?
   if ((quick.follow === 'then' && said.trim().split(/\s+/).length < 4) || (quick.marks?.absurd ?? 1) < 1) return false;
-  return quick.reply === false || (!/[;?]\s*$/.test(said) && q.asked.length * 5 < drivers);
+  return quick.reply === false || (!asks && q.asked.length * 5 < drivers);
 }
 
 /** One answer: a quick reaction first, then, if it is due, a line of the passenger's own, as text and as sound. */
@@ -36,8 +44,8 @@ export async function answer(S: Services, q: Question, out: (m: Record<string, u
   const deaf = !can.quick || q.rhythm === 'alone', said = q.talk.at(-1)?.text || '', guess = LOST.test(said) ? q.map : undefined;
   let writing = write(deaf ? guess : undefined);
   const quick: Quick = (await Promise.race([q.rhythm === 'alone' ? {} : can.quick ? S.quick(q).catch((e) => ({ error: e.message })) : late(0, {}), late(1500, {})])) || {};
-  const reply = !enough(q, quick), map = quick.way ? q.map : !deaf && !quick.marks ? guess : undefined;
-  out({ t: 'quick', way: quick.way || null, theme: quick.theme, mood: quick.mood || null, firm: quick.firm, follow: quick.follow || null, marks: quick.marks || null, reply, ms: ms(), error: quick.error });
+  const reply = !enough(q, quick), map = quick.way || (quick.maybe && !astray(q)) ? q.map : !deaf && !quick.marks ? guess : undefined;
+  out({ t: 'quick', way: quick.way || null, theme: quick.theme, mood: quick.mood || null, firm: quick.firm, follow: quick.follow || null, marks: quick.marks || null, reply, lost: quick.lost, ms: ms(), error: quick.error });
   if (!reply) return stop(), await writing, out({ t: 'end', ms: ms() });
   if (map) {
     // it is about the way after all, or nobody could tell: once more, with the map
@@ -60,9 +68,14 @@ export async function answer(S: Services, q: Question, out: (m: Record<string, u
   };
   while (true) {
     while (pieces.length) (text += pieces.shift()), (first ||= ms());
-    const m = text.match(mark), tail = text.search(/\s*\n[\s-]*$/);
-    // hold back a possible start of the divider
-    speak(m ? m.index! : over ? text.length : Math.max(sent, tail >= 0 ? tail : text.length));
+    const pays = PAYS.exec(text);
+    if (pays && (over || pays.index + pays[0].length < text.length)) { // not before it is clear what comes after
+      text = text.replace(PAYS, pays.index ? ' ' : '');
+      if (q.money?.gives) out({ t: 'pays', sum: Number(pays[1].replace(',', '.')) });
+    }
+    const m = text.match(mark), open = over ? -1 : text.search(/\s*\[(pays[^\]]*\]\s*|[^\]]*)$/i), tail = text.search(/\s*\n[\s-]*$/);
+    // hold back a possible start of the divider, and what stands in brackets until it is whole
+    speak(m ? m.index! : over ? text.length : Math.max(sent, Math.min(...[tail, open, text.length].filter((n) => n >= 0))));
     if (m && !ended) (ended = true), voice?.end();
     if (over && !pieces.length) break;
     await new Promise<void>((ok) => (wake = ok));

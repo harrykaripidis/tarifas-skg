@@ -6,7 +6,7 @@ import { casts } from './rings.js';
 import { mirrored } from './round.js';
 
 // Surfaces. PIT is added for what lies in the stairwell: it is dark by day, and lit from the station at night.
-export const PLAIN = 0, MARBLE = 1, TILES = 2, GRANITE = 3, STEEL = 4, SHEET = 5, IRON = 6, TREADS = 7, STONE = 8, CLAY = 9, GRASS = 10, PIT = 20, ALWAYS = 10;
+export const PLAIN = 0, MARBLE = 1, TILES = 2, GRANITE = 3, STEEL = 4, SHEET = 5, IRON = 6, TREADS = 7, STONE = 8, CLAY = 9, GRASS = 10, CAST = 11, PIT = 20, ALWAYS = 10;
 const linear = new Uint8Array(256).map((_, i) => Math.round(255 * new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r));
 
 export class Build {
@@ -124,6 +124,9 @@ export function buildMaterial(mats, sheet, moves) {
         else if (kind < 7.5) { // moving stairs: ribs along, an edge at every step
           diffuseColor.rgb *= mix(.55 + .7 * step(.5, fract(q.y * 26.)), .9, smoothstep(.2, .6, px.y * 26.)); float e = fract(q.x / .4);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .45, .03), step(.9, e) * (1. - far)); metal = .4; rough = .5;
+        } else if (kind > 10.5) { // concrete as it came out of its boards: sheets of it, darker where water runs down, black with soot at the foot
+          vec2 g = q / vec2(2.4, 1.25), near = min(fract(g), 1. - fract(g)) * vec2(2.4, 1.25); float n = texture2D(tNoise, vec2(q.x * .21, q.y * .023)).g, m = texture2D(tNoise, q * .11).r;
+          diffuseColor.rgb *= (.9 + .16 * fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.5)) * (1. - .3 * (1. - far) * (1. - smoothstep(.008, .02 + px.x, min(near.x, near.y)))) * (1. - .42 * smoothstep(.5, .72, n)) * (.8 + .4 * m); rough = .9;
         } else if (kind > 9.5) { // short dry grass
           vec3 n = texture2D(tNoise, q * .45).rgb; diffuseColor.rgb *= mix(vec3(.8, .86, .7), vec3(1.5, 1.2, .95), n.r) * mix(.65 + .7 * texture2D(tNoise, q * 3.7).g, 1., far); rough = .95;
         } else if (kind > 8.5) { // round roof tiles
@@ -166,6 +169,7 @@ export class Works {
   }
   /** Nothing of it is there any more, until the next update. */
   clear() {
+    this.at = null;
     for (const o of this.list) this.drop(o);
   }
   drop(o) {
@@ -173,6 +177,8 @@ export class Works {
     o.meshes = null;
   }
   update(x, z) {
+    if (this.at?.n === this.list.length && Math.hypot(this.at.x - x, this.at.z - z) < 2) return; // some have hundreds of places, and this is asked in every picture
+    this.at = { x, z, n: this.list.length };
     for (const o of this.list) {
       let d = 1e9;
       for (const e of o.all) d = Math.min(d, Math.hypot(e[0] - x, e[1] - z));

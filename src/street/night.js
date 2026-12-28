@@ -1,6 +1,7 @@
 // What late.js knows, as one sees it from the cab: a few women on the pavement of Συγγρού, alone or two together, and the lamps over some doors round Φυλής.
 // They cost what passers-by and signs cost: no light of their own, no new material, no further draw call.
 import { Color } from 'three';
+import { CITY } from '#here';
 import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { AVENUE, clothes, groups, lampOver, late, nightAt, ROOM, STREETS } from './late.js';
@@ -25,6 +26,7 @@ export class Night {
     Object.assign(this, { st: street, g: street.g, frame: 0, here: new Map(), lamps: new Map() });
   }
   update(dt, playing) {
+    if (!CITY.late) return;
     if (this.frame++ % 20 === 0) this.look(playing);
     for (const { who } of this.here.values()) for (const p of who) this.live(p, dt), this.g.people.others.push(p); // passers-by walk round them; the list is emptied for each picture (evzones.js)
   }
@@ -136,7 +138,7 @@ export class Night {
     for (let k = 0; k < D.length; k += 6) {
       const [x, y, z, nx, nz, old] = D.subarray(k, k + 6), l = lampOver(x, z, old, night);
       if (!l) continue;
-      const { glass, light } = l.red ? RED : PLAIN, it = this.st.things.put('doorLamp', x, y + LAMP.high[old], z, Math.atan2(nz, nx), { tint: glass, lit: 0, far: 150 });
+      const { glass, light } = l.red ? RED : PLAIN, it = this.st.things.spare('doorLamp', x, y + LAMP.high[old], z, Math.atan2(nz, nx), { tint: glass, lit: 0, far: 150 });
       if (!it) break;
       glows.push(x + nx * LAMP.out, y, z + nz * LAMP.out, LAMP.reach, 0, 0, 0);
       out.push({ ...l, it, light, at: glows.length - 3, lit: false });

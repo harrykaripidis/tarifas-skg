@@ -1,11 +1,11 @@
 // A player's own keys for the conversations. They live in the player's browser, in a cookie that only this server can open;
 // here they are used for the one request that brings them, and never written down.
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import type { cookies } from 'next/headers';
 import { z } from 'zod';
 import { speaks } from './dry';
 import { cookie } from './guard';
-import { key, secret } from './keys';
+import { key } from './keys';
+import { seal, unseal } from './seal';
 import { DRY, services } from './talk/services';
 
 export const Keys = z.object({ anthropic: z.string().trim().regex(/^sk-ant-[\w-]{20,300}$/), eleven: z.string().trim().regex(/^[\w-]{20,200}$/) });
@@ -13,25 +13,13 @@ export type Keys = z.infer<typeof Keys>;
 type Jar = Awaited<ReturnType<typeof cookies>>;
 
 const NAME = 'tarifas-keys', WHERE = { ...cookie, sameSite: 'strict', path: '/talk' } as const;
-const lock = () => Buffer.from(hkdfSync('sha256', secret(), '', 'keys of players', 32));
+const USE = 'keys of players';
 
-export function put(jar: Jar, keys: Keys) {
-  const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', lock(), iv), inside = Buffer.concat([c.update(JSON.stringify(keys)), c.final()]);
-  jar.set(NAME, Buffer.concat([iv, c.getAuthTag(), inside]).toString('base64url'), { ...WHERE, maxAge: 30 * 86400 });
-}
+export const put = (jar: Jar, keys: Keys) => void jar.set(NAME, seal(keys, USE), { ...WHERE, maxAge: 30 * 86400 });
 export const drop = (jar: Jar) => void jar.set(NAME, '', { ...WHERE, maxAge: 0 });
 
 /** The keys that came with this request, or null. */
-function take(jar: Jar): Keys | null {
-  const all = Buffer.from(jar.get(NAME)?.value || '', 'base64url');
-  if (all.length < 29 || !secret()) return null;
-  try {
-    const d = createDecipheriv('aes-256-gcm', lock(), all.subarray(0, 12)).setAuthTag(all.subarray(12, 28));
-    return Keys.parse(JSON.parse(Buffer.concat([d.update(all.subarray(28)), d.final()]).toString()));
-  } catch {
-    return null; // not ours, or from before the secret changed
-  }
-}
+const take = (jar: Jar): Keys | null => Keys.safeParse(unseal(jar.get(NAME)?.value || '', USE)).data ?? null;
 /** Services of this player's own, made for one request. The quick reactions cost next to nothing and stay with us. */
 const mine = (k: Keys) => services((name) => ({ ANTHROPIC_API_KEY: k.anthropic, ELEVENLABS_API_KEY: k.eleven })[name] ?? key(name));
 export function own(jar: Jar) {

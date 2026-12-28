@@ -5,7 +5,7 @@ import { test } from 'node:test';
 globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
-const { Fares } = await import('./fares.js'), { ENOUGH, STOP } = await import('./bumps.js'), { HALT, MAYBE, PUTOUT, sends } = await import('./out.js'), { PAYING } = await import('./tales.js'), { Tape } = await import('./tape.js'), { Refusal } = await import('./refuse.js'), { Answers } = await import('./answers.js'), { yesNo } = await import('./workshop.js');
+const { Fares } = await import('./fares.js'), { ENOUGH, STOP } = await import('./bumps.js'), { HALT, MAYBE, PUTOUT, doubts, sends } = await import('./out.js'), { PAYING } = await import('./tales.js'), { Tape } = await import('./tape.js'), { Refusal } = await import('./refuse.js'), { Answers } = await import('./answers.js'), { yesNo } = await import('./workshop.js'), { Talk } = await import('./talk.js');
 
 test('a plain order to get out is understood, a story with the same words is not', () => {
   for (const t of ['Κατέβα!', 'Κατέβα κάτω.', 'Κατεβείτε, παρακαλώ.', 'Άντε, κατέβα τώρα.', 'Εδώ κατεβαίνετε.', 'Βγες έξω!', 'Έξω!', 'Έξω από το ταξί μου.', 'Κατέβα σου λέω!', 'Θέλω να κατέβεις.', 'Get out!', 'Please get out of my cab.', 'Out!', 'This is your stop.']) assert.ok(sends(t) && MAYBE.test(t.replace('Out!', 'get out')), t);
@@ -22,6 +22,12 @@ test('«φτάσαμε» is an order only near the destination', () => {
   for (const t of ['Φτάσαμε!', 'Ωραία, φτάσαμε.', 'Εδώ είμαστε.', "We're here."]) assert.deepEqual([sends(t, true), sends(t)], [true, false], t);
   assert.ok(!sends('Δεν φτάσαμε ακόμα.', true));
 });
+test('what may be an order is only worth a question: a kinder one, and what the machine makes of a soft «κατέβα»', () => {
+  for (const t of ['Θα σας αφήσω λίγο εδώ.', 'Καλησπέρα, θα σας αφήσω εδώ. Δεν μπορώ να προχωρήσω.', 'Να σας αφήσω εδώ;', 'Θα σ’ αφήσω εδώ έξω από τον ναό.', 'Εδώ θα σε κατεβάσω.', 'Σας αφήνουμε εδώ πέρα, ε;', 'Μέχρι εδώ.', 'Λοιπόν, ως εδώ ήταν.', 'Δεν πάω άλλο.', 'Τέλος διαδρομής!', 'I will drop you off here.']) assert.ok(doubts(t) && !sends(t), t);
+  for (const t of ['Κατευθείαν εδώ.', 'Κατευθείαν, μπορείς τώρα.', 'Κατευθείαν!', 'Άντε, κατευθείαν ρε.']) assert.deepEqual([doubts(t, true), doubts(t), sends(t)], [true, false, false], t);
+  for (const t of ['Δε θα σε αφήσω εδώ.', 'Δεν σας αφήνω εδώ, μην ανησυχείτε.', 'Πού θέλετε να σας αφήσω εδώ πέρα;', 'Και του λέω, θα σας αφήσω εδώ.', 'Θα σας αφήσω εκεί.', 'Αφήστε την τσάντα εδώ.', 'Μέχρι εδώ καλά τα πήγαμε.', 'Δεν πάει άλλο η κατάσταση.', 'Κατευθείαν;', 'Θα πάμε κατευθείαν.', 'Κατευθείαν στην Ομόνοια.', 'Κατευθείαν μπαμ κι έξω.', 'Ναι.', '', 'They said I will leave you here.']) assert.ok(!doubts(t, true), t);
+  for (const t of ['Αν είναι έτσι, τότε να σας αφήσω εδώ, τώρα που είναι κόκκινο και το φανάρι.', 'Is it all right if I leave you at the corner?']) assert.ok(MAYBE.test(t), 'a longer one is for the server');
+});
 
 /** A ride to a place at 0, 0, and the cab standing or moving somewhere on the way. talk: what the conversation is doing. */
 function ride({ x = 0, radius = 34, turns = 0, talk = 'idle', verdict = Promise.resolve(null), stuck = false } = {}) {
@@ -30,10 +36,10 @@ function ride({ x = 0, radius = 34, turns = 0, talk = 'idle', verdict = Promise.
   const f = Object.create(Fares.prototype);
   Object.assign(f, {
     t: 100, state: 'ride', stopFor: 0, hush: 0, queue: [], stars: [], money: 10, done: 5, good: 0, shift: 0, empty: 0, signFor: 0, asking: null, hail: [], known: [['στο Σύνταγμα', 'Syntagma', 0, 0]], stuck: () => stuck,
-    detour: { update: none }, tape: new Tape(), refusal: { update: none, end: none, settle: none }, workshop: { update: none, waits: none, arrive: none, end: none }, treat: { update: none }, admire: { update: none }, smell: { update: none, board: none }, guide: none, save: none, converse(dt) { this.hush -= dt; },
+    detour: { update: none }, tape: new Tape(), refusal: { update: none, end: none, settle: none }, workshop: { update: none, waits: none, arrive: none, end: none }, treat: { update: none }, admire: { update: none }, sugar: { update: none }, smell: { update: none, board: none }, guide: none, save: none, converse(dt) { this.hush -= dt; },
     say(...l) { said.push(l[0]); this.hush = 1; },
     g: {
-      car, people, touch: false, nav: { nearest: () => null }, map: { ride: none }, clock: { hour: 12 }, weather: { rain: 0 }, cabin: { drawMeter: none }, sound: { meter: none, cash: none, door: none, hushNow: none, say: none, left: 0 },
+      car, people, touch: false, nav: { nearest: () => null, under: () => null, offRoad: () => false }, map: { ride: none }, clock: { hour: 12 }, weather: { rain: 0 }, cabin: { drawMeter: none }, sound: { meter: none, cash: none, door: none, hushNow: none, say: none, left: 0 },
       hud: { prompt: (t) => t && signs.push(t), toast: (t) => toasts.push(t), receipt: none, job: none, stats: none, choices: none, runs: none, subtitle: none },
       record: { note: (n, m) => notes.push([n, m]), end: (R, how, paid) => ends.push([how, paid]) },
     },
@@ -97,8 +103,88 @@ test('told to get out far from it they leave without paying', async () => {
   await r.go(1);
   r.f.out();
   assert.ok((await r.go(10, { until: r.left })) <= 0.3);
-  assert.deepEqual([r.ends, r.f.money, r.f.stars, r.f.done, r.f.ride], [[['left', undefined]], 10, [], 5, null]);
+  assert.deepEqual([r.ends, r.f.money, r.f.stars, r.f.done, r.f.ride], [[['left', undefined]], 10, [1], 5, null]);
   assert.ok(PUTOUT.some((l) => l[0] === r.said.at(-1)) && r.toasts.length === 1);
+});
+test('a key asks first: only a yes puts them out, and that costs one star, as it does in words', async () => {
+  const r = ride({ x: 700 }), { f } = r, shown = [];
+  f.stars = [5, 5, 4], f.g.hud.choices = (says) => shown.push(says), f.g.hud.prompt = (t) => t !== f.g.hud.last && r.signs.push((f.g.hud.last = t));
+  const last = () => r.notes.at(-1);
+  assert.ok(f.kick('key') && !f.kick('key'), 'a second press is no answer');
+  assert.deepEqual([shown, r.signs, last()], [[['Να κατεβεί, ★ 4,7 → 3,8', 'Όχι']], ['Να κατεβεί εδώ; Δεν θα πληρώσει'], ['kick', { by: 'key', near: false }]]);
+  await r.go(5.5), assert.ok(f.sure && f.ride);
+  await r.go(1), assert.deepEqual([f.sure, f.asking, shown.at(-1), r.signs.at(-1), f.ride && f.stars.length, r.said], [null, null, null, '', 3, []], 'nothing said is a no');
+  f.kick('button'), f.answers.give(1, 'button'), await r.go(3);
+  assert.deepEqual([f.stars.length, f.sure, last()], [3, null, ['reply', { to: 'kick', first: false, by: 'button' }]]);
+  f.kick('key'), f.answers.give(0, 'key');
+  assert.ok((await r.go(3, { until: r.left })) <= 0.3);
+  assert.deepEqual([f.stars, f.money, r.ends, r.notes.find(([n]) => n === 'out')[1], last()[0], last()[1].stars, last()[1].rating], [[5, 5, 4, 1], 10, [['left', undefined]], { by: 'key', near: false, left: 100 }, 'put out', 1, 3.75]);
+  assert.deepEqual(r.toasts, ['Ο πελάτης κατέβηκε χωρίς να πληρώσει και σας έβαλε ένα αστέρι']);
+});
+test('it is asked while the cab moves and while the passenger talks, whose talk a no does not interrupt', async () => {
+  const r = ride({ x: 700, talk: 'answering' }), { f } = r;
+  f.kick('key'), f.answers.give(1, 'key'), assert.equal(f.talk.state, 'answering');
+  f.kick('key'), await r.go(7, { v: 10 }), assert.deepEqual([f.sure, f.talk.state], [null, 'answering'], 'nor does it stay for as long as they talk');
+  f.kick('key'), f.answers.give(0, 'key'), assert.equal(f.talk.state, 'idle');
+  await r.go(5, { v: 10 });
+  assert.deepEqual([f.stars, r.said, r.toasts], [[], [HALT[0]], ['Μόλις σταματήσετε, ο πελάτης κατεβαίνει χωρίς να πληρώσει και σας βάζει ένα αστέρι']], 'nothing is lost before they are out');
+  assert.equal(f.kick('key'), false, 'they are getting out already');
+  await r.go(2, { until: r.left }), assert.deepEqual(f.stars, [1]);
+});
+test('near the destination they get out and pay, and it costs nothing', async () => {
+  const r = ride({ x: 130 });
+  r.f.kick('button');
+  assert.deepEqual([r.signs, r.f.answers.now.says], [['Να κατεβεί εδώ; Πληρώνει κανονικά'], ['Να κατεβεί', 'Όχι']]);
+  r.f.answers.give(0, 'button');
+  assert.ok((await r.go(5, { until: r.left })) <= 0.5 && paid(r) && r.f.stars[0] > 1);
+});
+test('nobody is asked on the first ride, while the driver can still refuse, or while somebody at the window waits', async () => {
+  for (const set of [(f) => (f.ride.first = true), (f) => (f.refusal.step = 'may'), (f) => f.answers.ask({ to: 'seller', says: ['α', 'β'], window: true, give() {} }), (f) => (f.state = 'free')]) {
+    const { f } = ride({ x: 700 });
+    set(f), assert.ok(!f.kick('key') && !f.sure);
+  }
+  const { f, go, left } = ride({ x: 700 });
+  f.ride.first = true, f.out('voice'), await go(3, { until: left });
+  assert.deepEqual([f.stars, f.state], [[], 'leaving'], 'in words it works there too, and is free');
+  const w = ride({ x: 700 });
+  w.f.kick('key'), w.f.answers.ask({ to: 'seller', says: ['α', 'β'], window: true, give() {} }), await w.go(0.2);
+  assert.deepEqual([w.f.sure, w.f.answers.open.length], [null, 1], 'and it is forgotten when somebody comes to the window');
+});
+test('said again before the cab stands, it costs what it did the first time', async () => {
+  for (const [step, stars] of [['may', []], [null, [1]]]) {
+    const { f, go, left } = ride({ x: 700 });
+    (f.refusal.step = step), Object.assign(f.refusal, { end: () => (f.refusal.step = null), gone: () => false }), f.out('voice'), await go(1, { v: 8 }), f.out('voice');
+    await go(3, { until: left }), assert.deepEqual(f.stars, stars);
+  }
+});
+test('the question goes when the passenger does, and waits for no other one', async () => {
+  const r = ride({ x: 700 }), { f } = r;
+  f.ride.ask = yesNo('dealer', [true, false].map(() => [['Ναι', 'Yes'], [['Ωραία', 'Good']], 0])), f.asks();
+  const theirs = f.asking;
+  f.kick('key'), assert.equal(f.asking, theirs);
+  f.answers.give(1, 'key'), assert.deepEqual([f.answers.now, f.asking], [theirs, theirs], 'theirs is still there after a no');
+  f.kick('key'), f.quit(ENOUGH[0], 'had enough', 'x', STOP);
+  assert.deepEqual([f.sure, f.answers.open, f.ride.thrown], [null, [], undefined]);
+  f.out('voice'), await r.go(3, { until: r.left }), assert.deepEqual(f.stars, [], 'they were leaving already: a word that comes after that costs no star');
+});
+test('the answer can be spoken, and a story is none', () => {
+  for (const [text, is] of [['Ναι.', true], ['Κατέβα!', true], ['Να κατεβεί.', true], ['Έξω.', true], ['Όχι.', false], ['Μην κατεβείτε.', false], ['Χθες είδα έναν πράκτορα στην Ομόνοια.', undefined]]) {
+    const { f } = ride({ x: 700 }), outs = [];
+    f.out = (by) => outs.push(by), f.kick('voice');
+    assert.equal(f.answers.hears(text), is !== undefined, text);
+    assert.deepEqual(outs, is ? ['voice'] : [], text);
+  }
+});
+test('one that is not plain puts nobody out before the driver has said so', async () => {
+  for (const [x, stopFor, text, asks] of [[700, 0, 'Θα σας αφήσω εδώ.', true], [130, 3, 'Να σας αφήσω εδώ;', true], [700, 3, 'Κατευθείαν τώρα.', true], [700, 0, 'Κατευθείαν τώρα.', false]]) {
+    const { f, notes } = ride({ x }), outs = [], sent = [];
+    Object.assign(f, { stopFor, out: (by) => outs.push(by) });
+    const talk = Object.assign(Object.create(Talk.prototype), { f, g: f.g, can: {}, state: 'thinking', note() {}, beat: () => 'ask', answer: async () => sent.push(text) });
+    Object.assign(f.tape, { heard: () => 0, done() {} });
+    await talk.turn(text, 0, []);
+    assert.deepEqual([!!f.sure, outs, sent.length, notes.filter(([n]) => n === 'kick').length], [asks, [], +!asks, +asks], text);
+    if (asks) await talk.turn('Κατευθείαν ρε!', 0, []), assert.deepEqual([outs, sent], [['voice'], []], 'said again it is a yes');
+  }
 });
 test('whoever wants to get out sells nothing any more, not even to a yes that comes late', async () => {
   for (const shown of [true, false]) {
@@ -148,20 +234,39 @@ test('crashes come off the tip and the story, as a line of their own', async () 
     r.f.g.hud.receipt = (p) => p && papers.push(p);
     for (const v of crashes) await crash(r, v, 10);
     await r.go(20, { until: r.left });
-    const p = papers.at(-1), all = p.fare + p.tip + p.story.sum;
+    const p = papers.at(-1), all = p.fare + p.tip + p.proper + p.story.sum;
     assert.ok(p.story.sum > 0 && Math.abs(r.f.money - 10 - (all - p.bumps)) < 1e-9);
   }
   const share = papers.map((p) => Math.round((p.bumps / (p.tip + p.story.sum)) * 20) / 20);
   assert.deepEqual(share, [0, 0.05, 0.4, 1]);
 });
-test('after one crash too many they get out where the cab stands, and pay nothing', async () => {
+test('a ride on the road brings a quarter of the fare more, whatever they have run into, and one over the pavements brings nothing', async () => {
+  const papers = [];
+  for (const [over, crashes] of [[0.04, []], [0.04, [14, 14, 14]], [0.06, []]]) {
+    const r = ride({ x: 700 }), { car } = r;
+    Object.assign(r.f.ride, { first: true, moan: 1e3, km: 0, most: 0 });
+    r.f.g.hud.receipt = (p) => p && papers.push(p);
+    r.f.g.nav.offRoad = () => car.travel > 1000 && car.travel <= 1000 + over * 2000;
+    for (const v of crashes) await crash(r, v, 10);
+    while (car.travel < 2000) (car.travel += 5), await r.go(0.1, { v: 10 });
+    (car.x = 10), await r.go(5, { until: r.left });
+    const p = papers.at(-1), [, paid] = r.notes.find(([n]) => n === 'paid');
+    assert.ok(Math.abs(r.f.money - 10 - (p.fare + p.tip + p.proper - p.bumps)) < 1e-9 && Math.abs(r.ends[0][1].tip - p.tip - p.proper) < 1e-9, 'in the purse, and on the server with the tip');
+    assert.deepEqual([paid.proper || 0, Math.abs(paid.kerb - over * 2000) <= 5], [p.proper, true], `${paid.kerb} metres`);
+  }
+  assert.deepEqual(papers.map((p) => p.proper / (Math.round(p.fare * 2.5) / 10)), [1, 1, 0]);
+  assert.ok(papers[1].bumps >= papers[1].tip * 0.99);
+});
+test('after one crash too many they get out where the cab stands, pay nothing and leave one star', async () => {
   const r = ride({ x: 700 });
   for (const v of [14, 14, 14, 14]) await crash(r, v, 10);
   assert.ok(r.f.ride?.quits && r.said.at(-1) === STOP[0], 'they want to, but the cab still moves');
   await r.go(13, { v: 10 });
   assert.equal(r.said.filter((l) => l === STOP[0]).length, 2, 'and say so again');
+  r.f.out('voice'); // a word of the driver costs nothing more
   assert.ok((await r.go(5, { until: r.left })) <= 0.5);
-  assert.deepEqual([r.ends, r.f.money, r.f.done, r.notes.at(-1)[0]], [[['left', undefined]], 10, 5, 'had enough']);
+  assert.deepEqual([r.ends, r.f.money, r.f.done, r.f.stars, r.notes.at(-1)[0], r.notes.at(-1)[1].stars], [[['left', undefined]], 10, 5, [1], 'had enough', 1]);
+  assert.equal(r.toasts.at(-1), 'Μετά από 4 τρακαρίσματα ο πελάτης κατέβηκε χωρίς να πληρώσει και σας έβαλε ένα αστέρι', 'and the driver reads why');
   assert.ok(ENOUGH.some((l) => l[0] === r.said.at(-1)));
 });
 test('what they promised to a driver who refused is not cut by crashes, but goes with them when they leave', async (t) => {
@@ -181,8 +286,8 @@ test('what they promised to a driver who refused is not cut by crashes, but goes
   (r.car.x = 0), await r.go(5, { until: r.left });
   const [p] = papers;
   assert.ok(p.bumps > 0 && p.bumps <= p.tip && p.extra === extra);
-  assert.ok(Math.abs(r.f.money - 10 - (p.fare + p.tip + extra - p.bumps)) < 1e-9);
-  assert.ok(Math.abs(r.ends[0][1].tip - r.ends[0][1].cut - (p.tip + extra - p.bumps)) < 1e-9, 'and the same goes to the server');
+  assert.ok(Math.abs(r.f.money - 10 - (p.fare + p.tip + p.proper + extra - p.bumps)) < 1e-9);
+  assert.ok(Math.abs(r.ends[0][1].tip - r.ends[0][1].cut - (p.tip + p.proper + extra - p.bumps)) < 1e-9, 'and the same goes to the server');
 
   const late = (await haggle(8)).r;
   for (const v of [14, 14, 14, 14]) await crash(late, v, 10);
@@ -228,4 +333,32 @@ test('every kilometre costs what its own hour does, also when the tariff changes
   }
   assert.deepEqual([late.last[1], early.last[1]], [2, 1]);
   assert.deepEqual(meter([23.9, 1], [0, 0]).last[1], 2, 'the meter says so at midnight, also when the cab stands');
+});
+/** The same with the passenger of a first ride who says how things are done (host.js), who has only said hello so far. */
+async function hosted(more) {
+  const { Host, LINES } = await import('./host.js'), r = ride({ x: 10, ...more }), { f } = r;
+  Object.assign(f.talk, { can: { hear: true, tasting: true }, on: true }), Object.assign(f.g.hud, { advice() {} }), Object.assign(f, { done: 0, host: new Host(f, true) });
+  Object.assign(f.ride, { first: true, host: { said: ['hello'], at: 60 } });
+  return { ...r, lines: ['ai', 'pass', 'city', 'others', 'bye'].map((id) => LINES[id][0]), heard: () => r.said.filter((s) => Object.values(LINES).some(([el]) => el === s)) };
+}
+test('who arrives before the first passenger has said what matters hears it there, and is paid then', async () => {
+  const r = await hosted();
+  assert.ok((await r.go(40, { until: r.left })) > 4);
+  assert.deepEqual([r.heard(), r.ends[0][0], r.f.done], [r.lines, 'paid', 1]);
+});
+test('pulling in at the kerb cuts nothing short, and driving on is paid at once', async () => {
+  const a = await hosted(), b = await hosted();
+  await a.go(2.5), await a.go(1, { v: 1.5 }), await a.go(40, { until: a.left });
+  assert.deepEqual([a.heard(), a.ends[0][0]], [a.lines, 'paid']);
+  await b.go(2.5), assert.ok(b.heard().length > 0 && !b.left());
+  assert.ok((await b.go(3, { v: 6, until: b.left })) <= 0.2);
+  assert.equal(b.ends[0][0], 'paid');
+});
+test('and a story that they were told is judged first, also while the driver moves on', async () => {
+  let is;
+  const r = await hosted({ turns: 2, verdict: new Promise((yes) => (is = yes)) });
+  await r.go(3), await r.go(1, { v: 6 }), assert.equal(r.left(), false);
+  is({ absurd: 9, real: 9, taxi: 9, funny: 9, mean: false, title: 'x', remark: 'y' });
+  assert.ok((await r.go(5, { v: 6, until: r.left })) < 3);
+  assert.ok(r.ends[0][1].story > 0);
 });

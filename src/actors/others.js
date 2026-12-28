@@ -3,7 +3,7 @@
 import { BOTH } from '../game/flow.js';
 import { delay, easing, heard, settle, where } from './track.js';
 
-export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, fine: 64, idle: 128 }; // as in server/city.ts
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, palm: 32, fine: 64, idle: 128 }; // as in server/city.ts, which passes on the first six as they come
 const FADE = 0.6; // seconds
 const FAR = 30; // metres at once: put back on the road, not driven
 const SOFT = 5, LOCKED = 3, APART = 6; // seconds after starting, seconds of pushing each other, metres until they are solid again
@@ -32,8 +32,13 @@ export class Others {
   fresh(licence, lag) {
     return {
       licence, track: [], lag, late: lag, ex: 0, ez: 0, eh: 0, x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0, hw: 0.9, kind: 0, taxi: true, ...this.looks,
-      spin: 0, lights: 0, brake: 0, blink: 0, age: 0, locked: 0, through: false, ghost: false, idle: false, busy: false, gone: 0,
+      lights: 0, brake: 0, blink: 0, age: 0, locked: 0, through: false, ghost: false, idle: false, busy: false, gone: 0,
     };
+  }
+  /** Our driver does not want to hear them any more, nor to see what they think of others. */
+  mute(licence, on = true) {
+    const c = this.all.get(licence);
+    if (c) c.muted = on;
   }
   /** What the city has just said about everybody, or only about those nearby: then whoever is not in it may just be far away. */
   hear({ now, cabs, near }) {
@@ -50,6 +55,8 @@ export class Others {
       c.late = Math.max(late, c.late - 1.5);
       if (flags & FLAG.horn && !c.horn) this.onHorn?.(c);
       c.horn = flags & FLAG.horn;
+      if (flags & FLAG.palm && !c.palm && !c.muted) this.onPalm?.(c);
+      c.palm = flags & FLAG.palm;
       c.busy = !!(flags & FLAG.ride);
       c.fine = !!(flags & FLAG.fine);
       c.brake = flags & FLAG.brake ? 1 : 0;
@@ -78,7 +85,6 @@ export class Others {
       const p = where(c.track, this.clock.frame - c.lag), v = p.v;
       settle(c, p, dt);
       Object.assign(c, { vx: Math.cos(p.h) * v, vz: Math.sin(p.h) * v });
-      c.spin -= (v * dt) / 0.32;
       c.age += dt;
       // two who cannot get past each other drive through each other in the end
       const d = Math.hypot(c.x - car.x, c.z - car.z);

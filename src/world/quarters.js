@@ -61,7 +61,7 @@ export const CLOTH = [null, null, [0xefe9da, 0xe6dcc6, 0xd9cdb4, 0x365446, 0xf3e
 
 const PLAIN = 0, ORNATE = 2, PLANT = 7, GLOBE = 14;
 /** Ours, after those of grounds.js: `layer` there says which they are in the end. */
-export const PIC = { words: -4, bits: -5 };
+export const PIC = { words: -4, bits: -5, numbers: -6 };
 const SPRAYED = 6; // the last two are painted with a roller, large, for high up
 const SPRAY = [0x17181b, 0x17181b, 0xa81a1e, 0x1b3a86, 0x17181b, 0xe9e9e4, 0x5a2f7c], ROLLER = [0xefeee8, 0x17181b, 0xb3202a, 0xefeee8];
 /** One line of writing: which, and so the part of the picture it is on. */
@@ -88,7 +88,7 @@ export function local(P, b, S) {
       while (z < bays.length && bays[z] === 's' && z - k < 3) z++;
       if (z === k) continue;
       const wide = Math.min((z - k) * bay - 0.3, 5.4), u = ((k + z) / 2) * bay, q = r(k + 1), high = wide / 8 * 1.25;
-      if (q < 0.7 && wide > 2) write(P, fine, Math.floor(r(k + 20) * SPRAYED), ...flat(u, wide, Math.max(ground(u, 0.1), b.y) + 1.25 + 0.75 * r(k + 40), high, 0.03), N3, pick(SPRAY, r(k + 60)));
+      if (q < 0.7 && wide > 2 && ((b.seen >> 5) & 7) !== 1) write(P, fine, Math.floor(r(k + 20) * SPRAYED), ...flat(u, wide, Math.max(ground(u, 0.1), b.y) + 1.25 + 0.75 * r(k + 40), high, 0.03), N3, pick(SPRAY, r(k + 60)));
       k = z;
     }
     return;

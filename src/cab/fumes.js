@@ -27,6 +27,7 @@ export class Fumes {
     this.warm = { value: new THREE.Vector4(0, 0, 0, 0) }; // flame or ember near it: where, how strong
     this.gap = V(); // the opening of the window, and how hard it pulls
     this.pull = 0;
+    this.fat = 0; // 1: from a cigar, and then the thread is wider
     this.t = 0;
     const uniforms = { tNoise: U.noise, light: this.light, warm: this.warm, time: { value: 0 } };
     this.time = uniforms.time;
@@ -233,7 +234,7 @@ export class Fumes {
       // unused places wait at the oldest one, unseen
       const j = Math.max(0, P.length - this.n + i), q = P[Math.max(0, i - (this.n - P.length))], u = P[Math.max(0, j - 1)].p, w = P[Math.min(P.length - 1, j + 1)].p, o = (s * this.n + i) * 2;
       const old = q.age / this.life, off = s * old * old * 0.05, dx = off * Math.sin(q.n * 7 + old * 9), dz = off * Math.cos(q.n * 6 + old * 7);
-      const wide = 0.0011 + 0.0145 * old ** 1.35 * (s ? 1.35 : 1), gone = Math.hypot(w.x - u.x, w.y - u.y, w.z - u.z) / (every * 2), thin = 1 / (1 + Math.max(0, gone - 0.35) * 2.2);
+      const wide = (0.0011 + 0.0145 * old ** 1.35 * (s ? 1.35 : 1)) * (1 + 0.9 * this.fat), gone = Math.hypot(w.x - u.x, w.y - u.y, w.z - u.z) / (every * 2), thin = 1 / (1 + Math.max(0, gone - 0.35) * 2.2);
       const dense = i < this.n - P.length ? 0 : q.rate * thin * (s ? 0.34 : 0.5) * (1 - old) ** 1.3 * sm(1.4, 1.22, q.p.y) * (s ? sm(0.05, 0.3, old) : 1);
       for (let k = 0; k < 2; k++) {
         const a = (o + k) * 3, c = (o + k) * 4;

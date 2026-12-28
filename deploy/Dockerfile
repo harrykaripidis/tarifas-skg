@@ -1,19 +1,47 @@
 # syntax=docker/dockerfile:1
 # One image for the web and the city: they share lib/ and node_modules.
-FROM node:24-slim
+FROM node:24-slim AS node
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-# the map changes less often than the rest: it is compressed anew only when it has
+
+# The map is compressed for minutes, and most versions change little of it or nothing. So each folder is by itself: what has not changed GitHub takes from its last image, and the droplet does not fetch again.
+# --link: a layer is the same one whatever lies beneath it
+FROM node AS pack
 COPY tools/pack.mjs tools/
+FROM pack AS map
 COPY public/map public/map
 RUN node tools/pack.mjs
+FROM pack AS levels
 COPY public/levels public/levels
 RUN node tools/pack.mjs levels
+FROM pack AS south
 COPY public/south public/south
 RUN node tools/pack.mjs south
-# and so does everything big: what has not changed the droplet does not fetch again
-COPY public public
+FROM pack AS cars
+COPY public/cars public/cars
+RUN node tools/pack.mjs cars
+FROM pack AS thessaloniki
+COPY public/thessaloniki/map public/thessaloniki/map
+RUN node tools/pack.mjs thessaloniki/map
+
+# The packages depend on what package.json says about them, and not on its scripts, which change more often
+FROM node AS wanted
+COPY package.json package-lock.json ./
+RUN node -e "const fs = require('fs'), { scripts, ...rest } = JSON.parse(fs.readFileSync('package.json')); fs.mkdirSync('/wanted'); fs.writeFileSync('/wanted/package.json', JSON.stringify(rest)); fs.copyFileSync('package-lock.json', '/wanted/package-lock.json')"
+FROM node AS packages
+COPY --from=wanted /wanted ./
+RUN npm ci --no-audit --no-fund
+
+FROM node
+COPY --link --from=packages /app/node_modules node_modules
+COPY --link --from=map /app/public public
+COPY --link --from=levels /app/public public
+COPY --link --from=south /app/public public
+COPY --link --from=cars /app/public public
+COPY --link --from=thessaloniki /app/public public
+# and so does everything big. What the passengers say is by far the largest part of the rest, and seldom changes
+COPY --link public/voices public/voices
+COPY --link public/spoken public/spoken
+COPY --link --exclude=map --exclude=levels --exclude=south --exclude=cars --exclude=thessaloniki/map --exclude=voices --exclude=spoken public public
 COPY --exclude=public . .
 # the pieces of the map that a page loads. They depend on the code as well, so they are cut every time
 RUN node tools/pieces.mjs all && node tools/pack.mjs pieces && node tools/pack.mjs towns

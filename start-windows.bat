@@ -1,54 +1,115 @@
 @echo off
+setlocal
 cd /d "%~dp0"
 title Tarifas Thessaloniki (tarifas-skg)
+
 echo ============================================
 echo   Tarifas Thessaloniki - Local Launcher
 echo ============================================
 echo.
 
 where node >nul 2>nul
-if errorlevel 1 (
-    echo [ERROR] Node.js is not installed!
-    echo Please install Node.js 24 from https://nodejs.org/
-    pause
-    exit /b 1
+if errorlevel 1 goto :nonode
+
+node -e "process.exit(parseInt(process.versions.node, 10) >= 24 ? 0 : 1)" >nul 2>nul
+if errorlevel 1 goto :oldnode
+
+if not exist "node_modules" (
+    echo Installing dependencies with npm ci...
+    call npm ci
+    if errorlevel 1 goto :npmfail
 )
 
-if not exist node_modules (
-    echo Installing dependencies...
-    call npm install
-    if errorlevel 1 (
-        pause
-        exit /b 1
-    )
+rem If the web app is already listening, just open it.
+powershell -NoProfile -Command "$c = New-Object Net.Sockets.TcpClient; try { $c.Connect('localhost', 5180); $c.Close(); exit 0 } catch { exit 1 }"
+if not errorlevel 1 (
+    echo The game is already running. Opening http://localhost:5180/thessaloniki ...
+    start "" "http://localhost:5180/thessaloniki"
+    timeout /t 3 /nobreak >nul
+    exit /b 0
 )
 
 echo Preparing database...
-call node tools/db.mjs
-if errorlevel 1 (
-    echo Database lock or error detected, resetting local .data\db...
-    if exist .data\db rmdir /s /q .data\db
-    call node tools/db.mjs
+node tools\db.mjs > "%TEMP%\tarifas-db.log" 2>&1
+if not errorlevel 1 goto :dbok
+findstr /C:"Stop it first" "%TEMP%\tarifas-db.log" >nul
+if not errorlevel 1 (
+    type "%TEMP%\tarifas-db.log"
+    echo.
+    echo Another copy of the game is still running on port 5180. Close it and run this launcher again.
+    pause
+    exit /b 1
 )
+echo Database error detected, resetting local .data\db ...
+type "%TEMP%\tarifas-db.log"
+if exist ".data\db\" rmdir /s /q ".data\db"
+if exist ".data\db" del /f /q ".data\db"
+node tools\db.mjs
+if errorlevel 1 goto :dbfail
+goto :dbok
 
-if not exist public\thessaloniki\pieces\first.json (
-    echo Generating Thessaloniki map pieces...
-    set "CITY_ID=thessaloniki"
-    call node tools/pieces.mjs
-    if errorlevel 1 (
-        pause
-        exit /b 1
-    )
-)
+:dbok
+if not exist "public\pieces\first.json" goto :pieces
+if not exist "public\thessaloniki\pieces\first.json" goto :pieces
+goto :piecesok
 
-echo Starting Thessaloniki city server (port 5191)...
-start "Tarifas City Server" cmd /k "cd /d "%~dp0" && set "CITY_ID=thessaloniki" && npm run city"
+:pieces
+echo Generating map pieces for Athens and Thessaloniki (first run only, this can take a few minutes)...
+node tools\pieces.mjs all
+if errorlevel 1 goto :piecesfail
 
-timeout /t 4 /nobreak >nul
+:piecesok
+echo Starting Thessaloniki city server on port 5191...
+start "Tarifas City Server" /D "%~dp0" cmd /k "set CITY_ID=thessaloniki&& npm run city"
 
-echo Opening http://localhost:5180/thessaloniki ...
+echo Starting web app on port 5180...
+start "Tarifas Web App" /D "%~dp0" cmd /k "npx next dev -H localhost -p 5180"
+
+echo Waiting for the web app to listen on port 5180 ...
+powershell -NoProfile -Command "for ($i = 0; $i -lt 90; $i++) { $c = New-Object Net.Sockets.TcpClient; try { $c.Connect('localhost', 5180); $c.Close(); exit 0 } catch { Start-Sleep -Milliseconds 1000 } }; exit 1"
+if errorlevel 1 goto :slow
+
 start "" "http://localhost:5180/thessaloniki"
+echo.
+echo The game is opening in your browser: http://localhost:5180/thessaloniki
+echo Keep the "Tarifas City Server" and "Tarifas Web App" windows open while you play.
+echo Close those two windows to stop the game.
+timeout /t 8 /nobreak >nul
+exit /b 0
 
-echo Starting web app (port 5180)...
-call npx next dev -H localhost -p 5180
+:slow
+echo.
+echo The web app did not start listening on port 5180 within 90 seconds.
+echo Check the "Tarifas City Server" and "Tarifas Web App" windows for errors.
+echo Opening the browser anyway...
+start "" "http://localhost:5180/thessaloniki"
 pause
+exit /b 1
+
+:nonode
+echo [ERROR] Node.js is not installed!
+echo Install Node.js 24 from https://nodejs.org/ and run this launcher again.
+pause
+exit /b 1
+
+:oldnode
+echo [ERROR] Node.js 24 or newer is required. Found:
+node --version
+echo Install Node.js 24 from https://nodejs.org/ and run this launcher again.
+pause
+exit /b 1
+
+:npmfail
+echo Failed to install dependencies. Check the error above.
+pause
+exit /b 1
+
+:dbfail
+echo Failed to prepare the database. Check the error above.
+pause
+exit /b 1
+
+:piecesfail
+echo Failed to generate map pieces. Check the error above.
+pause
+exit /b 1

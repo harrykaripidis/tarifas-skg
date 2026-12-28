@@ -231,9 +231,9 @@ export class Way {
       for (const j of g)
         for (const o of this.arms(j.n)) {
           if (mine.has(o.e.i)) continue;
-          const [x0, z0] = nav.at(o.e, 0.5, o.dir), [x1, z1] = nav.at(o.e, Math.min(14, o.e.len), o.dir), w = wrap(Math.atan2(z1 - z0, x1 - x0) - into);
+          const [mx, mz] = nav.at(legs[j.k].e, 0, legs[j.k].dir), [bx, bz] = nav.at(o.e, 0, o.dir), [x0, z0] = nav.at(o.e, 0.5, o.dir), [x1, z1] = nav.at(o.e, Math.min(14, o.e.len), o.dir), w = wrap(Math.atan2(z1 - z0, x1 - x0) - into);
           if (o.e.cls > 5) unsure[Math.sign(w) || 1] ||= Math.abs(w) > 0.5 && Math.abs(w) < 2.6; // a footpath looks like a side street
-          else others.push({ w, open: o.open, e: o.e });
+          else others.push({ w, open: o.open, e: o.e, aside: (bz - mz) * Math.cos(into) - (bx - mx) * Math.sin(into) }); // aside: how many metres to the right of ours it begins, where a wide road parts lane by lane
         }
       const was = nameAt(a.k - 1, -1, 90), will = nameAt(b.k, 1, 80), same = was && will && was[0] === will[0];
       const free = others.filter((o) => o.open), tempting = () => g.some((j) => this.tempts(legs[j.k - 1], legs[j.k], j.n));
@@ -243,8 +243,9 @@ export class Way {
         // a bend is not a turn, unless one could also have gone on
         if (others.length && !(same && !free.some((o) => Math.abs(o.w) < abs - 0.25) && !tempting())) kind = abs > 2.05 ? 'sharp' : abs < 0.85 ? 'slant' : 'turn';
       } else {
-        const rival = free.filter((o) => Math.abs(o.w) < 0.75 && o.e.cls <= legs[b.k].e.cls + 1).sort((p, q) => Math.abs(p.w - ang) - Math.abs(q.w - ang))[0];
-        if (rival && Math.abs(rival.w - ang) > 0.12 && Math.abs(rival.w) < abs + 0.3 && !(same && abs < 0.2 && nav.names[rival.e.name]?.[0] !== was[0])) (kind = 'keep'), (way = Math.sign(ang - rival.w));
+        const off = (o) => o.w - ang + (Math.abs(o.aside) > 0.4 ? Math.sign(o.aside) * 0.2 : 0);
+        const rival = free.filter((o) => Math.abs(o.w) < 0.75 && o.e.cls <= legs[b.k].e.cls + 1).sort((p, q) => Math.abs(off(p)) - Math.abs(off(q)))[0];
+        if (rival && Math.abs(off(rival)) > 0.12 && Math.abs(rival.w) < abs + 0.3 && !(same && abs < 0.2 && nav.names[rival.e.name]?.[0] !== was[0])) (kind = 'keep'), (way = -Math.sign(off(rival)));
         // over a crossing where the street does not quite line up, with something straighter to be tempted by
         else if (tempting()) kind = abs < 0.4 ? 'over' : 'slant';
       }
@@ -293,7 +294,7 @@ export class Way {
   /** «δεξιά στη Σταδίου» */
   act(t) {
     const [a, b] = ACTS[t.kind][t.side > 0 ? 0 : 1];
-    if (t.kind === 'under' || t.kind === 'bridge') return [a, b];
+    if (t.kind === 'under' || t.kind === 'bridge' || (t.kind === 'back' && !t.street)) return [a, b]; // whoever turns round stays in their street
     if (t.street) return [`${a} σ${an(t.street[0])}`, `${b} onto ${t.street[1]}`];
     if (t.stay) return [`${a}, συνεχίζει ${the(t.stay[0])}`, `${b}, staying on ${t.stay[1]}`];
     return [a, b];
@@ -307,7 +308,8 @@ export class Way {
     return [`Σε ${far[0]}`, `In ${far[1]}`];
   }
   by(t) {
-    return t.near ? [`, δίπλα ${t.near[0]}`, `, next to ${t.near[1]}`] : ['', ''];
+    const on = (t.street ?? t.stay)?.[0].toLowerCase(); // a square is not next to itself
+    return t.near && t.kind !== 'back' && !(on && t.near[0].toLowerCase().endsWith(on)) ? [`, δίπλα ${t.near[0]}`, `, next to ${t.near[1]}`] : ['', ''];
   }
   line(t, at) {
     const p = this.place(t, at), a = this.act(t), n = this.by(t);

@@ -1,14 +1,14 @@
 // How many strikes there were, by day and by hour, before and after the strikes themselves are deleted. With a database in memory.
 import assert from 'node:assert/strict';
 import { before, beforeEach, test } from 'node:test';
+import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40) });
-const { db, rows } = await import('./db'), { prune } = await import('./moderate'), { given } = await import('./strikes'), { sql } = await import('drizzle-orm');
+const { rows } = await import('./db'), { prune } = await import('./moderate'), { given } = await import('./strikes'), { sql } = await import('drizzle-orm');
 
 const [A, B] = 'ab'.split('').map((c) => `00000000-0000-4000-8000-00000000000${c}`);
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
   await rows(sql`insert into players (id) values (${A}), (${B}) returning id`);
 });
 beforeEach(async () => { await rows(sql`delete from talks returning id`), await rows(sql`delete from usage returning n`); });
@@ -20,7 +20,7 @@ const seen = async (days = 14) => (await given(days)).days.filter((d) => d.n || 
 test('by day: for what, how many drivers, and those that do not count apart', async () => {
   assert.deepEqual([(await given(14)).since, await seen(), (await given(14)).days.length], [null, [], 14]);
   await put(A, 1, 0, 'attack'), await put(A, 1, 1, 'hate'), await put(A, 1, 2, 'hate', false), await put(B, 1, 3, 'filth'), await put(B, 1, 4, null), await put(B, 3, 0, 'attack');
-  assert.deepEqual(await seen(), [{ n: 1, drivers: 1, void: 0, of: { attack: 1, hate: 0, filth: 0, contact: 0 } }, { n: 3, drivers: 2, void: 1, of: { attack: 1, hate: 1, filth: 1, contact: 0 } }]);
+  assert.deepEqual(await seen(), [{ n: 1, drivers: 1, void: 0, of: { attack: 1, hate: 0, filth: 0, contact: 0, extreme: 0, young: 0 } }, { n: 3, drivers: 2, void: 1, of: { attack: 1, hate: 1, filth: 1, contact: 0, extreme: 0, young: 0 } }]);
   const { since, days } = await given(7);
   assert.deepEqual([since, days.length, days.at(-4)!.n, days.at(-2)!.n], [days.at(-4)!.day, 7, 1, 3], 'the days without any are there too');
 });

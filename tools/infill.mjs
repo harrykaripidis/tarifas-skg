@@ -46,8 +46,9 @@ export function greenery(file, [x0, z0] = [-9500, -7000]) {
 }
 
 /** edges: the streets, with their final width. houses: a Hash with all houses so far. streets, ways, grounds, ours: as for unmapped.mjs. green: is a place one where something grows?
-    kind: what is built at a place, or nothing: see REFUGEES. Gives houses as build-map.mjs has them, each with own: { wall: which side is the front, back: how deep the yard before it is }. */
-export function infill({ edges, houses, streets, ways, grounds, green, kind, ours }) {
+    kind: what is built at a place, or nothing: see REFUGEES. first: the number of the first house in each street when the map was made the last time, by the number of the street: with it a house
+    looks as it did, whatever was built elsewhere since. Gives them for this time as well, and houses as build-map.mjs has them, each with own: { wall: which side is the front, back: how deep the yard before it is }. */
+export function infill({ edges, houses, streets, ways, grounds, green, kind, ours, first = {} }) {
   const lines = new G.Hash(40), shut = new G.Hash(40), taken = new G.Hash(40), seeds = new G.Hash(400), towns = new Map(), out = [], count = { green: 0, islands: 0, 'left empty': 0 };
   for (const [pts, r] of ways) for (let k = 1; k < pts.length; k++) { const bb = boxOf([pts[k - 1], pts[k]]); lines.insert(bb[0] - r, bb[1] - r, bb[2] + r, bb[3] + r, [pts[k - 1], pts[k], r]); }
   for (const r of grounds) shut.insert(...boxOf(r), r);
@@ -63,9 +64,12 @@ export function infill({ edges, houses, streets, ways, grounds, green, kind, our
     }
     return towns.get(key);
   };
-  let id = 0;
+  let id = 0, top = Math.max(0, ...Object.values(first)) + (Object.keys(first).length && 100); // the last of those streets has fewer houses than that
+  const numbers = {}, used = new Set();
+  const called = (id) => { let name = `i${id}`; while (used.has(name)) name += 'b'; return used.add(name), name; }; // a street may have more of them than the last time
   // the wide streets first, whose houses are the ones at the corners
   for (const e of edges.filter((e) => e.main && e.cls <= 5 && e.name && !e.up).sort((a, b) => (b.lanes || 0) - (a.lanes || 0) || a.cls - b.cls || a.i - b.i)) for (let k = 1; k < e.pts.length; k++) {
+    if (k === 1) (top = Math.max(top, id)), (numbers[e.i] = id = first[e.i] ?? top);
     const [a, b] = [e.pts[k - 1], e.pts[k]], l = hyp(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], F = e.hw + e.walk + 0.05;
     if (l < 8 || ![a, b].some((p) => ours(...p))) continue;
     for (const side of [1, -1]) {
@@ -97,7 +101,7 @@ export function infill({ edges, houses, streets, ways, grounds, green, kind, our
           if (G.ringArea(ring) < 0) ring.splice(0, 4, ring[1], ring[0], ring[3], ring[2]);
           let seed = s % 32749;
           for (const known = new Set(near(seeds, [cx, cz, cx, cz], 300).map((h) => h.seed)); known.has(seed); ) seed = (seed + 1) % 32749; // houses are told apart by it
-          const made = { id: `i${id}`, rings: [ring], cx, cz, area: W * T, seed, name: '', bb: boxOf(ring), plot, own: { wall: 0, back }, ...K.house({ r, busy: e.cls <= 2 ? 2 : e.cls === 3 || e.lanes > 1 ? 1 : 0, area: W * T, cx, cz }) };
+          const made = { id: called(id), rings: [ring], cx, cz, area: W * T, seed, name: '', bb: boxOf(ring), plot, own: { wall: 0, back }, ...K.house({ r, busy: e.cls <= 2 ? 2 : e.cls === 3 || e.lanes > 1 ? 1 : 0, area: W * T, cx, cz }) };
           out.push(made), taken.insert(...boxOf(plot), made), seeds.insert(cx, cz, cx, cz, made), stand.push(flat(plot));
           break;
         }
@@ -107,7 +111,7 @@ export function infill({ edges, houses, streets, ways, grounds, green, kind, our
   }
   const [m, some, share] = MISSING, all = [houses, taken].map((h, k) => { const at = new G.Hash(m); for (const b of k ? out : new Set([...h.m.values()].flat())) if (k || b.area > 40) at.insert(b.cx, b.cz, b.cx, b.cz, b); return at; });
   const kept = out.filter(({ cx, cz }) => { const [old, made] = all.map((h) => near(h, [cx, cz, cx, cz], m).filter((b) => hyp(b.cx - cx, b.cz - cz) < m).length); return made >= some && made >= share * (made + old); });
-  return { houses: kept, count: { ...count, scattered: out.length - kept.length } };
+  return { houses: kept, first: numbers, count: { ...count, scattered: out.length - kept.length } };
 }
 
 const low = (levels, r) => 3.4 + (levels > 1 ? 3 * (levels - 1) : 0.4 * r(12));

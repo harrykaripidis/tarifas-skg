@@ -15,11 +15,11 @@ const UP = V(0, 1, 0);
 
 // ---------------------------------------------------------------- printed matter
 const SIZE = 1024;
-const SPOTS = { white: [2, 2, 12, 12], paper: [0, 32, 256, 330], banner1: [272, 32, 736, 150], banner2: [272, 190, 736, 150], placard1: [272, 350, 180, 220], placard2: [460, 350, 180, 220], placard3: [648, 350, 180, 220], ticket: [836, 350, 180, 220], tavli: [0, 372, 256, 256], note: [272, 580, 240, 120], screen: [520, 580, 240, 135], koulouri: [0, 640, 256, 60], chestnut: [0, 706, 256, 60], scrap: [272, 710, 256, 60], menu: [540, 724, 110, 150], knob: [660, 724, 150, 150], police: [820, 580, 192, 192], away0: [2, 902, 336, 112], away1: [344, 902, 336, 112], away2: [686, 902, 336, 112] };
+const SPOTS = { white: [2, 2, 12, 12], paper: [0, 32, 256, 330], banner1: [272, 32, 736, 150], banner2: [272, 190, 736, 150], placard1: [272, 350, 180, 220], placard2: [460, 350, 180, 220], placard3: [648, 350, 180, 220], ticket: [836, 350, 180, 220], tavli: [0, 372, 256, 256], note: [272, 580, 240, 120], screen: [520, 580, 240, 135], koulouri: [0, 640, 256, 60], chestnut: [0, 706, 256, 60], scrap: [272, 710, 256, 60], walkout: [2, 778, 528, 116], menu: [540, 724, 110, 150], knob: [660, 724, 150, 150], police: [820, 580, 192, 192], away0: [2, 902, 336, 112], away1: [344, 902, 336, 112], away2: [686, 902, 336, 112] };
 const box = (name) => SPOTS[name].map((v) => v / SIZE);
 
-/** away: the other cities whose road signs hang where a shift begins, see onward.js. */
-export function printSheet(away = []) {
+/** away: the other cities whose road signs hang where a shift begins, see onward.js. strike: what the banner of the metro's says, in two lines (walkout.js). */
+export function printSheet(away = [], strike = ['', '']) {
   const c = document.createElement('canvas');
   c.width = c.height = SIZE;
   const g = c.getContext('2d'), F = '"Arial Narrow", Arial, sans-serif';
@@ -54,6 +54,11 @@ export function printSheet(away = []) {
   for (const [name, s, back, ink] of [['banner1', 'ΟΧΙ ΑΛΛΕΣ ΔΕΥΤΕΡΕΣ', '#e9e4d6', '#a3161a'], ['banner2', 'ΣΙΕΣΤΑ ΓΙΑ ΟΛΟΥΣ, ΤΩΡΑ', '#a3161a', '#f3eee0']]) {
     const [w, h] = area(name, back);
     text(s, w / 2, h * 0.7, 92, ink, w - 50, 900);
+  }
+  {
+    const [w] = area('walkout', '#efe9d9');
+    text(strike[0], w / 2, 66, 68, '#a3161a', w - 24, 900);
+    text(strike[1], w / 2, 102, 32, '#1b1b1d', w - 40, 900);
   }
   for (const [name, lines, back, ink] of [['placard1', ['ΠΕΝΤΕ', 'ΛΕΠΤΑ', 'ΑΚΟΜΑ!'], '#efe9d9', '#1b1b1d'], ['placard2', ['ΚΑΤΩ ΤΑ', 'ΞΥΠΝΗ-', 'ΤΗΡΙΑ'], '#e3b51f', '#1b1b1d'], ['placard3', ['ΦΡΕΝΤΟ', 'ΚΑΙ', 'ΥΠΝΟΣ'], '#efe9d9', '#14508f']]) {
     const [w, h] = area(name, back);
@@ -246,18 +251,21 @@ export function streetMaterial(mats, sheet) {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _t = new THREE.Quaternion(), _p = V(), _s = V(), _e = new THREE.Euler(0, 0, 0, 'YZX'), _c = new THREE.Vector4(), _n = V();
 const WHITE = new THREE.Color(1, 1, 1);
 
+const MORE = 64; // places at a time
+
+/** max: how much may stand about only because it looks good. */
 export class Things {
   constructor(scene, mat, models, max, blobMat, city) {
     const list = Object.entries(models), sum = (f) => list.reduce((s, [, g]) => s + f(g), 0);
     this.mesh = new THREE.BatchedMesh(max, sum((g) => g.attributes.position.count), sum((g) => g.index.count), mat);
     this.ids = Object.fromEntries(list.map(([k, g]) => [k, this.mesh.addGeometry(g)]));
     // cull() decides what is drawn; testing every copy again in each shadow and mirror pass costs more than it saves, except
-    // where the browser (Firefox) has to draw them one by one
-    Object.assign(this.mesh, { sortObjects: false, perObjectFrustumCulled: !document.createElement('canvas').getContext('webgl2')?.getExtension('WEBGL_multi_draw'), frustumCulled: false, receiveShadow: true });
+    // where the browser (Firefox) has to draw them one by one. The renderer has asked for that at the very start: a new canvas for the question waits until the card is through with all the shaders
+    Object.assign(this.mesh, { sortObjects: false, perObjectFrustumCulled: !city.sky?.renderer.extensions.has('WEBGL_multi_draw'), frustumCulled: false, receiveShadow: true });
     casts(this.mesh, CLOSE | MIDDLE);
     if (LEAN) void lighterBatch(this.mesh, models, this.ids, 0.003);
     this.items = new Set();
-    this.max = max;
+    this.max = this.room = max;
     this.city = city;
     // soft contact shadows under whatever stands on the ground
     this.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMat, 220);
@@ -269,7 +277,8 @@ export class Things {
   }
   /** o: tint, lit (how strongly it glows), s size, p pitch (nose up), r roll, far (seen up to), blob [length, width], lean (follow the slope). */
   put(name, x, y, z, h = 0, o) {
-    if (this.items.size >= this.max) return null;
+    // Whoever has something to do gets a place, whatever hangs on the balconies. Round Omonia on 26 Dec 2026 satellite dishes, washing and cats had taken all of them, the policeman got no cap, and his cap stopped the picture for good
+    if (this.items.size >= this.room) this.mesh.setInstanceCount((this.room += MORE));
     const it = { name, x, y, z, h, s: 1, p: 0, r: 0, far: 90, lit: 1, tint: WHITE, blob: null, on: true, ...o };
     it.id = this.mesh.addInstance(this.ids[name]);
     this.items.add(it);
@@ -277,6 +286,8 @@ export class Things {
     this.paint(it);
     return it;
   }
+  /** The same for what nobody would miss: null once there is enough about. */
+  spare(...a) { return this.items.size < this.max ? this.put(...a) : null; }
   set(it) {
     _q.setFromEuler(_e.set(it.r, -it.h, it.p));
     if (it.lean) _q.premultiply(_t.setFromUnitVectors(UP, this.city.normal(it.x, it.z, _n)));

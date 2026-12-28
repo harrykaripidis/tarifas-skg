@@ -1,11 +1,10 @@
 // Chestnuts: whoever stops beside one of those who roast them (street/chestnuts.js) can have a paper cone for the dashboard. The driver does not eat while driving. The passengers do:
 // now and then one asks for a chestnut, and then there is one less. The seller has said that one of them is bad, and somebody will get it.
 import { bought, PRICES } from './bought.js';
-import { quiet } from './carols.js';
+import { quiet, THERE } from './carols.js';
 import { open, yesNo } from './workshop.js';
 
-export const NEAR = 8.5; // metres from the middle of the cab to the fire
-const CALLED = 36; // metres from which somebody who hails walks up to a cab that stands: then it has stopped for them
+export const NEAR = 16; // metres from the middle of the cab to the fire
 const OFTEN = 0.65, SOONEST = 16, END = 180; // how many passengers would like one, seconds into the ride, and metres before its end where nobody starts to eat
 
 const TAKE = /(^| )(παρ(τε|ε|ετε)|take|go ahead|help yourself|here you)( |$)/; // that is a yes as well
@@ -30,7 +29,7 @@ export const LINES = [ASK, ...Object.values(REPLY)];
 export function may({ money, ...now }, has = bought) {
   if (has.nuts) return 'has some';
   if (money < PRICES.nuts) return 'no money';
-  return quiet({ ...now, alone: Infinity, hailer: now.hailer < CALLED ? now.hailer : 1e9 });
+  return quiet({ ...now, alone: Infinity }, THERE);
 }
 
 /** Part of Fares. R.nut: when this passenger asked for one, or -1 if they do not care for chestnuts. */

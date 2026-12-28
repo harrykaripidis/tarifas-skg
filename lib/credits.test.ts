@@ -1,9 +1,10 @@
 // What is left at ElevenLabs, and the day on which it is gone. ElevenLabs is played by a function.
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
+import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', ELEVENLABS_API_KEY: 'sk_test' });
-const { db, rows } = await import('./db'), { left, note, pace, short } = await import('./credits'), { sql } = await import('drizzle-orm');
+const { rows } = await import('./db'), { left, note, pace, short } = await import('./credits'), { sql } = await import('drizzle-orm');
 
 const DAY = 86400e3, now = Date.now(), until = now + 10 * DAY;
 let says: () => Response = () => new Response('', { status: 500 });
@@ -16,8 +17,7 @@ globalThis.fetch = async (to, init) => {
 const was = (ago: number, n: number) => rows(sql`insert into usage (day, key, n) values ((now() at time zone 'Europe/Athens')::date - ${ago}::int, 'credits:voice', ${n}::int) on conflict (day, key) do update set n = excluded.n returning n`);
 
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
 });
 
 test('the pace is that of the last three days, and of none before the last new ones', () => {

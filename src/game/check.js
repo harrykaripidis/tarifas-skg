@@ -2,16 +2,18 @@
 // Where and when follows from the city's clock alone, as in shut.js, so that the city server and every page agree without a word. What the other cars do there is in flow.js.
 // No picture in here: the police are in src/street/check.js.
 import { ROADS } from '#here';
-import { dayAt, momentOf } from './clock.js';
+import { momentOf, nightAt } from './clock.js';
 
 export { QUEUE, SAY, VOICES } from './breath.js';
 export const { checks: SPOTS } = ROADS; // where
 
-const HOUR = momentOf(0, 1) - momentOf(0, 0), NOON = 12 * HOUR;
-const FROM = 20, SPELL = 3 * HOUR, SPELLS = 3; // from which hour of the day, how long in one place, and in how many a night
-const SET = 0.15 * HOUR, OVER = 2.8 * HOUR; // from when on they stop cars there, and until when
+const FROM = 20, TILL = 24 + 5; // from which hour of the day until which one of the next
+const STAY = 150_000, SET = 7500, LEAVE = 10_000; // milliseconds: about how long they are in one place, however long the night is, from when on they stop cars there, and how long before the end they no longer do
 const MANY = 7, APART = 350, OFTEN = 1.5; // so many at once, so many metres from each other, and how much more often in the first places of the list
-const LONG = 14, SHORT = 1.6, ALMOST = 1.7; // seconds that one of the others stands there: alone, with a long queue behind, and how much faster it goes for each one in it
+const LONG = 45, SHORT = 3, ALMOST = 2.2; // seconds that one of the others stands there: alone, with a long queue behind, and how much faster it goes for each one in it. Whoever is alone is kept for long, so that there nearly always is a queue
+export const CAB = 3; // a cab in the queue counts for so many: somebody sits in it for whom this is a long time
+export const FINE = 10, SHARE = 0.3; // euros of the game, and how many of those who blow have to pay them, whatever the machine says
+export const SPILL = 15; // metres past the line: whoever has stopped by then is tested there, and whoever has not pays the fine for certain
 
 /** The same number between 0 and 1 for the same a and b, on every computer. */
 function chance(a, b) {
@@ -44,12 +46,12 @@ export class Checks {
     const back = ms < this.now;
     this.now = ms;
     if (!back && ms < this.next) return;
-    const day = dayAt(ms - NOON), from = momentOf(day, FROM), k = Math.floor((ms - from) / SPELL), start = from + k * SPELL; // a night belongs to the day on which it began
-    const spell = k < 0 || k >= SPELLS ? null : day * SPELLS + k;
-    if (spell !== this.spell) (this.spell = spell), (this.on = spell === null ? [] : plan(spell).map((n) => this.place(spell * SPOTS.length + n, n, start + SET, start + OVER)).filter(Boolean));
-    this.lines = new Map(ms >= start + SET && ms < start + OVER ? this.on.map((c) => [c.dir > 0 ? c.e.i : -1 - c.e.i, c]) : []);
+    const night = nightAt(ms), from = momentOf(night, FROM), long = momentOf(night, TILL) - from, spells = Math.round(long / STAY), SPELL = long / spells, k = Math.floor((ms - from) / SPELL), start = from + k * SPELL, over = start + SPELL - LEAVE;
+    const spell = k < 0 || k >= spells ? null : night * spells + k;
+    if (spell !== this.spell) (this.spell = spell), (this.on = spell === null ? [] : plan(spell).map((n) => this.place(spell * SPOTS.length + n, n, start + SET, over)).filter(Boolean));
+    this.lines = new Map(ms >= start + SET && ms < over ? this.on.map((c) => [c.dir > 0 ? c.e.i : -1 - c.e.i, c]) : []);
     this.turn++;
-    this.next = spell === null ? momentOf(k < 0 ? day : day + 1, FROM) : [start + SET, start + OVER, start + SPELL].find((t) => t > ms);
+    this.next = spell === null ? momentOf(k < 0 ? night : night + 1, FROM) : [start + SET, over, start + SPELL].find((t) => t > ms);
   }
   place(id, n, from, to) {
     const { nav } = this, [name, x, z, deg] = SPOTS[n], hit = nav.nearest(x, z, 12, (e) => e.main && nav.names[e.name]?.[0] === name);
@@ -64,3 +66,5 @@ export class Checks {
 }
 /** How long one of the others stands there: whoever is alone has to stay until the next one comes, or nearly. queue: how many wait behind it, n: any number of its own. */
 export const takes = (queue, n) => Math.max(SHORT, LONG / ALMOST ** queue) + (n % 8 ? 0 : 3); // now and then somebody has something to explain
+/** What a fine takes from a driver who has so much: whole euros, and never more than half of it. 0: there is nothing to take. */
+export const fine = (money) => Math.min(FINE, Math.floor(money / 2));

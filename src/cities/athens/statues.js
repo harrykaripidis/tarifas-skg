@@ -4,16 +4,16 @@ const BRONZE = 0x3b3d33, GREEN = 0x52695a, DARK = 0x2b2c2b, MARBLE = 0xe9e5da, S
 
 // A figure is a list of limbs: [from, to, half as thick there, and there], each end [forward, to the right, up] in metres.
 /** A horse on its feet, head up, walking with one foreleg raised. */
-const horse = [
+export const horse = [
   [[-0.85, 0, 1.5], [0.55, 0, 1.55], 0.42, 0.4], [[-0.95, 0, 1.48], [-0.6, 0, 1.52], 0.3, 0.42], [[0.45, 0, 1.55], [0.82, 0, 1.72], 0.42, 0.3], [[0.62, 0, 1.68], [1.02, 0, 2.5], 0.32, 0.17], [[0.95, 0, 2.52], [1.62, 0, 2.36], 0.17, 0.1],
   [[-1.05, 0, 1.62], [-1.5, 0, 1.72], 0.1, 0.15], [[-1.5, 0, 1.72], [-2.15, 0, 1.32], 0.15, 0.05],
   [[-0.85, 0.2, 1.35], [-0.95, 0.2, 0.72], 0.24, 0.1], [[-0.95, 0.2, 0.72], [-1.28, 0.2, 0.04], 0.09, 0.07], [[-0.75, -0.2, 1.35], [-0.6, -0.2, 0.72], 0.24, 0.1], [[-0.6, -0.2, 0.72], [-0.82, -0.2, 0.04], 0.09, 0.07],
   [[0.6, -0.2, 1.4], [0.72, -0.2, 0.7], 0.2, 0.09], [[0.72, -0.2, 0.7], [0.62, -0.2, 0.02], 0.08, 0.07], [[0.65, 0.2, 1.45], [1.25, 0.2, 1.3], 0.2, 0.09], [[1.25, 0.2, 1.3], [1.32, 0.2, 0.8], 0.08, 0.07],
 ];
 /** Turned back on its hind legs by an angle: whatever is not a hind leg goes round the hocks. */
-const rear = (F, a, x = -0.9, y = 1.2) => F.map(([p, q, ...r]) => [...[p, q].map(([u, v, w]) => (w < 0.1 || (u < -0.55 && w < 0.8) ? [u, v, w] : [x + (u - x) * Math.cos(a) - (w - y) * Math.sin(a), v, y + (u - x) * Math.sin(a) + (w - y) * Math.cos(a)])), ...r]);
+export const rear = (F, a, x = -0.9, y = 1.2) => F.map(([p, q, ...r]) => [...[p, q].map(([u, v, w]) => (w < 0.1 || (u < -0.55 && w < 0.8) ? [u, v, w] : [x + (u - x) * Math.cos(a) - (w - y) * Math.sin(a), v, y + (u - x) * Math.sin(a) + (w - y) * Math.cos(a)])), ...r]);
 /** A robe down to the feet, and a head over it. */
-const robe = (x, y, h, wide = 0.42) => [[[x, y, 0], [x, y, h * 0.55], wide, wide * 0.72], [[x, y, h * 0.55], [x, y, h * 0.8], wide * 0.72, wide * 0.66], [[x, y, h * 0.8], [x, y, h * 0.86], wide * 0.6, wide * 0.24], [[x + 0.03, y, h * 0.87], [x + 0.03, y, h], h * 0.05, h * 0.052]];
+export const robe = (x, y, h, wide = 0.42) => [[[x, y, 0], [x, y, h * 0.55], wide, wide * 0.72], [[x, y, h * 0.55], [x, y, h * 0.8], wide * 0.72, wide * 0.66], [[x, y, h * 0.8], [x, y, h * 0.86], wide * 0.6, wide * 0.24], [[x + 0.03, y, h * 0.87], [x + 0.03, y, h], h * 0.05, h * 0.052]];
 
 /** What stands on what. base: [half its depth, half its width, height, colour] from below upwards. */
 const FIGURES = {
@@ -33,7 +33,7 @@ const FIGURES = {
   gentleman: { base: [[1.25, 1.25, 0.3, MARBLE], [0.95, 0.95, 0.35, MARBLE], [0.72, 0.72, 2, MARBLE], [0.86, 0.86, 0.18, MARBLE]], col: MARBLE, limbs: [...robe(-0.05, 0, 2.5, 0.4), [[0.2, 0.12, 0], [0.12, 0.1, 0.9], 0.11, 0.16], [[-0.02, 0.34, 1.95], [0.1, 0.44, 1.5], 0.1, 0.08], [[0.1, 0.44, 1.5], [0.42, 0.3, 1.45], 0.08, 0.06], [[-0.02, -0.34, 1.95], [-0.02, -0.42, 1.2], 0.1, 0.07]] },
 };
 // Varvakis has four more of them sitting at the corners of his pedestal
-const SEATED = [[[0, 0, 0], [0, 0, 0.55], 0.34, 0.3], [[0, 0, 0.5], [0.38, 0, 0.55], 0.26, 0.2], [[0.38, 0, 0.55], [0.44, 0, 0], 0.2, 0.24], [[0, 0, 0.55], [0.02, 0, 1.15], 0.24, 0.24], [[0.02, 0, 1.15], [0.04, 0, 1.25], 0.2, 0.08], [[0.05, 0, 1.25], [0.06, 0, 1.5], 0.11, 0.12]];
+export const SEATED = [[[0, 0, 0], [0, 0, 0.55], 0.34, 0.3], [[0, 0, 0.5], [0.38, 0, 0.55], 0.26, 0.2], [[0.38, 0, 0.55], [0.44, 0, 0], 0.2, 0.24], [[0, 0, 0.55], [0.02, 0, 1.15], 0.24, 0.24], [[0.02, 0, 1.15], [0.04, 0, 1.25], 0.2, 0.08], [[0.05, 0, 1.25], [0.06, 0, 1.5], 0.11, 0.12]];
 FIGURES.varvakis = { ...FIGURES.gentleman, base: [[2.1, 2.1, 0.5, MARBLE], [1.7, 1.7, 0.7, MARBLE], [0.85, 0.85, 2.6, MARBLE], [1.02, 1.02, 0.2, MARBLE]], seats: [1.35, 1.2] };
 
 /** [who, x, z, where he looks]. The place of Alexander is read off photographs of the day he was put up, that of Karaiskakis and of the Discobolus off descriptions; the rest are on the map. */
@@ -43,16 +43,16 @@ export const STATUES = [
 ];
 
 /** A piece of a cone from p to q: n flat sides, open where the next limb begins. */
-function limb(P, p, q, a, b, n, col) {
+export function limb(P, p, q, a, b, n, col, layer = 0) {
   const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1, [x, y, z] = d.map((v) => v / l);
   const r = Math.hypot(x, z) > 0.02 ? [-z, 0, x] : [1, 0, 0], s = 1 / Math.hypot(...r), u = r.map((v) => v * s), v = [y * u[2] - z * u[1], z * u[0] - x * u[2], x * u[1] - y * u[0]];
   const at = (c, w, t) => [0, 1, 2].map((k) => c[k] + (u[k] * Math.cos(t) + v[k] * Math.sin(t)) * w);
   for (let k = 0; k < n; k++) {
     const t = (k / n) * 6.2832, e = ((k + 1) / n) * 6.2832, m = [0, 1, 2].map((c) => u[c] * Math.cos((t + e) / 2) + v[c] * Math.sin((t + e) / 2));
-    P.quad(at(p, a, t), at(p, a, e), at(q, b, e), at(q, b, t), m, 0, col);
+    P.quad(at(p, a, t), at(p, a, e), at(q, b, e), at(q, b, t), m, layer, col);
   }
   // a lid on the end that shows
-  for (let k = 0; k + 2 < n; k += 2) P.quad(at(q, b, 0), at(q, b, ((k + 1) / n) * 6.2832), at(q, b, ((k + 2) / n) * 6.2832), at(q, b, ((Math.min(k + 3, n) % n) / n) * 6.2832), [x, y, z], 0, col);
+  for (let k = 0; k + 2 < n; k += 2) P.quad(at(q, b, 0), at(q, b, ((k + 1) / n) * 6.2832), at(q, b, ((k + 2) / n) * 6.2832), at(q, b, ((Math.min(k + 3, n) % n) / n) * 6.2832), [x, y, z], layer, col);
 }
 
 /** P collects the faces; x, y, z: the ground under the middle of the pedestal, in the piece's own metres. */

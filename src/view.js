@@ -1,9 +1,12 @@
 // Frame pipeline: city -> air -> put together over time, blurred by movement -> glass and cabin on top -> glow, film response and
 // grade -> enlarged and sharpened for the screen. Which of these a machine gets is in level.js.
 import * as THREE from 'three';
+import { angle } from './angle.js';
 import { U } from './world/materials.js';
-import { ELDER, lower, SMALL } from './level.js';
+import { chosen, higher, holds, LEVEL, LEVELS, LIGHT, lower, meant, PLATES, SCALE, settle, SMALL, TRIAL } from './level.js';
 import { Pace } from './picture/pace.js';
+import { Timer } from './picture/timer.js';
+import { ALONE, APART, layerOf, sendings, single, sort } from './picture/costs.js';
 import { NEW } from './look.js';
 import { ambient } from './world/ambient.js';
 import { roads } from './world/roads.js';
@@ -11,14 +14,29 @@ import { EYES, FS, LIN, pass, Quad, SANE } from './picture/quad.js';
 import { Motion } from './picture/motion.js';
 import { Rebuild } from './picture/rebuild.js';
 import { Blur } from './picture/blur.js';
-import { Glow } from './picture/glow.js';
+import { cover } from './picture/cover.js';
+import { Glow, SPILLS } from './picture/glow.js';
 import { Beams } from './picture/beams.js';
 import { Round } from './world/round.js';
+import { dense } from './world/lean.js';
 
 /** The still parts of the cabin, drawn first into the street picture and at no distance: what they hide is then never worked out,
     which is about half the picture. In their place stands a smear of the last picture, for whatever looks past their edges. */
 class Hole {
   constructor(view) {
+    this.eye = view.cabinCamera.getWorldPosition(new THREE.Vector3()).toArray();
+    this.mesh = new THREE.Mesh(this.shape(view), new THREE.ShaderMaterial({
+      uniforms: { P: { value: view.cabinCamera.projectionMatrix }, V: { value: view.cabinCamera.matrixWorldInverse }, t: U.prevColor }, side: THREE.DoubleSide, fog: false,
+      vertexShader: 'uniform mat4 P, V; varying vec4 c; void main(){ c = P * V * vec4(position, 1.); gl_Position = vec4(c.xy, -c.w * .99999, c.w); }',
+      fragmentShader: `uniform sampler2D t; varying vec4 c; ${SANE} void main(){ gl_FragColor = vec4(min(sane(textureLod(t, c.xy / c.w * .5 + .5, 6.).rgb), vec3(6.)), 0.); }`, // 0: no street, see SPILLS
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -1000;
+    this.mesh.layers.set(HOLE);
+    view.scene.add(this.mesh);
+    view.camera.layers.enable(HOLE);
+  }
+  shape(view) {
     const box = new THREE.Vector3(), tri = new THREE.Triangle(), spots = [];
     for (const m of view.cabin.children) {
       if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.visible || m.userData.loose || m.material.isShaderMaterial || m.material.transparent || m.material.alphaTest) continue;
@@ -39,16 +57,11 @@ class Hole {
       for (const k of i) index[e++] = k + n / 3;
       n += p.length;
     }
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(all, 3)).setIndex(new THREE.BufferAttribute(index, 1)), new THREE.ShaderMaterial({
-      uniforms: { P: { value: view.cabinCamera.projectionMatrix }, V: { value: view.cabinCamera.matrixWorldInverse }, t: U.prevColor }, side: THREE.DoubleSide, fog: false,
-      vertexShader: 'uniform mat4 P, V; varying vec4 c; void main(){ c = P * V * vec4(position, 1.); gl_Position = vec4(c.xy, -c.w * .99999, c.w); }',
-      fragmentShader: `uniform sampler2D t; varying vec4 c; ${SANE} void main(){ gl_FragColor = vec4(min(sane(textureLod(t, c.xy / c.w * .5 + .5, 6.).rgb), vec3(6.)), 1.); }`,
-    }));
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = -1000;
-    this.mesh.layers.set(HOLE);
-    view.scene.add(this.mesh);
-    view.camera.layers.enable(HOLE);
+    return dense(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(all, 3)).setIndex(new THREE.BufferAttribute(cover(all, index, this.eye, 0.995), 1)));
+  }
+  /** The parts of the cabin have other triangles now. */
+  again(view) {
+    this.mesh.geometry.dispose(), (this.mesh.geometry = this.shape(view));
   }
   update(view) {
     this.mesh.visible = view.cabin.visible;
@@ -57,6 +70,25 @@ class Hole {
 }
 const HOLE = 3; // a layer of its own, which mirrors and shadows do not see
 
+const LAID = /* glsl */ `
+  uniform sampler2D t, c, ao, tDepth; uniform vec2 px; varying vec2 u; ${EYES} ${SANE}
+  float near(float d){ return .36 / (12. - d * 11.97); }
+  /** has: how much of it is cabin, and how far the eyes are open to that part of the street. */
+  vec3 laid(out vec2 has){
+    vec4 cab = texture2D(c, u), street = texture2D(t, u); has = vec2(cab.a, street.a); float d = texture2D(tDepth, u).r; vec3 shade = vec3(1.);
+    if (d < .99999) {
+      float z = near(d), s = 0., w = 1e-4;
+      vec2 cell = floor(u / px - .5) + .5;
+      for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
+        vec2 q = (cell + vec2(x, y) + 1.) * px;
+        float k = 1. / (1e-3 + abs(near(texture2D(tDepth, q).r) - z) / z);
+        s += texture2D(ao, q).r * k; w += k;
+      }
+      // light bouncing in corners keeps some warmth
+      shade = pow(vec3(s / w), vec3(1.25, 1.32, 1.38)) * eyes().y;
+    }
+    return min(sane(mix(sane(street.rgb), cab.rgb * shade, cab.a)), vec3(60.));
+  }`;
 /** Lays the cabin over the street, with soft contact shadows where surfaces meet. */
 class Compose {
   constructor(view) {
@@ -91,23 +123,8 @@ class Compose {
       uniforms: { t: { value: null }, c: { value: null }, ao: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, tEyes: U.eyes }, depthTest: false, depthWrite: false,
       vertexShader: FS,
       fragmentShader: /* glsl */ `
-        uniform sampler2D t, c, ao, tDepth; uniform vec2 px; varying vec2 u; ${EYES} ${SANE}
-        float lin(float d){ return .36 / (12. - d * 11.97); }
-        void main(){
-          vec4 cab = texture2D(c, u);
-          if (texture2D(tDepth, u).r >= .99999) { gl_FragColor = vec4(min(sane(mix(sane(texture2D(t, u).rgb), cab.rgb, cab.a)), vec3(60.)), 1.); return; }
-          float z = lin(texture2D(tDepth, u).r), s = 0., w = 1e-4;
-          vec2 cell = floor(u / px - .5) + .5;
-          for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
-            vec2 q = (cell + vec2(x, y) + 1.) * px;
-            float k = 1. / (1e-3 + abs(lin(texture2D(tDepth, q).r) - z) / z);
-            s += texture2D(ao, q).r * k; w += k;
-          }
-          float o = s / w;
-          // light bouncing in corners keeps some warmth
-          vec3 shade = pow(vec3(o), vec3(1.25, 1.32, 1.38)) * eyes().y;
-          gl_FragColor = vec4(min(sane(mix(sane(texture2D(t, u).rgb), cab.rgb * shade, cab.a)), vec3(60.)), 1.);
-        }`,
+        ${LAID}
+        void main(){ vec2 has; gl_FragColor = vec4(laid(has), 1.); }`,
     }));
   }
   setSize(w, h) {
@@ -138,11 +155,19 @@ class Compose {
     q.c.value = v.cab.texture;
     q.ao.value = this.ao.texture;
     q.px.value.set(1 / this.ao.width, 1 / this.ao.height);
+    if (!write) return; // whoever asks puts the two together, with the same uniforms
     renderer.setRenderTarget(write);
     this.quad.render(renderer);
   }
 }
 
+/** Eyes open to a shady corner and narrow to a sunny one within the same view: how much brighter this part looks. light: exposure, how strongly, level of the blurred picture. */
+const SQUINT = /* glsl */ `
+  float squint(sampler2D t, vec3 light){
+    vec2 o = .5 * exp2(light.z) / vec2(textureSize(t, 0)); vec4 s = vec4(0.);
+    for (int i = 0; i < 4; i++) { vec3 a = textureLod(t, u + o * vec2(i & 1, i >> 1) * 2. - o, light.z).rgb; if (!wild(a)) s += vec4(a, 1.); }
+    return s.a < .5 ? 1. : pow(clamp(.24 / (dot(s.rgb / s.a, vec3(.212, .716, .072)) * light.x + 1e-4), .3, 9.), light.y);
+  }`;
 /** Darkens corners and contacts in the street image, then lays Attic haze over the distance. */
 class Air {
   constructor(csm, steps) {
@@ -182,12 +207,7 @@ class Air {
       depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
         uniform sampler2D t, ao, tDepth, tBeams; uniform vec2 clip, k; uniform vec3 sunV, sunCol, air, upV, light; uniform float thick, dusk; varying vec2 u; ${SANE}
-        /** Eyes open to a shady corner and narrow to a sunny one within the same view: how much brighter this part looks. light: exposure, how strongly, level of the blurred picture. */
-        float squint(){
-          vec2 o = .5 * exp2(light.z) / vec2(textureSize(t, 0)); vec4 s = vec4(0.);
-          for (int i = 0; i < 4; i++) { vec3 a = textureLod(t, u + o * vec2(i & 1, i >> 1) * 2. - o, light.z).rgb; if (!wild(a)) s += vec4(a, 1.); }
-          return s.a < .5 ? 1. : pow(clamp(.24 / (dot(s.rgb / s.a, vec3(.212, .716, .072)) * light.x + 1e-4), .3, 9.), light.y);
-        }
+        ${SQUINT}
         float lin(float d){ return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
         ${steps ? /* glsl */ `float beams(float z){
           vec2 S = vec2(textureSize(tBeams, 0)), q = u * S - .5, f = fract(q); ivec2 o = ivec2(floor(q)), m = ivec2(S) - 1; float s = 0., w = 1e-5;
@@ -219,7 +239,9 @@ class Air {
           // when the sun goes down behind Aigaleo, Hymettus turns violet
           vec3 glow = air * mix(vec3(1.), vec3(.82, .68, 1.12), dusk * smoothstep(.35, -.5, dot(v, sunV))) + sunCol * (pow(toSun, 5.) * .16 + pow(toSun, 40.) * .22);
           AIR
-          gl_FragColor = vec4(SQUINT * c, 1.);
+          float open = SQUINT;
+          SKYWARD
+          gl_FragColor = vec4(open * c, ${LIGHT ? 'open' : '1.'}); // where the glow is taken from the picture before this one, it has to know
         }`.replace('AIR', NEW ? /* glsl */ `
           // the air thins out upwards, and takes blue away before red; what it takes comes back as its own colour
           float rise = clamp(up * dist / 95., -1.5, 40.), low = abs(rise) < 1e-3 ? 1. : (1. - exp(-rise)) / rise;
@@ -229,7 +251,8 @@ class Air {
           c += sunCol * VEIL;` : /* glsl */ `
           float hazy = d >= 1. ? 0. : 1. - exp(-dist * thick * mix(1., .35, clamp(up * 4., 0., 1.)));
           c = mix(c, glow, hazy);
-          c += sunCol * pow(toSun, 9.) * .035 * (1. - hazy);`).replace('VEIL', steps ? 'beams(z) * (pow(toSun, 7.) * .03 + pow(toSun, 2.) * .0035)' : 'pow(toSun, 9.) * .012 * (1. - hazy)').replace('SQUINT', NEW ? 'squint()' : '1.'),
+          c += sunCol * pow(toSun, 9.) * .035 * (1. - hazy);`).replace('VEIL', steps ? 'beams(z) * (pow(toSun, 7.) * .03 + pow(toSun, 2.) * .0035)' : 'pow(toSun, 9.) * .012 * (1. - hazy)').replace('SQUINT', NEW ? 'squint(t, light)' : '1.').replace('SKYWARD', NEW ? /* glsl */ `// one street lamp, or a firework, makes its whole part of the view a bright one, and a dark box stood round it in the night sky: that looks at itself alone. Not by day, or the clouds would go flat
+          if (d >= 1.) open = mix(max(open, pow(clamp(.24 / (dot(c, vec3(.212, .716, .072)) * light.x + 1e-4), .3, 9.), light.y)), open, smoothstep(.3, .6, light.y));` : ''),
     }));
   }
   setSize(w, h) {
@@ -289,13 +312,14 @@ const ENLARGE = /* glsl */ `
     A(0., -1., B); A(1., -1., C); A(-1., 0., E); A(0., 0., F); A(1., 0., G); A(2., 0., H); A(-1., 1., I); A(0., 1., J); A(1., 1., K); A(2., 1., L); A(0., 2., N); A(1., 2., O);
     gl_FragColor = vec4(clamp(sum / all, min(min(F, G), min(J, K)), max(max(F, G), max(J, K))), 1.);
   }`;
-const SHARPEN = /* glsl */ `
+/** read: how it finds a dot and the four round it. */
+const sharpens = (read) => /* glsl */ `
   uniform sampler2D t; uniform float k, lift; uniform vec2 film; varying vec2 u;
   /** Two throws of the dice, so that most specks are faint and few are strong. */
   float speck(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; return float(v.x >> 8u) / 16777216. + float(v.y >> 8u) / 16777216. - 1.; }
   void main(){
     ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(t, 0) - 1;
-    #define S(x, y) texelFetch(t, clamp(p + ivec2(x, y), ivec2(0), last), 0).rgb
+    #define S(x, y) ${read}.rgb
     vec3 e = S(0, 0), b = S(0, -1), d = S(-1, 0), f = S(1, 0), h = S(0, 1), lo = min(min(b, d), min(f, h)), hi = max(max(b, d), max(f, h));
     vec3 lobe = max(-min(lo, e) / (4. * hi + 1e-4), (1. - max(hi, e)) / (4. * lo - 4.0001));
     float w = clamp(max(lobe.r, max(lobe.g, lobe.b)), -.1875, 0.) * k;
@@ -306,12 +330,15 @@ const SHARPEN = /* glsl */ `
     if (film.x > 0.) { float l = dot(c, L); c += speck(uvec3(p, uint(film.y))) * film.x * sqrt(max(l, 0.)) * (1.15 - l); }
     gl_FragColor = vec4(c + lift * c * (1. - c), 1.); // a film gets a little more light in the shade: it has no eyes that open for it
   }`;
+const SHARPEN = sharpens('texelFetch(t, clamp(p + ivec2(x, y), ivec2(0), last), 0)');
+/** While it is enlarged, and no edge followed: for slow cards. */
+const BOTH = sharpens('textureLod(t, u + vec2(x, y) / vec2(last + 1), 0.)');
 
 /** The driver's eyes: measure how bright the street looks, and the picture follows. All of it stays on the graphics card. Chrome on a Mac
     stopped at every number that was read back, until the card had done all it was given: one picture in six took three times as long. */
 class Eyes {
   constructor(r) {
-    const seek = !ELDER; // whether to look for dots that are not a number, see level.js. They are left out of the light either way
+    const seek = (this.seek = !SMALL && PLATES); // whether to look for dots that are not a number. It is for us and not for the driver, came with the number plates, and may be what cost some phones their graphics (level.js). Such dots are left out of the light either way
     const type = r.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType, near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     [this.out, this.old] = [0, 1].map(() => new THREE.WebGLRenderTarget(seek ? 4 : 1, 1, { type, depthBuffer: false, ...near }));
     this.quad = pass({ t: { value: null }, tDepth: { value: null }, clip: U.clip, tEyes: U.eyes, night: U.night, dt: { value: 0 }, from: { value: new THREE.Vector3() }, tilt: { value: new THREE.Vector3() } }, /* glsl */ `uniform sampler2D t, tDepth; uniform float night, dt; uniform vec2 clip; uniform vec3 from, tilt; ${EYES} ${seek ? `${SANE} ${LIN}
@@ -374,7 +401,7 @@ class Eyes {
   }
   /** One dot of the picture that is not a number spreads, and all stays black, or a part of it flashes. Asking holds the card up, so it is done while the car stands, and not often. */
   check(r, now) {
-    if (ELDER || now < this.next) return;
+    if (!this.seek || now < this.next) return;
     this.next = now + 3e4;
     r.readRenderTargetPixelsAsync(this.out, 0, 0, 4, 1, this.buf).then((b) => {
       const all = b?.[2] === 1 || b?.[2] === 0x3c00; // nothing comes back if nothing was drawn yet
@@ -392,12 +419,28 @@ class Eyes {
 
 const VP = new THREE.Matrix4();
 
+const SPILL = 0.055; // how much of the light spreads in the lens
+/** Film response, screen colours, then the grade, all in one go. */
+const GRADED = /* glsl */ `
+  vec4 graded(vec3 c){
+    c = sRGBTransferOETF(vec4(AgXToneMapping(c * eyes().x), 1.)).rgb;
+    float l = dot(c, vec3(.2126, .7152, .0722));
+    c = max(mix(vec3(l), c, 1.15), 0.);
+    c = ${NEW ? 'pow(mix(c, c * c * (3. - 2. * c), .82), vec3(1.07))' : 'mix(c, c * c * (3. - 2. * c), .62)'};
+    // shade leans blue, light leans gold
+    float m = dot(c, vec3(.2126, .7152, .0722));
+    c *= mix(vec3(.985, 1., 1.02), vec3(1.03, 1.003, .95), smoothstep(.12, .75, m));
+    vec2 d = u - .5;
+    c *= 1. - dot(d, d) * .3;
+    return vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255., 1.);
+  }`;
+
 /** How finely the street was drawn when it last ran smoothly here; a first visit starts a little below full and climbs. */
-const SCALE = 'tarifas-scale';
 function keptScale() {
+  if (chosen && !SMALL) return 1; // all that belongs to the level
   try {
     const k = +localStorage.getItem(SCALE);
-    if (k >= 0.5 && k <= 2) return k;
+    if (k >= 0.5 && k <= 2) return TRIAL ? Math.min(k, 1) : k; // the level before had fewer to begin with
   } catch {} // storage may be switched off
   return innerWidth * innerHeight * Math.min(devicePixelRatio, 1.5) ** 2 > 3.4e6 ? 0.85 : 1;
 }
@@ -426,32 +469,32 @@ export class View {
     if (q.round) this.round = new Round(scene);
     this.compose = new Compose(this);
     this.whole = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); // street and cabin
-    this.glow = new Glow(q.fine ? 6 : 5);
+    this.glow = new Glow(LIGHT ? 3 : q.fine ? 6 : 5, LIGHT);
     // every value the screen will show, at the size the street was drawn
-    this.flat = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.flat = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: LIGHT ? THREE.LinearFilter : THREE.NearestFilter });
     this.big = this.flat.clone();
     this.grade = new Quad(new THREE.ShaderMaterial({
-      uniforms: { t: { value: null }, tGlow: { value: this.glow.out.texture }, glow: { value: new THREE.Vector2(this.glow.share, 0.055) }, toneMappingExposure: { value: 1 }, tEyes: U.eyes }, depthTest: false, depthWrite: false, vertexShader: FS,
+      uniforms: { t: { value: null }, tGlow: { value: this.glow.out.texture }, glow: { value: new THREE.Vector2(this.glow.share, SPILL) }, toneMappingExposure: { value: 1 }, tEyes: U.eyes }, depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
         #include <tonemapping_pars_fragment>
-        uniform sampler2D t, tGlow; uniform vec2 glow; varying vec2 u; ${EYES}
+        uniform sampler2D t, tGlow; uniform vec2 glow; varying vec2 u; ${EYES} ${GRADED}
+        void main(){ gl_FragColor = graded(mix(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb, textureLod(tGlow, u, 0.).rgb * glow.x, glow.y)); }`,
+    }));
+    // the same without a picture for each step of the glow, and none for street and cabin before they are graded
+    this.short = LIGHT && new Quad(new THREE.ShaderMaterial({
+      uniforms: { ...this.compose.quad.material.uniforms, tRaw: { value: null }, toneMappingExposure: this.grade.material.uniforms.toneMappingExposure }, depthTest: false, depthWrite: false, vertexShader: FS,
+      fragmentShader: /* glsl */ `
+        #include <tonemapping_pars_fragment>
+        uniform sampler2D tRaw; ${LAID} ${GRADED} ${SPILLS}
         void main(){
-          // glow, film response, screen colours, then the grade, all in one go
-          vec3 c = mix(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb, textureLod(tGlow, u, 0.).rgb * glow.x, glow.y);
-          c = sRGBTransferOETF(vec4(AgXToneMapping(c * eyes().x), 1.)).rgb;
-          float l = dot(c, vec3(.2126, .7152, .0722));
-          c = max(mix(vec3(l), c, 1.15), 0.);
-          c = ${NEW ? 'pow(mix(c, c * c * (3. - 2. * c), .82), vec3(1.07))' : 'mix(c, c * c * (3. - 2. * c), .62)'};
-          // shade leans blue, light leans gold
-          float m = dot(c, vec3(.2126, .7152, .0722));
-          c *= mix(vec3(.985, 1., 1.02), vec3(1.03, 1.003, .95), smoothstep(.12, .75, m));
-          vec2 d = u - .5;
-          c *= 1. - dot(d, d) * .3;
-          gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255., 1.);
+          vec2 has; vec3 all = laid(has);
+          // what is lost to the glow the cabin keeps: its own light is not in there. And less of it than there, as bright dots count for more: the same picture by eye and by number
+          gl_FragColor = graded(all * (1. - ${SPILL} * (1. - has.x)) + spilt(tRaw, u) * (has.y > 0. ? has.y : 1.) * ${(SPILL * 0.75).toFixed(4)});
         }`,
     }));
     this.enlarge = new Quad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: ENLARGE }));
     this.sharpen = new Quad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.8 }, lift: { value: 0 }, film: { value: new THREE.Vector2(q.fine ? 0.03 : 0, 0) } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: SHARPEN }), true);
+    this.both = LIGHT && new Quad(new THREE.ShaderMaterial({ uniforms: this.sharpen.material.uniforms, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: BOTH }), true);
     this.frame = 0;
     // The commands go to the graphics card in pieces, as soon as each part of the picture is described. Firefox shows a picture
     // only once the card has finished it, so a card that waits for the last command before it starts makes the game stutter.
@@ -462,7 +505,13 @@ export class View {
       shadows.call(renderer.shadowMap, lights, ...more);
       if (lights.length) this.send(); // a scene, and not a step over the whole picture
     };
-    this.pace = new Pace(q, keptScale(), { rescale: () => this.resize(), keep: keepScale, lower, thin: () => this.thin() });
+    const level = (why, change) => () => {
+      const to = change();
+      if (to) this.onLevel?.(to, why);
+    };
+    this.pace = new Pace(q, keptScale(), { rescale: () => this.resize(), keep: keepScale, lower: level('slow', () => lower()), higher: level('spare', higher), settle: level('fits', settle), thin: () => this.thin(), warn: () => this.onSlow?.(), yields: () => this.onHeavy?.() }, TRIAL);
+    if (holds()) this.pace.hold(true, meant());
+    this.timer = SMALL ? null : new Timer(gl); // phones have enough to do
     this.resize();
   }
 
@@ -492,13 +541,12 @@ export class View {
     // the more it is enlarged, the less, or edges break into dashes; edges put together from many pictures hold
     this.sharpen.material.uniforms.k.value = this.rebuild ? 1 : THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7);
     // Above what the level says the street itself has no more pixels than there: it is put together finer. Down to the last of them, as the canvas is counted, or it is enlarged for nothing.
-    const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = (this.fine = this.q.fine ? Math.min(0.96, this.q.fine / scale ** (sharp ? 1 : 0.6)) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
+    const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = (this.fine = this.q.fine ? Math.min(Math.max(0.96, this.q.fine), this.q.fine / scale ** (sharp ? 1 : 0.6)) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
     this.targets(W, H, w2, h2, scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa); // finer pixels, half as many samples in each: about as many in all
     for (const cam of [this.camera, this.cabinCamera]) {
       if (!cam) continue;
       cam.aspect = w / h;
-      // narrow windows get a taller lens so the mirror and pillar stay in sight
-      cam.fov = Math.min(90, Math.max(54, THREE.MathUtils.radToDeg(2 * Math.atan(0.74 / cam.aspect))));
+      cam.fov = angle(cam.aspect);
       cam.updateProjectionMatrix();
     }
   }
@@ -511,19 +559,23 @@ export class View {
       return t;
     };
     for (const t of [...this.pair, this.cab]) t?.depthTexture.dispose(), t?.dispose();
+    this.tried();
     this.pair = [0, 1].map(() => target(true, w2, h2, this.rebuild ? 0 : this.q.msaa));
     this.current = this.pair[0];
     this.cab = target(false, W, H, samples);
+    U.tall.value = h2;
     this.air.setSize(w2, h2);
     this.motion?.setSize(w2, h2);
     this.rebuild?.setSize(W, H, w2);
     this.blur?.setSize(W, H);
     this.compose.setSize(W, H);
-    this.whole.setSize(W, H);
-    this.glow.setSize(W, H);
     this.flat.setSize(W, H);
     this.exact = W === this.renderer.domElement.width && H === this.renderer.domElement.height;
-    this.big.setSize(...(this.exact ? [1, 1] : [this.renderer.domElement.width, this.renderer.domElement.height]));
+    this.once = !!this.both && !this.exact && (LEVEL === 'bare' || this.scale < 0.79); // a slow card is spared the pictures in between
+    const now = this.once ? [1, 1] : [W, H]; // the short way needs neither
+    this.whole.setSize(...now);
+    this.glow.setSize(...now);
+    this.big.setSize(...(this.exact || this.once ? [1, 1] : [this.renderer.domElement.width, this.renderer.domElement.height]));
   }
 
   /** The machine cannot follow: whatever is only nice to have goes, and main.js sees to what stands in the street. */
@@ -534,38 +586,84 @@ export class View {
     this.q.contact = 0;
     this.onThin?.();
   }
+  /** Another level's pixels, edges and shadows, for one that was built for more: what is drawn less of is main.js's. As finely as this machine had it before. */
+  take({ pixelRatio, pixels, most, screen, sharp, msaa, fine, shadow }) {
+    Object.assign(this.q, { pixelRatio, pixels, most, screen, sharp, msaa, shadow, fine: this.q.fine && (fine || LEVELS.high.fine) });
+    for (const { shadow: s } of this.csm.lights) if (s.mapSize.x > shadow) s.mapSize.setScalar(shadow), s.map?.dispose(), (s.map = null);
+    this.pace.rescale(Math.min(1, keptScale()));
+  }
   /** How finely the street is drawn, times what the level says: see picture/pace.js. */
   get scale() {
     return this.pace.scale;
   }
   /** Whether this turn of the screen gets a picture. */
-  due(now) {
-    return this.pace.due(now);
+  due(...at) {
+    return this.pace.due(...at);
   }
-  /** ms: since the last one. */
-  adapt(ms) {
-    if (document.hidden) this.pace.forget();
-    else this.pace.adapt(ms);
+  /** ms: since the last one, page: how many of them our own code takes, drives: they are at the wheel. */
+  adapt(ms, page, drives) {
+    if (this.timer) (this.timer.on = true), this.timer.read();
+    if (document.hidden || this.costs?.on) this.pace.forget(); // what is tried there takes time of its own
+    else this.pace.adapt(ms, page, drives, this.timer?.ms.dots);
   }
 
+  /** The next picture is without something, or has it twice (picture/costs.js). of: materials by part of the street. */
+  tries(part, of) {
+    if (APART.includes(part)) sort(this.scene, this.camera, of, [this.hole.mesh]);
+  }
+  tried() {
+    this.apart?.depthTexture.dispose(), this.apart?.dispose();
+    this.apart = null;
+    this.sent?.dispose();
+    this.sent = null;
+  }
+  /** One part of the street once more, where nobody sees it. In a picture of its own: whatever is drawn over before anybody has looked at it, a card may leave out. */
+  again(part) {
+    const r = this.renderer, { layers } = this.camera, { mask } = layers, auto = r.shadowMap.autoUpdate, { width, height } = this.current;
+    this.apart ??= new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: this.current.samples, depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType) });
+    r.shadowMap.autoUpdate = false; // those are for the real one
+    if (!APART.includes(part)) this.apart.viewport.set(0, 0, width >> 4, height >> 4);
+    else layers.set(layerOf(part)), this.apart.viewport.set(0, 0, width, height);
+    r.setRenderTarget(this.apart);
+    if (part === 'sent') (this.sent ??= sendings()).change();
+    const all = part === 'calls' && single(r.getContext());
+    r.render(part === 'sent' ? this.sent.all : this.scene, this.camera);
+    if (all) all();
+    layers.mask = mask;
+    r.shadowMap.autoUpdate = auto;
+    this.send();
+  }
+  /** The smaller copies of the street's picture once more. */
+  mips() {
+    const r = this.renderer, gl = r.getContext();
+    r.state.bindTexture(gl.TEXTURE_2D, r.properties.get(this.current.texture).__webglTexture);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    r.state.unbindTexture();
+  }
   /** whole: false leaves out all that is worked out on the finished picture (warm.js): what there is to draw has been drawn once, and that is enough there. */
   render(dt, hooks, whole = true) {
     const r = this.renderer;
     this.frame++;
+    const timer = whole && !this.film && this.timer?.on && this.timer;
+    if (timer) timer.from('all');
+    hooks.before?.(this.camera, this.rearCam);
     if (NEW) roads.draw(r, this.camera.position.x, this.camera.position.z);
     // the mirror, the wider rings of shadow and the cabin's own take turns, so that every picture costs about the same
     // spare: for a machine that cannot follow, half as often, and never two of them in the same picture
-    const turn = this.frame % 6, first = this.frame < 7, spare = this.spare;
+    // a mirror as large as that of the highest level is seen to move in jerks, and gets every second picture instead of every third. And on the lowest level everything comes half as often again
+    const { spare } = this, long = spare && this.q.rarely === 2, turn = this.frame % (long ? 12 : 6), first = this.frame < 7, often = this.q.keen && !spare;
     this.csm.lights.forEach((l, i) => {
       l.shadow.autoUpdate = false;
-      l.shadow.needsUpdate = first || (i === 0 ? !spare || turn % 2 === 0 : i === 1 ? turn % (spare ? 6 : 3) === 1 : turn === 5);
+      l.shadow.needsUpdate = first || (long ? (i === 0 ? turn % 4 === 0 : turn === (i === 1 ? 2 : 6)) : i === 0 ? !spare || turn % 2 === 0 : i === 1 ? turn % (spare ? 6 : 3) === 1 : turn === 5);
     });
     this.cabinSun ??= this.cabin?.children.find((o) => o.isDirectionalLight);
     if (this.cabinSun) {
       this.cabinSun.shadow.autoUpdate = false;
-      this.cabinSun.shadow.needsUpdate = first || turn % (spare ? 6 : 3) === (spare ? 5 : 2);
+      this.cabinSun.shadow.needsUpdate = first || (long ? turn === 10 : turn % (spare ? 6 : 3) === (spare ? 5 : 2));
     }
-    const mirror = this.cabin && (spare ? turn === 3 : turn % 3 === 0), side = this.round && (first || turn === 2 || (turn === 4 && !spare));
+    const part = whole && !this.film ? this.costs?.part : null, twice = (what, draw) => (part === what && (draw(), this.send()), draw());
+    if (part === 'shadows') for (const l of [...this.csm.lights, this.cabinSun]) if (l) l.shadow.needsUpdate = false;
+    const mirror = this.cabin && part !== 'mirror' && (spare ? turn === 3 : turn % (often ? 2 : 3) === 0), side = this.round && (first || (often ? turn === 1 || turn === 3 : turn === 2 || (turn === 4 && !spare)));
     if (mirror || side) {
       // other eyes than the driver's: no new shadows, and nothing to look up in the last picture
       const auto = r.shadowMap.autoUpdate, keep = U.prevColor.value, reach = U.reach.value;
@@ -595,6 +693,7 @@ export class View {
     this.current = prev === this.pair[0] ? this.pair[1] : this.pair[0];
     U.prevColor.value = prev.texture;
     U.prevDepth.value = prev.depthTexture;
+    if (ALONE.includes(part)) this.again(part);
     r.setRenderTarget(this.current);
     const still = VP.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse), grain = this.rebuild ? 5.588238 * (this.frame % 64) : 0;
     this.rebuild?.shake(this.camera, this.current.width, this.current.height);
@@ -608,24 +707,31 @@ export class View {
       U.turn.value = 0;
       return this.compose.cabin(r, this.current);
     }
+    if (part === 'mips') this.mips();
+    if (timer) timer.from('dots');
     this.motion?.render(r, this.current, this.camera, still);
     this.rebuild?.still(this.camera);
     this.send();
-    this.air.render(r, this.current, this.camera, this.sky);
+    twice('air', () => this.air.render(r, this.current, this.camera, this.sky));
     U.turn.value = 0;
     let street = this.air.out;
-    if (this.rebuild) street = this.rebuild.render(r, street, this.motion.out);
+    if (this.rebuild) street = this.rebuild.render(r, street, this.motion.out, this.camera);
     if (this.blur) street = this.blur.render(r, street, this.motion.out, dt, grain);
     U.prevVP.value.copy(still);
     this.eyes?.look(r, this.current, this.camera, dt, this.sky.hour);
+    if (timer) timer.to('dots');
     this.send();
-    this.compose.render(r, street, this.whole);
-    this.glow.render(r, this.whole);
+    if (part === 'cab') this.compose.cabin(r, street), this.send();
+    this.compose.render(r, street, this.once ? null : this.whole);
     const show = (quad, from, to) => ((quad.material.uniforms.t.value = from.texture), r.setRenderTarget(to), quad.render(r));
     this.grade.material.uniforms.toneMappingExposure.value = r.toneMappingExposure;
-    show(this.grade, this.whole, this.flat);
-    if (!this.exact) show(this.enlarge, this.flat, this.big);
     this.sharpen.material.uniforms.film.value.y = this.frame % 1024;
-    show(this.sharpen, this.exact ? this.flat : this.big, null);
+    twice('finish', () => {
+      if (this.once) (this.short.material.uniforms.tRaw.value = this.current.texture), twice('glow', () => (r.setRenderTarget(this.flat), this.short.render(r)));
+      else twice('glow', () => this.glow.render(r, this.whole)), show(this.grade, this.whole, this.flat);
+      if (!this.exact && !this.once) show(this.enlarge, this.flat, this.big);
+      show(this.once ? this.both : this.sharpen, this.exact || this.once ? this.flat : this.big, null);
+    });
+    if (timer) timer.to('all');
   }
 }

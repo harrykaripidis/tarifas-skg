@@ -82,7 +82,7 @@ async function driver(nav, x, z, more) {
   globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
   globalThis.location ??= new URL('http://localhost/?q=light');
   const { Fares } = await import('./fares.js'), h = nav.nearest(x, z, 200, (e) => e.main && e.cls < 4), [cx, cz, dx, dz] = nav.at(h.e, h.s, 1), car = { x: cx, z: cz, h: Math.atan2(dz, dx) };
-  return Object.assign(Object.create(Fares.prototype), { g: { nav, car, sound: { recorded: () => false } }, ways: new Way(nav, KNOWN), p: { voice: 'anna' }, done: 40, good: 40, stars: [5, 5, 5], lately: [], tourist: false }, more);
+  return Object.assign(Object.create(Fares.prototype), { g: { nav, car, sound: { recorded: () => false } }, ways: new Way(nav, KNOWN), p: { voice: 'anna' }, done: 40, good: 40, stars: [5, 5, 5], lately: [], outside: 0, tourist: false }, more);
 }
 
 test('the traffic goes over the border', () => {
@@ -124,8 +124,8 @@ test('a passenger for the south is a rare one, and never one of a beginner', asy
   assert.ok(share > 0.065 && share < 0.102, `${share} of those in the centre`);
   assert.ok(down.every((d) => SOUTHERN.some((s) => s[1] === d.en)) && new Set(down.map((d) => d.en)).size > 25);
   assert.ok((await ends(400, 73, 40, { done: 1, good: 1 })).every((d) => away(d)));
-  const up = (await ends(300, -7600, 3700)).filter((d) => away(d) > 0).length;
-  assert.ok(up > 60 && up < 150, `${up} of 300 go back to the centre`);
+  const up = (await ends(900, -7600, 3700)).filter((d) => away(d) > 0).length;
+  assert.ok(up > 270 && up < 450, `${up} of 900 go back to the centre`); // 0.4 of them
 });
 
 test('an address in the south says which town it is in', async () => {
@@ -177,7 +177,7 @@ test('a tram that was held up in the south is late, does not run into another on
       late = Math.max(late, T.late.size);
       if (Math.round(t * 10) % 20) return;
       const all = T.at(t).map((o) => [o, T.parts(o)]);
-      all.forEach(([p, a], i) => all.slice(i + 1).forEach(([q, b]) => { for (const [x, z] of a) for (const [u, w] of b) assert.ok(Math.hypot(u - x, w - z) > 2.4, `${p.line} at ${p.s} and ${q.line} at ${q.s} met`); }));
+      all.forEach(([p, a], i) => all.slice(i + 1).forEach(([q, b]) => { for (const [x, z] of a) for (const [u, w] of b) if (!(Math.abs(u - x) > 2.4 || Math.hypot(u - x, w - z) > 2.4)) assert.fail(`${p.line} at ${p.s} and ${q.line} at ${q.s} met`); }));
     };
     const t = drive(T, now, 560, () => [car], apart), o = T.at(t).find((o) => o.id === a.id);
     assert.ok(o.line === line && o.s < far, `it is at ${o.s} of line ${o.line}, and the car at ${far}`);

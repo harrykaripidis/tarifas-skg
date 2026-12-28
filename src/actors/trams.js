@@ -225,7 +225,7 @@ export class Trams {
     const A = sound.ctx, vol = 0.13 / (1 + Math.max(0, far - 12) / 18);
     for (const when of [0.02, 0.3]) for (const [f, k, long] of [[1244, 1, 0.9], [2489, 0.4, 0.5], [3350, 0.25, 0.3]]) {
       const w = A.createOscillator(), g = A.createGain(), at = A.currentTime + when;
-      (w.frequency.value = f), g.gain.setValueAtTime(vol * k, at), g.gain.exponentialRampToValueAtTime(0.0004, at + long), w.connect(g).connect(sound.out), w.start(at), w.stop(at + long + 0.05);
+      (w.frequency.value = f), g.gain.setValueAtTime(vol * k, at), g.gain.exponentialRampToValueAtTime(0.0004, at + long), w.connect(g).connect(sound.exterior ?? sound.out), w.start(at), w.stop(at + long + 0.05);
     }
   }
 }

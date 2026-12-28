@@ -54,8 +54,18 @@ export const REACT = {
   // these suit nearly anything: for when it is not certain what the story calls for
   plain: [['Α, μάλιστα.', 'Ah, right.'], ['Α, ναι;', 'Oh, yes?'], ['Κατάλαβα.', 'I see.'], ['Για φαντάσου.', 'Fancy that.'], ['Λογικό.', 'Makes sense.'], ['Έτσι, ε;', 'Is that so?'], ['Τι μαθαίνει κανείς…', 'The things one learns…'], ['Δεν το ήξερα αυτό.', 'I did not know that.']],
 };
+/** For a driver who only nods along, see `nodding`. */
+export const HEARD = [REACT.bored[0], REACT.plain[0], REACT.plain[2]];
+const LITTLE = new Set('ναι οχι ε α αχα χα χαχα χαχαχα μμμ χμ μπα οκ οκει ωραια ωραιο ετσι ακριβως αυτο μαλιστα ενταξει καλα παλι σωστα σωστος βεβαια βεβαιως φυσικα σιγουρα μπραβο ευχαριστω παρακαλω τιποτα λογικο δυστυχως ευτυχως ισως μπορει συμφωνω yes yeah yep no nope ok okay right exactly sure oh ah well nice great good thanks maybe indeed haha'.split(' '));
+/** Whether the driver only nods along: «ναι, ναι», «ακριβώς», «πάλι καλά». */
+export const nodding = (text) => {
+  const words = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/\p{L}+/gu) || [];
+  return words.length > 0 && words.length < 5 && words.every((w) => LITTLE.has(w.replace(/^([εαμ])\1+$/, (m, a) => (a === 'μ' ? 'μμμ' : a))));
+};
 /** Those that sound wrong if the story did not call for them. */
 export const HEAVY = ['wow', 'doubt', 'agree', 'laugh', 'fear', 'shame'];
+/** And those worth a word at once, before the answer to a good story. */
+export const LOUD = ['wow', 'laugh', 'fear', 'shame'];
 /** Follow-up questions, recorded too. They keep a story going when it does not need an answer of its own yet. */
 export const ASK = {
   source: [['Κι εσείς πού τα ξέρετε αυτά;', 'And how do you know all this?'], ['Ποιος σας τα είπε αυτά;', 'Who told you this?']],

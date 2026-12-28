@@ -11,8 +11,9 @@ import { may, NEAR, REFUSE, SAY, TAKE, turning, YES } from '../game/souvlaki.js'
 import { Kit } from './kit.js';
 import { Seller } from './seller.js';
 
-const PACE = 1.8, AWAY = 22; // m/s; metres from the grill until a driver who has had his answer may be asked there again
-const SEEN = [8, 34, 16]; // from how far ahead of the cab to how far a passenger points at one, and how far to the side, in metres
+export const PACE = 1.8; // m/s
+const RUN = 3, SOON = 9, AWAY = NEAR + 6; // m/s: how fast he comes at most when it is far, for he wants to be there within so many seconds; metres from the grill until a driver who has had his answer may be asked there again
+export const SEEN = [8, 34, 16]; // from how far ahead of the cab to how far a passenger points at one, and how far to the side, in metres
 const REACH = 5.5, TURNS = 60, SMOKES = 75, WET = 0.55; // metres of pavement between the spit and the street, for one can stop only there; how near a cab has to be for it to turn and to smoke; and how much rain is too much
 const SPIN = 0.55; // radians in a second
 const SPIT = [0.05, -0.34], MAN = -1.03; // where on the counter the meat turns, ahead and along it, and where he stands, beyond its end
@@ -69,7 +70,7 @@ export function pita() {
 }
 /** Paper cap and apron, for somebody of the walkers' size who stands at the origin and looks to +x. */
 export function papercap() {
-  return new Kit().at(-0.004, 1.66, 0, 0, 0.09, 0, [1.17, 1, 0.98]).lathe([[0.107, 0], [0.111, 0.085], [0.104, 0.085], [0.09, 0.055], [0, 0.05]], WHITE, { rough: 0.9 }, 16).done();
+  return new Kit().at(-0.004, 1.66, 0, 0, 0.09, 0, [1.17, 1, 0.98]).lathe([[0.066, 0.014], [0.107, 0], [0.112, 0.1], [0.105, 0.1], [0.094, 0.094], [0, 0.1]], WHITE, { rough: 0.9 }, 16).done();
 }
 /** top and foot: how wide it is, to either side. */
 export function apron(colour = 0xe9e8e2, top = 0.17, foot = 0.215) {
@@ -152,6 +153,9 @@ export class Grills {
   }
 }
 
+/** How fast one goes who has all this way to the cab. */
+export const brisk = ({ x, z, way }, pace = PACE, run = RUN, soon = SOON) => Math.min(run, Math.max(pace, [[x, z], ...way].reduce((sum, [a, b], i, all) => sum + (i && Math.hypot(a - all[i - 1][0], b - all[i - 1][1])), 0) / soon));
+
 export class Souvlaki extends Seller {
   constructor(street) {
     super(street, { pace: PACE, says: wording(SAY, TALK.snack.say), who: 'Ψήστης', take: TAKE });
@@ -169,10 +173,10 @@ export class Souvlaki extends Seller {
   may() {
     const { fares, clock } = this.g;
     this.wait = 0.4; // that is soon enough
-    if (this.served || fares.state !== 'free') return false;
+    if (this.served || !this.meant) return false;
     this.grill = this.st.grills.all.filter((q) => q.man && this.far(q) < NEAR).sort((a, b) => this.far(a) - this.far(b))[0] || null;
     this.shops = this.doors('hatches', NEAR);
-    return !!(this.grill || this.shops.length) && !may({ ...this.facts, money: fares.money, since: bought.since('grill', clock.now) });
+    return !!(this.grill || this.shops.length) && !may({ ...this.here, money: fares.money, since: bought.since('grill', clock.now) });
   }
   come() {
     const found = this.fromSpit() || this.fromShop(), { things } = this.st;
@@ -180,6 +184,7 @@ export class Souvlaki extends Seller {
     const him = { phase: 0, stride: 0, wave: 0, umbrella: false, v: 0, on: false, ...found };
     him.pita = things.put('pita', him.x, -50, him.z, 0, { far: 50, s: 1.3 });
     this.g.sound.preload([...this.says[this.offer], ...this.says.souvlaki_sold], this.voice);
+    this.pace = brisk(him);
     this.who.push(him), this.g.people.actors.push(him);
     this.hold(him, true);
     this.go('come');
@@ -189,14 +194,14 @@ export class Souvlaki extends Seller {
     const { grill } = this, man = grill?.man, path = man && this.across(man);
     if (!path) return null;
     this.place = grill;
-    grill.away = man.off = true; // it is he who walks now
+    grill.away = man.away = true; // it is he who walks now
     const { x, z, h, look } = man, { wears } = grill;
     grill.wears = null;
     return { x, z, h, look, wears, way: path, home: [...path.slice(0, -1).reverse(), [x, z]] };
   }
   /** Out of the nearest shop from which there is a way. */
   fromShop() {
-    const found = this.through(this.shops);
+    const found = this.through(this.shops.slice(0, 3)); // to look for a way from more of them would take too long for one picture
     if (!found) return null;
     const { shop, from: [x, z], way, home } = found, h = Math.atan2(shop.nz, shop.nx), who = cook(look());
     (this.grill = null), (this.place = shop);
@@ -214,6 +219,8 @@ export class Souvlaki extends Seller {
   say(what) { super.say(what === 'no' && this.late ? 'late' : what); }
   /** Nobody counts when he was last there: that depends on where the driver stops. */
   met() {}
+  /** Nor does a no to him keep the street seller away for longer. */
+  refused() {}
   /** It is in the cab now. */
   sold() {
     const [him] = this.who;
@@ -224,7 +231,7 @@ export class Souvlaki extends Seller {
   leave() {
     if (this.step === 'ask') this.g.fares.answers.drop(this.asked), (this.served = this.place);
     const [him] = this.who;
-    (him.way = [...him.home]), (him.off = true);
+    (him.way = [...him.home]), (him.off = true), (this.pace = PACE); // there is no hurry any more
     this.go('go');
   }
   dress(k) {
@@ -235,7 +242,7 @@ export class Souvlaki extends Seller {
   clear() {
     const { grill } = this, { things } = this.st;
     for (const k of this.who) things.drop(k.pita), k.wears?.forEach((it) => things.drop(it));
-    if (grill) (grill.away = false), grill.man && ((grill.man.off = false), this.st.grills.dress(grill));
+    if (grill) (grill.away = false), grill.man && ((grill.man.away = false), this.st.grills.dress(grill));
     super.clear();
   }
 }

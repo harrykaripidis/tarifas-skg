@@ -41,6 +41,21 @@ test('whoever gets in further on is not sent round the corner', async () => {
   }
 });
 
+test('the passenger who says how things are done goes far enough to say it, and nobody else on a first ride does', async () => {
+  const { FAR, Host } = await import('./host.js'), long = async (on) => {
+    const f = cab(0), all = [];
+    f.g.record = { tutorial: on ? 'on' : 'off' }, (f.host = new Host(f, null));
+    for (let k = 0; k < 40; k++) {
+      (f.bound = null), await f.expect(p);
+      all.push(f.ways.plan(f.g.car, f.bound.to).dist);
+    }
+    return all.sort((a, b) => a - b);
+  };
+  const on = await long(true), off = await long(false), some = `${on.map(Math.round)}`;
+  assert.ok(on[0] > FAR.least && on[4] > FAR.road[0] - 100 && on[35] < FAR.road[1] + 100, some);
+  assert.ok(off[20] < on[20], `${off.map(Math.round)}`);
+});
+
 test('nor to a street that has closed since they waved', async () => {
   const f = cab(0), off = nav.shut.off;
   await f.expect(p);

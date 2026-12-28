@@ -16,6 +16,17 @@ export const SMOKE_LINES = [
   { el: 'Με μια χαραμάδα ανοιχτή; Θα κατέβω καπνιστός, σαν σολομός.', her: 'Με μια χαραμάδα ανοιχτή; Θα κατέβω καπνιστή, σαν ρέγκα.', en: "With the window open a crack? I'll get out of here smoked, like a salmon.", when: (g) => g.weather.rain > 0.15 },
   { el: 'Εγώ θυμάμαι που κάπνιζαν και μέσα στο νοσοκομείο. Ο χειρουργός.', en: 'I remember when they smoked in hospitals. The surgeon did.', when: (g) => g.fares.ride.p.old },
 ];
+/** A cigar, which somebody buys at a kiosk or at a red light. */
+export const CIGAR_LINES = [
+  { el: 'Συγγνώμη, σε ταξί μπήκα ή σε διοικητικό συμβούλιο;', en: 'Sorry, is this a taxi or a board meeting?' },
+  { el: 'Παιδί αποκτήσατε ή πουλήσατε την άδεια;', en: 'Is it a baby, or did you sell the licence?' },
+  { el: 'Με τέτοιο πούρο, εγώ θα καθόμουν πίσω.', en: "With a cigar like that, I'd be the one in the back seat." },
+  { el: 'Πούρο; Για να δω λίγο το ταξίμετρο.', en: 'A cigar? Let me have a look at that meter.' },
+  { el: 'Κουβανέζικο, ε; Από το ίδιο περίπτερο παίρνω κι εγώ.', en: 'Cuban, is it? I go to the same kiosk.' },
+  { el: 'Ο γιατρός μού έκοψε το τσιγάρο. Για πούρο δεν είπε κουβέντα.', en: 'My doctor told me no more cigarettes. Not a word about cigars.' },
+  { el: 'Ο θείος μου κάπνιζε τέτοια. Χρωστούσε σε όλη τη γειτονιά.', en: 'My uncle smoked those. He owed money to the whole neighbourhood.' },
+  { el: 'Προλαβαίνετε να το τελειώσετε, ή να κάνουμε έναν γύρο;', en: 'Can you finish that before we get there, or shall we go round the block?' },
+];
 /** A cross, in front of a church. */
 export const CROSS_LINES = [
   { el: 'Βοήθειά μας.', en: 'Amen to that.' },

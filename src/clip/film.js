@@ -12,6 +12,7 @@ const LOADS = 6000; // milliseconds that the streets where it begins may take to
 const KEY = 2 * FPS; // a whole picture every two seconds, so that one can jump to it
 const AIM = 22; // milliseconds that the card may take for a picture of the street: half a minute of film is made in half a minute then
 const COARSER = [0.85, 0.7]; // how finely the street is drawn where even the smallest film takes longer
+const LETS_GO = 100; // milliseconds in which the card gives back what is no longer needed: an iPhone does that behind our back
 const TURNS = 6; // pictures until the mirror and all the shadows have had their turn (view.js)
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -26,7 +27,7 @@ function double(car) {
  * from there when over() is. Returns { packets, config, ms, ... }: config is the size that was taken, and ms is without the rests.
  */
 export async function shoot(set, film, clip, { sizes, show, done, rest, signal }) {
-  const { view, people, city, cabin, weather, sky, U } = set, { camera } = view, passenger = people.passenger, gl = view.renderer.getContext();
+  const { view, people, city, cabin, weather, sky, U } = set, { camera } = view, FINE = view.q.film ?? 1, passenger = people.passenger, gl = view.renderer.getContext();
   let from = performance.now(), there = false;
   const road = new Road(clip.road), open = lips(film), cab = double(set.car), page = document.createElement('canvas');
   const { nav, pieces } = set.fares.g, route = film.map !== null && new Route(clip), packets = [];
@@ -69,7 +70,19 @@ export async function shoot(set, film, clip, { sizes, show, done, rest, signal }
   const turns = (t, dt, asked) => {
     for (let k = TURNS; k; k--) draw(t, dt, asked);
   };
-  const size = ({ config: { width, height }, fine }) => (view.shoot([width, height], fine), lens());
+  /** What the pictures so far were made in goes, before the next ones get theirs or a street is loaded: a phone has no room for both. */
+  const empty = async () => {
+    if (view.rests) return;
+    view.rest(true);
+    gl.finish();
+    await nap(LETS_GO);
+  };
+  const size = async ({ config: { width, height }, fine }) => {
+    await empty();
+    view.shoot([width, height], fine);
+    view.rest(false);
+    lens();
+  };
   /** Milliseconds for a picture, once the card has really drawn it: reading one dot of it waits for that. */
   const time = () => {
     const dot = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -83,13 +96,12 @@ export async function shoot(set, film, clip, { sizes, show, done, rest, signal }
       picture took 74 for one of 1080 by 1920: more than a minute for half a minute (25 Dec 2026). */
   const fit = async () => {
     let last = null;
-    for (const way of [...sizes.map((config) => ({ config, fine: 1 })), ...COARSER.map((fine) => ({ config: sizes.at(-1), fine }))]) {
-      await breathe(), check();
-      const were = view.current.width;
-      if (last) size(way);
-      if (way.fine < 1 && view.current.width === were) continue; // it was no finer before
+    for (const way of [...sizes.map((config) => ({ config, fine: FINE })), ...COARSER.filter((fine) => fine < FINE * 0.9).map((fine) => ({ config: sizes.at(-1), fine }))]) {
+      await breathe();
+      if (last) await size(way);
+      check();
       way.each = time();
-      if (way.fine < 1 && way.each > last.each * 0.93) return size(last), turns(0, 0.001), last; // something else holds it up
+      if (way.fine < FINE && way.each > last.each * 0.93) return await size(last), turns(0, 0.001), last; // something else holds it up
       last = way;
       if (way.each <= AIM) break;
     }
@@ -100,7 +112,7 @@ export async function shoot(set, film, clip, { sizes, show, done, rest, signal }
   /** The cab in the streets where it is at t, with the passenger, who has got out by now. */
   const stage = async (t, way) => {
     there = true;
-    size(way);
+    await empty();
     cabin.drawMeter(clip.meter[0] ?? 1.8, clip.meter[1], true);
     place(t), cab.settle(1);
     people.setRider(clip.who, 0, set.winter);
@@ -112,23 +124,26 @@ export async function shoot(set, film, clip, { sizes, show, done, rest, signal }
       passenger.update(0, {});
       if (!passenger.work && city.pending < 3 && stand) break;
     }
+    await size(way);
+    check();
     turns(t, 1, true); // eyes get used to the light at once
   };
-  /** All as the game had it. */
+  /** All as the game had it, and the picture is there again before its next one (tick in main.js). */
   const leave = () => {
     if (!there) return;
     there = false;
     people.setRider(set.fares.ride?.p ?? null);
     if (!set.fares.ride) cabin.drawMeter(0, 1, false);
+    view.rest(true);
     view.shoot(null);
   };
   try {
     shot = film.shots[0];
     await letters();
     const g = Object.assign(page, { width: 360, height: 640 }).getContext('2d', { alpha: false });
-    let way = { config: sizes.at(-1), fine: 1, each: 0 };
+    let way = { config: sizes.at(-1), fine: FINE, each: 0 };
     if (film.map !== 0) {
-      await stage(0, { config: sizes[0], fine: 1 });
+      await stage(0, { config: sizes[0], fine: FINE });
       g.drawImage(set.canvas, 0, 0, 360, 640); // something to look at while it finds out how large the film can be
       show(page);
       way = await fit();
@@ -156,7 +171,10 @@ export async function shoot(set, film, clip, { sizes, show, done, rest, signal }
         }
         draw(t, i ? 1 / FPS : 0);
         g.drawImage(set.canvas, 0, 0, W, H);
-      } else if (route && !paint.map) paint.unfold(route, nav, (await Promise.race([streets, nap(LOADS)]))?.[1]?.SEA);
+      } else {
+        leave(); // the map and the receipt need none of it
+        if (route && !paint.map) paint.unfold(route, nav, (await Promise.race([streets, nap(LOADS)]))?.[1]?.SEA);
+      }
       paint.over(g, t, film);
       const frame = new VideoFrame(page, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
       video.encode(frame, { keyFrame: i % KEY === 0 });
@@ -170,7 +188,7 @@ export async function shoot(set, film, clip, { sizes, show, done, rest, signal }
     }
     await Promise.race([video.flush(), new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }))]);
     check();
-    return { packets, config, fine, each: Math.round(each), waited: Math.round(waited), ms: Math.round(performance.now() - from), pictures: Math.round(film.secs * FPS) };
+    return { packets, config, fine, each: Math.round(each), waited: Math.round(waited), ms: Math.round(performance.now() - from), pictures: Math.round(film.secs * FPS), bare: paint.bare };
   } finally {
     if (video.state !== 'closed') video.close();
     leave();

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
+import { shadeFirst } from '../world/sun.js';
+import { SMALL } from '../level.js';
 import { atOnce } from '../breathe.js';
 
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -209,17 +211,10 @@ function* slopes(size, height, k) {
       d[o + 2] = Math.min(255, Math.max(0, H[y * size + x] * 255));
       d[o + 3] = 255;
     }
-  const t = new THREE.DataTexture(d, size, size);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
+  return d;
 }
 /** Pebbled hide: raised cells with soft creases between them. */
-export function* hide(size = 512, cells = 36) {
+function* hide(size, cells = 36) {
   const j = Array.from({ length: cells * cells }, () => [rand(), rand(), rand()]), s = size / cells;
   return yield* slopes(size, (x, y) => {
     const cx = Math.floor(x / s), cy = Math.floor(y / s);
@@ -231,9 +226,19 @@ export function* hide(size = 512, cells = 36) {
         d < a ? ((b = a), (a = d), (lift = q[2])) : d < b && (b = d);
       }
     return sm(0, 0.3, b - a) * (0.7 + 0.3 * lift);
-  }, 1.5);
+  }, 1.5 * (size / 512));
 }
-export const weave = (size = 256, n = 32) => {
+/** A picture to be painted: g to draw with, t what a material shows. */
+export const canvas = (w, h) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return { c, g: c.getContext('2d'), t };
+};
+const weave = (size = 256, n = 32) => {
   const fuzz = Array.from({ length: size * size }, () => rand());
   return slopes(size, (x, y) => {
     const s = size / n, u = x / s, v = y / s, over = (Math.floor(u) + Math.floor(v)) % 2;
@@ -241,11 +246,24 @@ export const weave = (size = 256, n = 32) => {
     return (over ? a * (0.55 + 0.45 * b) : b * (0.55 + 0.45 * a)) * 0.8 + fuzz[y * size + x] * 0.2;
   }, 0.9);
 };
-export const felt = (size = 256) => {
+const felt = (size = 256) => {
   const f = Array.from({ length: size * size }, () => rand());
   const at = (x, y) => f[((y + size) % size) * size + ((x + size) % size)];
   return slopes(size, (x, y) => (at(x, y) + at(x + 1, y) + at(x, y + 1) + at(x - 1, y - 1)) / 4, 1.3);
 };
+const SIDE = SMALL ? 256 : 512; // on a phone the hide of the dashboard is a few dozen dots for each time it repeats
+/** The grains lie over one another in a single picture, so that all that has one can wear the same material: [which layer, how often it fits on a side of it]. */
+const LAYERS = { hide: [0, 1], weave: [1, SIDE / 256], felt: [2, SIDE / 256] };
+const GRAINS = Object.assign(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8 });
+export function* grains() {
+  const all = new Uint8Array(SIDE * SIDE * 4 * 3);
+  for (const [k, one] of [yield* hide(SIDE), yield* weave(), yield* felt()].entries()) {
+    const row = Math.sqrt(one.length / 4) * 4;
+    for (let y = 0; y < SIDE; y++) for (let x = 0, from = ((y * row) % one.length); x < SIDE * 4; x += row) all.set(one.subarray(from, from + row), (k * SIDE + y) * SIDE * 4 + x);
+  }
+  GRAINS.image = { data: all, width: SIDE, height: SIDE, depth: 3 };
+  GRAINS.needsUpdate = true;
+}
 
 const WHITE = new THREE.DataTexture(new Uint8Array(4).fill(255), 1, 1);
 WHITE.needsUpdate = true;
@@ -264,7 +282,7 @@ export function lined(g) {
     all.set(array), all.set(k === 'normal' ? array.map((v) => -v) : array, array.length);
     out.setAttribute(k, new THREE.BufferAttribute(all, itemSize));
   }
-  out.userData = { shape: g, both };
+  out.userData = { shape: g, both, lined };
   return out.setIndex(new THREE.BufferAttribute(both(g.index?.array ?? Array.from({ length: n }, (_, i) => i)), 1));
 }
 /** One small shape in many places as a single thing. An InstancedMesh would need a shader of its own. */
@@ -291,34 +309,86 @@ export async function compiled({ renderer, cab }, cabin, parts) {
 
 // the trim band and the buttons wear one shader
 const FIGURE = `
-        if (gMix.z > 0.) {
+        if (vMore.z > 0.) {
           float w = texture2D(tNoise, vec2(vOP.z * .55, vOP.y * 2.6)).r, k = texture2D(tNoise, vec2(vOP.z * 1.3 + .3, vOP.y * 9.)).g;
           float ring = .5 + .5 * sin((vOP.y * 420. + w * 46.) + k * 5.);
           diffuseColor.rgb *= mix(vec3(.42, .36, .32), vec3(1.7, 1.45, 1.2), ring * .7 + k * .35) * (.8 + .5 * w);
         }`;
-/** Adds real-scale grain, smudges and a little dust to a cabin material. figure: that of wood, in what is lacquered. */
-export function textured(m, { tex, size = 0.05, amount = 0.4, smudge = 0.25, dust = 0, figure = 0 }) {
+const FINEST = 0.01; // metres: no grain repeats sooner
+/** Where the parts are that are drawn together though each moves on its own (joined.js), from 1 on. on: whether it is done here at all. */
+export const PARTS = { on: false, value: Array.from({ length: 16 }, () => new THREE.Matrix4()) };
+export const MOVED = {
+  has: `attribute float aPart; uniform mat4 uParts[${PARTS.value.length}];\nmat4 placed(){ return aPart < .5 ? mat4(1.) : uParts[int(aPart + .5)]; }`,
+  at: 'transformed = (placed() * vec4(transformed, 1.)).xyz;',
+};
+/** The grain of the materials whose parts may be joined with those of others. */
+export const GRAIN = new WeakMap();
+/** A small part of a single colour. pack() gives it what the rest wears, and then it costs no call of its own. */
+export const plain = (o) => {
+  const m = stuff(o);
+  GRAIN.set(m, { grain: 'felt', size: 0.05, amount: 0, smudge: 0, dust: 0, figure: 0 });
+  return m;
+};
+const scale = ({ grain, size }) => 1 / (size * LAYERS[grain][1]), lacquer = (m) => (m.clearcoat > BARE ? m.clearcoat : 0);
+/** Adds real-scale grain, smudges and a little dust to a cabin material. grain: hide, weave or felt, figure: that of wood, in what is lacquered.
+    joins: what sets it apart may stand in the corners of a part instead (`worn`), so that pack() can make one thing of parts of many materials. */
+export function textured(m, { grain = 'hide', size = 0.05, amount = 0.4, smudge = 0.25, dust = 0, figure = 0, joins = false }) {
   m.side = THREE.DoubleSide;
+  if (joins) GRAIN.set(m, { grain, size, amount, smudge, dust, figure });
+  if (PARTS.on) m.userData.moves = true;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { tGrain: { value: tex }, gScale: { value: 1 / size }, gAmt: { value: amount }, tNoise: U.noise, gMix: { value: new THREE.Vector3(smudge, dust, figure) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP, vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = objectNormal;');
+    Object.assign(s.uniforms, { tGrain: { value: GRAINS }, tNoise: U.noise, gFeel: { value: new THREE.Vector3(scale({ grain, size }), amount, smudge) }, gMore: { value: new THREE.Vector4(LAYERS[grain][0], dust, figure, lacquer(m)) } });
+    // a part without these corners reads 1 at the end of the first: then the material says it
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aTone, aFeel, aMore; uniform vec3 diffuse, gFeel; uniform vec4 gMore; uniform float roughness, metalness; varying vec3 vOP, vON; varying vec4 vTone, vFeel, vMore;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vOP = position; vON = objectNormal;
+        if (aTone.w > .999) vTone = vec4(diffuse, gFeel.x), vFeel = vec4(roughness, metalness, gFeel.yz), vMore = gMore;
+        else vTone = vec4(aTone.rgb, aTone.w * ${(1 / FINEST).toFixed(1)}), vFeel = aFeel, vMore = vec4(aMore.x * 255., aMore.yzw);`);
+    if (PARTS.on) {
+      if (m.userData.joined) s.uniforms.uParts = PARTS;
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MOVED.has}`).replace('#include <project_vertex>', `${MOVED.at}\n#include <project_vertex>`)
+        .replace('#include <defaultnormal_vertex>', 'vec3 nOwn = objectNormal; objectNormal = mat3(placed()) * nOwn;\n#include <defaultnormal_vertex>\nobjectNormal = nOwn;');
+    }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tGrain, tNoise; uniform float gScale, gAmt; uniform vec3 gMix; varying vec3 vOP, vON;\n#ifndef USE_NORMALMAP_OBJECTSPACE\nuniform mat3 normalMatrix;\n#endif')
-      .replace('#include <color_fragment>', `#include <color_fragment>
+      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray tGrain; uniform sampler2D tNoise; varying vec3 vOP, vON; varying vec4 vTone, vFeel, vMore;\n#ifndef USE_NORMALMAP_OBJECTSPACE\nuniform mat3 normalMatrix;\n#endif')
+      .replace('#include <color_fragment>', `diffuseColor.rgb = vTone.rgb;
+        #include <color_fragment>
+        float gAmt = vFeel.z;
         vec3 gW = pow(abs(normalize(vON)), vec3(4.)); gW /= gW.x + gW.y + gW.z;
-        vec3 gP = vOP * gScale;
-        vec3 gA = texture2D(tGrain, gP.zy).rgb, gB = texture2D(tGrain, gP.xz).rgb, gC = texture2D(tGrain, gP.xy).rgb;
+        vec3 gP = vOP * vTone.w;
+        vec3 gA = texture(tGrain, vec3(gP.zy, vMore.x)).rgb, gB = texture(tGrain, vec3(gP.xz, vMore.x)).rgb, gC = texture(tGrain, vec3(gP.xy, vMore.x)).rgb;
         float gH = gA.b * gW.x + gB.b * gW.y + gC.b * gW.z;
         float gN = texture2D(tNoise, vOP.xz * 1.7 + vOP.y * 1.3).g * .6 + texture2D(tNoise, vOP.zy * 5.1 + vOP.x).r * .4;
         diffuseColor.rgb *= mix(1., .78 + .4 * gH, min(gAmt * 1.4, .8));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .30, .25), gMix.y * gW.y * smoothstep(.35, .8, gN));` + (m.clearcoat ? FIGURE : ''))
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + (gN - .5) * gMix.x, .05, 1.);')
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .30, .25), vMore.y * gW.y * smoothstep(.35, .8, gN));` + (m.clearcoat ? FIGURE : ''))
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vFeel.x + (gN - .5) * vFeel.w, .05, 1.);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFeel.y;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat = vMore.w;\n#endif')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         gA = gA * 2. - 1.; gB = gB * 2. - 1.; gC = gC * 2. - 1.;
         vec3 gG = gW.x * vec3(0., gA.y, gA.x) + gW.y * vec3(gB.x, 0., gB.y) + gW.z * vec3(gC.x, gC.y, 0.);
         normal = normalize(normal - normalMatrix * gG * gAmt);`)
       // only the lining of the roof has any light in it: thrown up from seats and street, most of it close to the glass
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= (.8 + .4 * gH) * (.5 + 1.1 * exp(-3.2 * max(0., .26 - vOP.x)) + .6 * smoothstep(.25, .6, abs(vOP.z)));');
+    if (SMALL) s.fragmentShader = shadeFirst(s.fragmentShader, THREE.ShaderChunk.lights_fragment_begin);
   };
   return m;
+}
+
+/** What a material is, written into every corner of a part: the parts can then share one. Light as numbers of 16 bits, or the darkest would all be black. */
+export function worn(g, m) {
+  const n = g.attributes.position.count;
+  g.deleteAttribute('uv'); // the grain goes by the place in the cab
+  g.setAttribute('aTone', new THREE.BufferAttribute(new Uint16Array(n * 4), 4, true));
+  for (const k of ['aFeel', 'aMore']) g.setAttribute(k, new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true));
+  return wear(g, m, 0, n);
+}
+/** The same again for `count` corners of it, when the material has changed. */
+export function wear(g, m, from, count) {
+  const { aTone, aFeel, aMore } = g.attributes, { color, roughness, metalness } = m, all = GRAIN.get(m), bytes = (...a) => a.map((v) => Math.round(v * 255));
+  const tone = [color.r, color.g, color.b, FINEST * scale(all)].map((v) => Math.round(v * 65535)), feel = bytes(roughness, metalness, all.amount, all.smudge), more = [LAYERS[all.grain][0], ...bytes(all.dust, all.figure, lacquer(m))];
+  for (let i = from; i < from + count; i++) aTone.array.set(tone, i * 4), aFeel.array.set(feel, i * 4), aMore.array.set(more, i * 4);
+  aTone.needsUpdate = aFeel.needsUpdate = aMore.needsUpdate = true;
+  return g;
 }

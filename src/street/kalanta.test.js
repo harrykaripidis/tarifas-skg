@@ -6,7 +6,7 @@ import * as THREE from 'three';
 const nothing = () => null;
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {} }, document: { createElement: () => ({ getContext: nothing }) }, window: globalThis });
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
-const { Kalanta } = await import('./kalanta.js'), { Xmas } = await import('./xmas.js'), { Answers } = await import('../game/answers.js');
+const { BROW, Kalanta } = await import('./kalanta.js'), { ornaments } = await import('./fir.js'), { skull } = await import('../actors/body.js'), { Xmas } = await import('./xmas.js'), { Answers } = await import('../game/answers.js');
 
 /** How far ahead of the middle of the cab, and how far to its right. */
 const beside = ({ x, z, h }, [px, pz]) => [(px - x) * Math.cos(h) + (pz - z) * Math.sin(h), (pz - z) * Math.cos(h) - (px - x) * Math.sin(h)];
@@ -55,6 +55,19 @@ test('when Christmas ends while they stand at the window, only the lights are ta
   kids.clear();
   assert.equal(xmas.things.items.size, 1);
 });
+test('the same red light brings them on an eve, with the song of that eve, and nobody on the days between', () => {
+  const { kids, g } = street(), says = [];
+  Object.defineProperty(kids, 'facts', { value: { hour: 12, rain: 0, still: 5, shift: 900, done: 3, learning: false, busy: false, state: 'free', ride: 0, left: 1e9, hailer: 1e9 } });
+  g.hud.subtitle = (line) => says.push(line);
+  const on = (m, d) => ((g.clock.now = Date.UTC(m > 6 ? 2026 : 2027, m - 1, d, 10)), kids.may());
+  for (const [m, d] of [[12, 23], [12, 25], [12, 27], [12, 30], [1, 1], [1, 4], [1, 6], [1, 7]]) assert.equal(on(m, d), false, `${d}/${m}`);
+  for (const [m, d, first] of [[12, 24, 'Καλήν ημέραν'], [12, 31, 'Αρχιμηνιά'], [1, 5, 'Σήμερα τα φώτα']]) {
+    assert.equal(on(m, d), true, `${d}/${m}`);
+    kids.come(), kids.answer(0), kids.play(0.05, 0, true);
+    assert.ok(says.at(-1).startsWith('♪ ' + first), says.at(-1));
+    kids.clear(), (kids.step = null);
+  }
+});
 test('they wait at the window until the passenger is silent, and only a question counts as a visit', () => {
   const { kids, g } = street(), wait = (secs, hush) => { for (let t = 0; t < secs; t += 0.05) (g.fares.hush = hush), kids.update(0.05, true); };
   come(kids, 0);
@@ -70,4 +83,17 @@ test('what the driver did is noted once: no, no answer, or away while they asked
   for (let t = 0; t < 13; t += 0.1) quiet.g.fares.answers.update(0.1), quiet.kids.play(0.1, 0, true);
   gone.kids.play(0.1, 5, true);
   assert.deepEqual([no, quiet, gone].map(noted), [[{ yes: false }], [{ yes: false, late: true }], [{ yes: false, left: true }]]);
+});
+test('hats stay on: on the way to the window, while they stand there, and they are small models', () => {
+  const { kids } = street();
+  come(kids, 0);
+  for (let t = 0; t < 12; t += 0.05) {
+    kids.update(0.05, true);
+    for (const { cap, x, y, z, h, look: { size, kind } } of kids.who) {
+      const u = (cap.x - x) * Math.cos(h) + (cap.z - z) * Math.sin(h), up = (cap.y - y) / size;
+      assert.ok(Math.abs(u - skull(kind[0]) * size) < 1e-6 && cap.h === h && cap.s === size && up < BROW + 1e-6 && up > BROW - 0.09, `${u.toFixed(3)} ahead, ${up.toFixed(3)} up`);
+    }
+  }
+  const { cap, cap1 } = ornaments(false);
+  for (const g of [cap, cap1]) assert.ok(g.index.count / 3 < 800, `${g.index.count / 3} triangles`);
 });

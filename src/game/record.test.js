@@ -2,17 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // as much of a browser as it takes to write something down
-const store = new Map(), heard = {}, sent = [];
+const store = new Map(), kept = new Map(), heard = {}, sent = [];
 const on = (what, f) => (heard[what] ??= []).push(f);
 const page = { hidden: false, get visibilityState() { return this.hidden ? 'hidden' : 'visible'; }, referrer: '', addEventListener: on };
 Object.assign(globalThis, {
   document: page, addEventListener: on, innerWidth: 390, innerHeight: 664, devicePixelRatio: 3,
   location: new URL('http://localhost/?q=phone'), matchMedia: () => ({ matches: false }),
+  localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) },
   sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
-  fetch: async (url, { body }) => (sent.push(JSON.parse(body)), { ok: true, json: async () => ({}) }),
+  fetch: async (url, { body }) => (sent.push({ url, ...JSON.parse(body) }), { ok: true, json: async () => ({}) }),
 });
 store.set('tarifas-open', JSON.stringify({ since: Date.now() - 200e3, at: Date.now() - 7e3, build: 'abc', level: 'phone', rides: 2, last: 'turned', textures: 103 }));
-const { OPEN } = await import('../level.js'), { Record } = await import('./record.js');
+const { allow } = await import('../allow.js'), { OPEN } = await import('../level.js'), { Record } = await import('./record.js');
 const mark = () => JSON.parse(store.get(OPEN) ?? 'null');
 const tell = (what) => heard[what].forEach((f) => f());
 
@@ -46,8 +47,31 @@ test('the mark says what happened last, and is gone when the page goes in the or
   page.hidden = false;
   tell('visibilitychange');
   assert.equal(mark().rides, 1);
+  r.filming(true);
+  assert.equal(mark().film, true, 'over the film of a ride');
+  r.filming(false);
+  assert.equal(mark().film, undefined);
   tell('pagehide');
   assert.equal(mark(), null);
+});
+
+test('in the first minute the mark tells what is on its way and how the card fills, and the next page hears which one was here before', async (t) => {
+  let now = 0, textures = 10;
+  t.mock.method(performance, 'now', () => now);
+  const r = new Record({ ms: 30 }), at = (secs) => ((now = secs * 1e3), textures++, r.step());
+  r.look = () => ({ stage: 'compile' }), r.full = () => ({ geometries: 1, textures, shaders: 3 }), r.loads = () => ({ files: ['far.bin'] });
+  for (let secs = 2; secs < 20; secs += 2) assert.ok(at(secs));
+  const { steps, files, city } = mark();
+  assert.deepEqual([steps.length, steps.at(-1), files, city], [6, [18, 'compile', 1, 19, 3, null], ['far.bin'], 'athens']);
+  assert.equal(at(60), false);
+  assert.deepEqual([mark().steps, mark().files, mark().textures], [undefined, undefined, 20], 'later on only how full it is');
+  tell('pagehide');
+  const { Record: Next } = await import('./record.js?after'), next = new Next({ ms: 30 }), open = next.log.find(([, what]) => what === 'open')[2];
+  assert.deepEqual([open.prior.city, open.prior.secs, open.prior.ago < 5], ['athens', 60, true]);
+  now = 2e3, next.step();
+  assert.deepEqual(mark().prior, open.prior);
+  const { Record: Later } = await import('./record.js?afterwards');
+  assert.equal(new Later({ ms: 30 }).log[0][2].prior, undefined, 'once');
 });
 
 test('a report says how long there was less in the picture than the shift began with, and on which level', async () => {
@@ -63,4 +87,67 @@ test('a report says how long there was less in the picture than the shift began 
   assert.deepEqual(log.items.filter(([, what]) => what === 'thin').map(([, , more]) => more), [{ to: 'light', scale: 0.67 }, { to: 'least', scale: 0.5 }]);
   play(5);
   assert.deepEqual(last().thinned, { least: 5 });
+});
+
+test('a page that starts over for other graphics is still the same visit and the same shift', async () => {
+  const car = { x: 0, z: 0, v: 0 }, asked = () => sent.filter((b) => 'touch' in b).length;
+  const r = new Record({ ms: 30 });
+  await r.start({ touch: true }, car);
+  r.session = 'x';
+  const n = asked(), { now } = r;
+  r.goesOn();
+  const { Record: Next } = await import('./record.js?next'), next = new Next({ ms: 30 });
+  assert.equal(next.visit, r.visit);
+  await next.start({ touch: true }, car, true);
+  assert.deepEqual([next.session, await next.ready, asked()], ['x', true, n], 'nobody is told of another one');
+  assert.ok(next.log.every(([at]) => at >= Math.floor(now)), 'and its clock goes on');
+  r.tutorial = 'on', r.goesOn();
+  const { Record: Idle } = await import('./record.js?idle');
+  new Idle({ ms: 30 }).goesOn(); // they choose again before they have pressed start
+  const { Record: Third } = await import('./record.js?third'), third = new Third({ ms: 30 });
+  await third.start({ touch: true }, car, true);
+  assert.deepEqual([third.session, third.tutorial], ['x', 'on'], 'their first passenger is still who it was');
+  const { Record: Later } = await import('./record.js?later'), later = new Later({ ms: 30 });
+  assert.notEqual(later.visit, r.visit, 'once');
+  r.goesOn();
+  const { Record: New } = await import('./record.js?new'), anew = new New({ ms: 30 });
+  await anew.start({ touch: true }, car);
+  assert.deepEqual([anew.session, asked()], [undefined, n + 1], 'whoever starts from nothing begins another');
+});
+
+test('nothing about the machine or the driving is noted or sent once it is switched off, and the shift is written down all the same', async () => {
+  const key = 'tarifas-log', other = (is) => (is ? kept.set(key, is) : kept.delete(key), heard.storage.forEach((f) => f({ key })));
+  const fresh = () => (sent.splice(0), new Record({ ms: 50 })), told = () => sent.filter((b) => !/play\/(allow|open)$/.test(b.url)), bare = () => told().every((b) => !b.log && !b.quality && !b.loadMs && !b.frameMs && !b.thinned);
+  const drive = async (r) => (await r.start({ quality: 'phone', loadMs: 9000, hour: 1, weather: 'dry' }, { x: 7, z: 0, v: 0 }), (r.session = 'x'), (r.at = r.trailAt = -1e9), r.tick(1, 0), r.use('horn'), r.fault('here', 'broke'), r.beat());
+  other(null);
+  let r = fresh();
+  await drive(r);
+  const beats = sent.filter((b) => b.session === 'x'), notes = beats.flatMap((b) => b.log.items.map(([, what]) => what));
+  assert.deepEqual([notes[0], notes.includes('trail'), notes.includes('fault'), beats[0].frameMs, told()[0].quality], ['open', true, true, 50, 'phone'], 'who has never touched the switch');
+  r.note('paid'), other('no');
+  assert.deepEqual([r.log, r.trail, r.uses], [[], [], {}], 'also when it was switched off in another tab');
+  r = fresh(), await drive(r), r.beat(true);
+  assert.ok(bare() && told().length > 2);
+  assert.ok(sent.some((b) => b.session === 'x' && b.x === 7));
+  allow(true), r.note('paid'), allow(false);
+  assert.deepEqual([r.log, sent.filter((b) => b.url === '/play/allow').map((b) => b.yes), kept.get(key)], [[], [true, false], 'no']);
+});
+test('only a report whose answer somebody waits for asks what has become of their friends', () => {
+  const r = new Record({ ms: 30 });
+  Object.assign(r, { session: 'y', car: { x: 1, z: 2, v: 0 } }), r.tick(1, 0), sent.splice(0);
+  r.beat(), r.tick(1, 0), r.beat(true);
+  assert.deepEqual(sent.filter((b) => b.session === 'y').map((b) => b.hear), [true, undefined]);
+});
+
+test('a bump says where it was, and how far the cab had turned away from its street', () => {
+  allow(true);
+  const r = new Record({ ms: 30 }), east = { e: { len: 100 }, s: 5 }, nav = { under: () => east, at: () => [0, 0, 1, 0] }, says = (car) => {
+    r.hitAt = -10;
+    r.hit({ force: 3, kind: 'car', way: [1, 0], was: 9, them: { v: 5, h: 0 } }, { v: 8, x: 12.4, z: -7.6, nav, ...car }, { steer: 0 });
+    return r.log.findLast(([, what]) => what === 'hit')[2].on;
+  };
+  assert.deepEqual(says({ h: 0.2 }), [12, -8, 11], 'to the right');
+  assert.deepEqual(says({ h: -0.2 }), [12, -8, -11]);
+  assert.deepEqual(says({ h: Math.PI + 0.2 }), [12, -8, 11], 'the other way along a street is along it too');
+  assert.deepEqual(says({ h: 0, nav: { under: () => null } }), [12, -8], 'no street near by');
 });

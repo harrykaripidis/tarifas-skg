@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Flow } from './flow.js';
 import { Nav, lightState } from './nav.js';
+import { ready } from './ready.js';
 import { EVERY, LONG, PARTS, Trams, trams } from './tram.js';
 
 const data = JSON.parse(readFileSync(new URL('../../public/map/graph.json', import.meta.url), 'utf8')), skip = !data.tram && 'the map is from before tools/tram.mjs: npm run map';
-const nav = new Nav().read(data, null), T = trams();
+const nav = ready(new Nav().read(data, null)), T = trams();
 const now = 1.75e9; // seconds, as the clock of the city has them
 /** Do two bodies stand in the same place? A hand's breadth does not count. */
 function touch(a, b, less = 0.1) {

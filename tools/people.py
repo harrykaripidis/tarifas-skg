@@ -198,9 +198,6 @@ def dress(P):
     edge = np.unique(border(F_top))
     collar = edge[y[edge] > 1.3]
     q[collar, 1] = 1.478 - 0.34 * (q[collar, 0] - 0.01)
-    for m in (1, -1):  # sleeves end straight, at the wrist
-        cuff = np.intersect1d(np.unique(F_top), np.nonzero((arm > 0.5) & (z * m > 0) & (y < 0.95))[0])
-        q[cuff, 1] = np.maximum(q[cuff, 1], 0.852)
     out[TOP] = q
     q = smooth(even(P, F_legs), F_legs, 4)
     q = q + normals(q, F_legs) * 0.011
@@ -224,6 +221,18 @@ def dress(P):
         wrist = P[(hand > 0.3) & (hand < 0.6) & (z * m > 0)].mean(0)
         q[i] = P[i] + (wrist + (P[i] - wrist) * [0.85, 0.9, 0.85] - P[i]) * hand[i, None]
     out[SKIN] = out[EYE] = q
+    for m in (1, -1):  # sleeves end straight, over the wrist. Smoothing pulls them up the arm by 4 cm, and whoever stood close looked into an empty sleeve
+        T, S = out[TOP], out[SKIN]
+        cuff, wrist, fore = (i[z[i] * m > 0] for i in (edge[(arm[edge] > 0.5) & (y[edge] < 1)], np.unique(border(F_hand)), np.intersect1d(np.unique(F_top), np.nonzero((arm > 0.5) & (y > 1.0) & (y < 1.05))[0])))
+        down = T[cuff].mean(0) - T[fore].mean(0)
+        down /= np.linalg.norm(down)
+        flat = lambda P, at: P + (at - P @ down)[:, None] * down
+        top = (S[wrist] @ down).min()
+        S[wrist] = flat(S[wrist], top)
+        mid = S[wrist].mean(0)
+        S[wrist] = mid + (S[wrist] - mid) * 0.7  # what is inside does not come out through the cloth
+        T[cuff] = flat(T[cuff], top + 0.018)
+        T[cuff] = mid + 0.018 * down + (T[cuff] - T[cuff].mean(0)) * 1.1
     return out
 
 bodies = {k: dress(stand(b)) for k, b in {

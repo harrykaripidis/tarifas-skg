@@ -17,10 +17,7 @@ export class Sounds {
     if (!A || A.state !== 'running') return null;
     if (!this.bus) {
       this.bus = A.createGain();
-      this.glass = A.createBiquadFilter(); // heard from inside the cab
-      this.glass.type = 'lowpass';
-      this.glass.frequency.value = 5200;
-      this.bus.connect(this.glass).connect(s.out);
+      this.bus.connect(s.exterior ?? s.out);
     }
     return A;
   }

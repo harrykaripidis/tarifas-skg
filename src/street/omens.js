@@ -46,13 +46,13 @@ class Act {
     this.fit(w);
   }
   to(w) { const { car } = this.st.g; return Math.atan2(car.z - w.z, car.x - w.x); }
-  /** Walkers go round it for as long as it is there. */
-  spot(x, z, r) {
+  /** Walkers go round it for as long as it is there. how: 'spot' if it holds a cab up too, 'soft' if not. */
+  spot(x, z, r, how = 'spot') {
     for (const c of this.st.g.city.around(x, z, 0)) if (c.d?.spots) {
-      const d = c.d;
-      this.st.places.spot(c, x, z, r);
+      const d = c.d, all = () => (how === 'soft' ? d.soft : d.spots);
+      this.st.places[how](c, x, z, r);
       this.own.push(() => {
-        for (let k = 0; k < d.spots.length; k += 3) if (Math.abs(d.spots[k] - x) < 1e-3 && Math.abs(d.spots[k + 1] - z) < 1e-3) d.spots[k] = 1e6;
+        for (let k = 0, S = all(); k < S.length; k += 3) if (Math.abs(S[k] - x) < 1e-3 && Math.abs(S[k + 1] - z) < 1e-3) S[k] = 1e6;
       });
       return;
     }
@@ -225,7 +225,7 @@ const PLAYS = {
     const p = om.stage.ahead(lv ? { min: 34, max: 95, r: 0.85, back: 1.35, low: true } : { min: 34, max: 95, r: 0.35, back: 0.8, wide: 3.6, low: true });
     if (!p) return false;
     a.at = [p.x, p.y + 0.3, p.z];
-    if (!lv) for (let i = -4; i < 5; i++) { const x = p.x + p.ux * i * 0.42, z = p.z + p.uz * i * 0.42; cat(x, places.y(x, z), z, p.h, i + 4), a.spot(x, z, 0.25); }
+    if (!lv) for (let i = -4; i < 5; i++) { const x = p.x + p.ux * i * 0.42, z = p.z + p.uz * i * 0.42; cat(x, places.y(x, z), z, p.h, i + 4), a.spot(x, z, 0.25, 'soft'); }
     else {
       a.put('table', p.x, p.y, p.z, p.h, { blob: [0.75, 0.75] }), a.spot(p.x, p.z, 1);
       cat(p.x, p.y + 0.745, p.z, p.h, 3);
@@ -647,7 +647,7 @@ export class Omens {
   lamps(R) {
     const { car, city } = this.g, out = [];
     for (const c of city.around(car.x, car.z, R)) for (const m of c.d?.group.children || []) if (m.material === city.lampHead) {
-      const A = m.instanceMatrix.array, o = c.group.position, n = A.length / 16;
+      const A = m.userData.src ?? m.instanceMatrix.array, o = c.group.position, n = A.length / 16;
       for (let i = 0; i < n; i++) {
         const k = i * 16, x = A[k] * 1.8 + A[k + 4] * 7.15 + A[k + 12] + o.x, z = A[k + 2] * 1.8 + A[k + 6] * 7.15 + A[k + 14] + o.z;
         if (Math.hypot(x - car.x, z - car.z) < R) out.push({ x, z, d: c.d, i, A, k, o });

@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { WebSocket } from 'ws';
+import { ready } from '../src/game/ready.js';
 import { City, T, type ToPlayer } from './city';
 import { type Driver, Streets, streets } from './traffic';
 
@@ -91,7 +92,7 @@ test('a city that knows more, or less, than the one before gets along with it', 
   assert.deepEqual([c.last('a', 'back')?.licence, c.now.people.get('a')!.bumped], [1, 0]);
 });
 
-const nav = streets(), START = Date.UTC(2026, 0, 1, 19);
+const nav = ready(streets()), START = Date.UTC(2026, 0, 1, 19);
 const at = (x: number, z: number) => { const p = nav.nearest(x, z, 400, (e: { main: boolean; cls: number }) => e.main && e.cls < 4)!; return { x: p.x, z: p.z }; };
 const drivers: Driver[] = [['a', 73, 40], ['b', 900, 300]].map(([id, x, z]) => ({ id: id as string, ...at(x as number, z as number), h: 0, v: 0, here: true }));
 function traffic(secs = 40) {

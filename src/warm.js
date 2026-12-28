@@ -3,15 +3,16 @@
 // And everything goes to the card in small lots, each finished before the next. The first full picture used to bring
 // every shape of the city at once, sixty megabytes, and a third of the iPads took their graphics back within a second of it.
 import * as THREE from 'three';
-import { SMALL } from './level.js';
+import { APPLE, SMALL } from './level.js';
 import { breathe } from './breathe.js';
+import { called, longest } from './made.js';
 import { quads } from './picture/quad.js';
 
 const DRAWN = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
 const breath = (ms) => new Promise((go) => setTimeout(go, ms));
 const LOT = SMALL ? 5e6 : 24e6; // bytes
 const LONG = 60e3; // ms for all the shaders
-export const steps = { n: 0, deaf: 0, share: 0 }; // n goes up as long as it gets on. share: how much of the warming up is behind us, 0 to 1. deaf: how many times running the card has not answered
+export const steps = { n: 0, deaf: 0, share: 0, asked() {} }; // asked: called whenever shaders have been asked for. n goes up as long as it gets on. share: how much of the warming up is behind us, 0 to 1. deaf: how many times running the card has not answered
 
 /** Until the card has done all it was told, or two seconds. Some never say so: after three times we do not ask again, or hundreds of lots would take many minutes. */
 export async function done(gl) {
@@ -29,15 +30,15 @@ export async function done(gl) {
 }
 
 const wears = (o) => [o.material].flat();
-/** How soon it is needed: 2 for the first picture, 1 for what moves about, and less for what a list names, from its first name on. */
-const rank = (m, behind) => { const i = behind.indexOf(m.customProgramCacheKey()); return i >= 0 ? i - behind.length : m.userData.moves ? 1 : 2; };
+/** How soon it is needed: 2 for the first picture, 1 for what moves about, and less for what a list names, from its first name on. A list that is `strict` means those alone: see SLOWLY. */
+const rank = (m, behind) => { const i = behind.indexOf(m.customProgramCacheKey()); return i >= 0 ? i - behind.length : m.userData.moves && !behind.strict ? 1 : 2; };
 const known = new WeakSet();
 /** Has the card make the shaders for all that is in a scene by now, and waits for nothing: that takes many seconds, and it does it by itself while the map is still on its way.
     What they depend on has to be there, or they are made twice: every light, and the reflections.
     later: the start does not wait for these, by name, nor for what moves about or is not shown yet, so they are not asked for either. The card makes them in the order in which they come. */
 export async function ahead(renderer, target, scene, camera, later) {
   const all = [];
-  if (later) scene.traverseVisible((o) => DRAWN(o) && !known.has(o) && !wears(o).every((m) => rank(m, later) < 2) && all.push(o));
+  if (later) scene[later.strict ? 'traverse' : 'traverseVisible']((o) => DRAWN(o) && !known.has(o) && !wears(o).every((m) => rank(m, later) < 2) && all.push(o));
   else scene.traverse((o) => DRAWN(o) && !known.has(o) && all.push(o));
   for (const o of all) known.add(o);
   for (let i = 0; i < all.length; i += 6) {
@@ -45,8 +46,29 @@ export async function ahead(renderer, target, scene, camera, later) {
     renderer.setRenderTarget(target);
     renderer.compile(list, camera, scene);
     renderer.setRenderTarget(null);
+    steps.asked();
     await breathe();
   }
+}
+
+/** The same for what no scene has yet, at the very start, when the card has nothing else to do: all that is worked out on the finished picture, and as soon as they are there these materials of the street,
+    whose things come last of all. They are the largest shaders there are, and left to the end everybody waits for them alone. None of them tells its things apart by their shape, so any triangle will do. */
+export async function foremost(renderer, target, scene, camera, materials) {
+  const shape = new THREE.BufferGeometry();
+  for (const n of ['position', 'normal']) shape.setAttribute(n, new THREE.BufferAttribute(new Float32Array(9), 3));
+  const ask = async (to, all, lights) => {
+    for (const o of all) {
+      const list = { traverse: (f) => f(o), traverseVisible() {} };
+      renderer.setRenderTarget(to);
+      renderer.compile(list, camera, lights ?? list);
+      renderer.setRenderTarget(null);
+      steps.asked();
+      await breathe();
+    }
+  };
+  for (const screen of [false, true]) await ask(screen ? null : target, quads.filter((q) => !!q.userData.screen === screen));
+  await ask(target, (await materials).map((m) => new THREE.Mesh(shape, m)), scene);
+  await taken(renderer.getContext());
 }
 
 /** Whether it is within a camera's view. How large it is gets worked out for that, and is forgotten again: it may still grow. */
@@ -59,11 +81,17 @@ function within(sight, o) {
 /** By name, what the first picture hardly shows, first of all what one would miss first. Paint on the road, what lies about there, shop signs and the walls of the metro are one or two dots in a thousand of it on a
     phone, and took a fifth of the time for all the shaders. The rest stands behind the houses of Syntagma, where everybody starts, except for the panes in the cab, over the dials and on the cup of coffee.
     To see what belongs here, leave one after the other out of the first picture: none of the others changes a thousandth of it. */
-export const BEHIND = ['paint', 'litter', 'sign', 'built', 'terrain-near', 'terrain', 'rock', 'skyline', 'lettering', 'basin', 'rim', 'cab-pane', ...(globalThis.innerHeight > globalThis.innerWidth ? ['dressing'] : [])]; // the fountain is to the right of what an upright phone shows
+export const BEHIND = ['paint', 'thin', 'sign', 'built', 'terrain-near', 'terrain', 'skyline', 'cab-pane', ...(globalThis.innerHeight > globalThis.innerWidth ? ['solid'] : [])]; // the fountain is to the right of what an upright phone shows
 /** And what is out of sight there, for ahead(): nobody stands in the camera's place yet to look. One of them that is in sight after all is asked for when the wait begins. */
-export const AWAY = ['people', 'evzone', 'pigeon', 'stone', 'marble', 'pond', 'flag', 'pane'];
+export const AWAY = ['people', 'evzone', 'pigeon'];
+/** The same where the browser does not say when a shader is ready (Android, Firefox): the picture stops for each one that is made later, so it is made while the cab stands, and that can take a minute.
+    Until then only what these name is missing, and nobody drives into any of it: cars and people are there from the start, in sight or not. */
+export const SLOWLY = Object.assign([...BEHIND, 'evzone', 'pigeon'], { strict: true });
+/** One of these lists for a city from whose start some of it is in sight all the same: that comes back first of all, while the loading picture is still fading away. */
+export const sooner = (list, seen = []) => Object.assign([...list].sort((a, b) => seen.includes(b) - seen.includes(a)), list.strict && { strict: true });
 /** The materials that the first picture can do without: they stand behind something, move about or are not in sight. In that order, because the first are missed most once the cab drives off. */
 export function spare(worlds, behind = []) {
+  const named = (m) => rank(m, behind) < 0;
   const must = new Set(), others = new Set(), sight = new THREE.Frustum(), to = new THREE.Matrix4();
   for (const [, scene, camera] of worlds) {
     scene.updateMatrixWorld();
@@ -72,7 +100,7 @@ export function spare(worlds, behind = []) {
     scene.traverseVisible((o) => DRAWN(o) && o.count !== 0 && o.layers.test(camera.layers) && within(sight, o) && wears(o).forEach((m) => rank(m, behind) > 1 && must.add(m)));
     scene.traverse((o) => DRAWN(o) && wears(o).forEach((m) => m.visible && others.add(m)));
   }
-  return [...others].filter((m) => !must.has(m)).sort((a, b) => rank(a, behind) - rank(b, behind));
+  return [...others].filter((m) => (behind.strict ? named(m) : !must.has(m))).sort((a, b) => rank(a, behind) - rank(b, behind));
 }
 
 /** worlds: [target, scene, camera] each; draw(whole) makes a picture, mirrors and shadows included: with all that is worked out on the finished one, or without.
@@ -100,6 +128,7 @@ export async function warmUp(renderer, worlds, draw, late, next = () => {}, phot
       renderer.setRenderTarget(target);
       waits.push(renderer.compileAsync(list, camera, scene ?? list));
       renderer.setRenderTarget(null);
+      steps.asked();
       await breathe();
     }
     if (await Promise.race([Promise.all(waits), end]) === true) late?.();
@@ -164,32 +193,69 @@ async function softly(m, steps = 12) {
   const full = m.opacity;
   for (let i = 0; i <= steps; i++) (m.opacity = full * (i / steps)), await breath(33);
 }
+const says = (renderer) => renderer.extensions.has('KHR_parallel_shader_compile');
+/** Has the card make the shaders of some things, and comes back when they are there. A browser that cannot say so has its card make one after the other and take nothing else meanwhile:
+    if it takes something again, it is through. Then the name of what was new.
+    One that is used before it is ready holds up the page. With iOS 16 some take over twenty seconds, and those that were used after twenty were refused (27 Dec 2026). */
+export async function make(renderer, target, list, camera, scene) {
+  const was = renderer.getRenderTarget(), { programs } = renderer.info, before = programs.length, tells = says(renderer);
+  renderer.setRenderTarget(target);
+  const made = tells ? renderer.compileAsync(list, camera, scene) : renderer.compile(list, camera, scene);
+  renderer.setRenderTarget(was);
+  const more = !tells && programs.length > before;
+  await Promise.race([more ? taken(renderer.getContext()) : tells && made, breath(tells ? LONG : LONG / 3)]);
+  return more ? called(programs.at(-1)) : undefined;
+}
+
+let alone = false; // whether the card makes one shader at a time from now on
 /** What was hidden comes into the picture, three at a time, each as soon as its shaders are made and its pictures are there. worlds(): as they are now, because the size of the picture
-    changes meanwhile, and a target that has been let go of would come back for good. free(): when there is room for the next one. */
-async function bring(renderer, worlds, hidden, free) {
-  const worn = new Map(), queue = hidden.values();
+    changes meanwhile, and a target that has been let go of would come back for good. free(again): when there is room for the next one. again: it needs no shader that has not been there.
+    A browser that does not say when a shader is ready makes one after the other, and shows no picture meanwhile. Says how long the longest took there. */
+export async function bring(renderer, worlds, hidden, free) {
+  const worn = new Map(), queue = hidden.values(), had = new Set(), took = [];
   // one of a kind is enough: a shader depends on the shape only by what its corners know
   for (const [n, [, scene, camera]] of worlds().entries()) scene.traverse((o) => DRAWN(o) && wears(o).forEach((m) => {
     if (!hidden.has(m)) return;
     if (!worn.has(m)) worn.set(m, { n, scene, camera, kinds: new Map() });
     worn.get(m).kinds.set([o.type, !!o.isInstancedMesh, !!o.instanceColor, ...Object.keys(o.geometry.attributes)].join(), o);
   }));
-  await Promise.all([1, 2, 3].map(async () => {
+  await Promise.all((says(renderer) && !alone ? [1, 2, 3] : [1]).map(async (lane) => {
     for (const m of queue) {
-      await free?.();
-      const { n, scene, camera, kinds } = worn.get(m) || {}, some = [...(kinds?.values() || [])], was = renderer.getRenderTarget();
+      const { n, scene, camera, kinds } = worn.get(m) || {}, some = [...(kinds?.values() || [])], own = [...(kinds?.keys() || [])].map((k) => [n, m.type, m.customProgramCacheKey(), m.side, k].join());
+      await free?.(own.every((k) => had.has(k)));
+      for (const k of own) had.add(k);
       try {
-        renderer.setRenderTarget(worlds()[n]?.[0] ?? null);
-        const made = some.length && renderer.compileAsync({ traverse: (f) => some.forEach(f), traverseVisible() {} }, camera, scene);
-        renderer.setRenderTarget(was);
-        await Promise.race([made, breath(LONG / 3)]);
+        const from = performance.now(), name = some.length && (await make(renderer, worlds()[n]?.[0] ?? null, { traverse: (f) => some.forEach(f), traverseVisible() {} }, camera, scene));
+        if (name) took.push([name, Math.round(performance.now() - from)]);
         for (const t of pictures(renderer, m)) await breathe(), await give(renderer, t);
       } catch {} // then its first picture does it
       if (m.transparent) void softly(m); // paint and leaves on the road, and glass
       m.visible = true;
       await breath(100); // its first picture takes the card a moment
+      if (alone && lane > 1) break;
     }
   }));
+  return took.length ? { made: { n: took.length, long: longest(took) } } : {};
+}
+
+const PAUSE = 3000; // ms
+/** The card has refused a shader. An iPhone also does that for no fault of the shader, to all that it is at, without a word: when it has too much to do, as it seems, or the page has been out of sight
+    (27 Dec 2026, iOS 16.7: no cars, with the shader that it had taken three minutes before). three.js never asks for one again, and what wears it would be missing for good.
+    So all of that lets go of it, and once `rest` is over it is made anew. From now on one at a time. Says whether the card has taken it. */
+export async function mend(renderer, worlds, program, free, rest) {
+  alone = true;
+  await rest;
+  const all = new Set(), look = (m) => m && [...(renderer.properties.get(m).programs?.values() ?? [])].includes(program) && all.add(m);
+  for (const [, scene] of worlds()) scene.traverse((o) => DRAWN(o) && [...wears(o), o.customDepthMaterial].forEach(look));
+  for (const q of quads) look(q.material);
+  const shown = new Set([...all].filter((m) => m.visible));
+  for (const m of all) m.dispose();
+  for (const m of shown) m.visible = false;
+  await breath(PAUSE);
+  await bring(renderer, worlds, shown, free);
+  const now = [...all].map((m) => renderer.properties.get(m).currentProgram).filter(Boolean);
+  for (const p of now) p.getUniforms(); // only when it is used does it turn out
+  return now.length > 0 && now.every((p) => p.diagnostics?.runnable !== false);
 }
 
 const sent = new WeakSet();
@@ -205,9 +271,41 @@ async function give(renderer, t) {
   if (owed > LOT) (owed = 0), await done(renderer.getContext());
 }
 
-/** Large pictures, as soon as they are finished: until the card has them they lie in the page's own memory, a hundred megabytes on a phone, and that while everything else is being made. */
+/** Until the card has taken what it was given last. Not `done`: here it may well say nothing for ten seconds, and that means no harm. */
+async function taken(gl) {
+  const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  for (const end = performance.now() + LONG; mark && !gl.isContextLost() && performance.now() < end; ) {
+    await breath(8);
+    if (gl.clientWaitSync(mark, 0, 0) !== gl.TIMEOUT_EXPIRED) break;
+  }
+  gl.deleteSync(mark);
+}
+
+/** Large pictures, as soon as they are finished: until the card has them they lie in the page's own memory, a hundred megabytes on a phone, and that while everything else is being made.
+    One layer after the other, and each only when the card has taken the one before: while it makes shaders it takes nothing, and the page would stand still until all of them are there. */
 export async function handEarly(renderer, large) {
-  for (const some of large) for (const t of (await some) ?? []) sent.add(t), await breathe(), renderer.initTexture(t), await breath(30);
+  const gl = renderer.getContext();
+  for (const some of large) for (const t of (await some) ?? []) {
+    sent.add(t);
+    await breathe();
+    if (APPLE || !t.isDataArrayTexture) { // there the shaders come afterwards
+      renderer.initTexture(t), await breath(30);
+      continue;
+    }
+    const { width, height, depth } = t.image, lot = Math.max(1, Math.floor(4e6 / (width * height * 4))), finished = t.onUpdate;
+    (t.onUpdate = null), (t.mipmapsAutoUpdate = false); // both once, at the end
+    for (let l = 0; l < depth; await taken(gl)) {
+      for (const end = Math.min(depth, l + lot); l < end; l++) t.addLayerUpdate(l);
+      t.needsUpdate = true;
+      renderer.initTexture(t);
+    }
+    renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(t).__webglTexture);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    renderer.state.unbindTexture();
+    finished?.(t);
+    await taken(gl);
+  }
 }
 
 /** Shapes and pictures the card does not have yet, drawn where nobody sees them. */

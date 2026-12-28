@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CITIES } from '../src/cities/all.js';
 import { ABROAD } from '../src/game/tales.js';
-import { Again } from './talk/again';
 import { answer, enough } from './talk/answer';
 import { court, judge, passenger, quickAsk, scene, type Question } from './talk/ask';
+import { host } from './talk/roles';
 import { services, type Quick, type Services, type Trial } from './talk/services';
 
 const said = (...lines: string[]) => lines.map((text, i) => ({ who: i % 2 ? ('p' as const) : ('d' as const), text }));
@@ -105,6 +105,34 @@ test('a recorded word is enough in the middle of a story, and once in a while in
   assert.ok(!enough(q(), { follow: 'then', sure: true, reply: false, marks: { ...marks, absurd: 0.4 } }));
   for (const rhythm of ['odd', 'back'] as const) assert.ok(!enough(q({ rhythm }), { follow: 'then', sure: true, mood: 'wow', reply: false }));
 });
+test('something sensible that asks for nothing gets a word and no line', () => {
+  const plain = { ...marks, absurd: 1 }, talk = said('Σήμερα έχει δουλειά.');
+  for (const rhythm of ['give', 'rest'] as const) {
+    const of = (quick: Quick, more = {}) => enough(q({ rhythm, talk, ...more }), { mood: 'bored', firm: true, reply: true, marks: plain, ...quick });
+    assert.deepEqual([of({}), of({ mood: 'agree' })], [true, true], rhythm);
+    assert.deepEqual([of({ firm: false }), of({ mood: 'wow' }), of({ marks }), of({ marks: undefined }), of({}, { talk: said('Εσείς τι δουλειά κάνετε;') })], [false, false, false, false, false], rhythm);
+  }
+  for (const rhythm of ['ask', 'odd', 'back'] as const) assert.ok(!enough(q({ rhythm, talk }), { mood: 'bored', firm: true, reply: true, marks: plain }), rhythm);
+});
+test('who speaks of paying gets an answer from somebody who knows the meter, and never a recorded word', () => {
+  const money = { meter: 4.7, owes: 4.7 }, now = (m: Question['money']) => scene(q({ money: m })).now;
+  assert.ok(enough(q({ rhythm: 'give' }), { mood: 'wow', reply: false }) && !enough(q({ rhythm: 'give', money }), { mood: 'wow', reply: false }));
+  assert.ok(now(money).includes('4.70 euros') && !now(money).includes('[pays') && !now(undefined).includes('<money>'));
+  assert.ok(now({ ...money, gives: 50 }).includes('[pays 14.70]'));
+  assert.ok(now({ ...money, deal: 17 }).includes('17.00 euros') && !now({ ...money, deal: 17 }).includes('not a cent more'));
+  assert.ok(now({ meter: 9, owes: 6, extra: 3 }).includes('no more than 6.00 euros') && now({ meter: 9, owes: 6, extra: 3 }).includes('9.00 euros in all'));
+});
+test('what a passenger pays who gives in goes to the game, and nobody hears or reads the mark', async () => {
+  const money = { meter: 4.7, owes: 4.7, gives: 50 };
+  for (const words of [['[pays 17] Ορίστε', ' δεκαεφτά.'], ['[', 'pa', 'ys 17', '] ', 'Ορίστε ', 'δεκαεφτά.'], ['Ορίστε ', '[pays 17', '.00]', ' δεκαεφτά.']]) {
+    const { out, line } = await run(fake({ marks, reply: true }, words).S, q({ money }));
+    assert.deepEqual([line, out.filter((m) => m.t === 'say').map((m) => m.text).join('')], ['Ορίστε δεκαεφτά.', 'Ορίστε δεκαεφτά.'], words.join('|'));
+    assert.deepEqual(out.filter((m) => m.t === 'pays'), [{ t: 'pays', sum: 17 }]);
+  }
+  const no = await run(fake({ marks, reply: true }, ['[pays 17] Ορίστε.']).S, q({ money: { meter: 4.7, owes: 4.7 } }));
+  assert.ok(no.line === 'Ορίστε.' && !no.out.some((m) => m.t === 'pays'), 'only who may');
+  assert.equal((await run(fake({ marks, reply: true }, ['[lau', 'ghs] Καλό.']).S, q())).line, '[laughs] Καλό.');
+});
 test('an insult is never answered with a recorded word alone', () => {
   for (const rhythm of ['ask', 'give'] as const) assert.ok(!enough(q({ rhythm }), { mood: 'cold', follow: 'do', sure: true, reply: false }));
 });
@@ -130,6 +158,16 @@ test('a reaction is certain or not, and a cold one is only ever certain', async 
   assert.deepEqual([(await of('wow', 0.5)).mood, (await of('wow', 0.5)).firm, (await of('wow', 0.7)).firm, (await of('wow', 0.3)).mood], ['wow', false, true, null]);
   assert.deepEqual([(await of('cold', 0.5)).mood, (await of('cold', 0.7)).mood], [null, 'cold']);
 });
+test('what the first passenger of somebody new knows stands with the rules, the same for all of them, and not with who they are', async (t) => {
+  const asked: { system: { text: string; cache_control: { ttl?: string } }[]; messages: { content: { text: string }[] }[] }[] = [];
+  t.mock.method(globalThis, 'fetch', async (_: unknown, init: RequestInit) => (asked.push(JSON.parse(String(init.body))), new Response('', { headers: { 'content-type': 'text/event-stream' } })));
+  const S = services(() => 'key', () => {}), guide = host('none');
+  for (const more of [{ guide }, { guide, person: { name: 'Μάκης', about: 'a plumber' } }, {}]) await S.think(q(more), new AbortController().signal).next().catch(() => {}); // nobody answers, and what was asked is enough
+  assert.deepEqual(asked[0].system, asked[1].system);
+  assert.deepEqual([asked[0].system.length, asked[0].system.map((s) => s.cache_control.ttl), asked[0].system[0], asked[0].system[1].text.includes(guide)], [2, ['1h', '1h'], asked[2].system[0], true]);
+  assert.equal(asked.some((a) => a.messages[0].content.some((c) => c.text.includes(guide))), false);
+  assert.equal([enough(q({ guide }), { follow: 'then', sure: true, reply: false } as Quick), enough(q(), { follow: 'then', sure: true, reply: false } as Quick)].join(), 'false,true', 'no recorded word is an answer from them');
+});
 test('what is the same for every passenger stays in the cache for an hour, and that is counted by itself', async (t) => {
   const asked: { system: { text: string; cache_control: object }[]; model: string; fallbacks?: string; thinking?: object; messages: { content: { text: string; cache_control?: object }[] }[] }[] = [], used: Record<string, number> = {};
   const usage = { input_tokens: 100, output_tokens: 0, cache_creation_input_tokens: 2500, cache_read_input_tokens: 0, cache_creation: { ephemeral_1h_input_tokens: 2400, ephemeral_5m_input_tokens: 100 } };
@@ -138,7 +176,7 @@ test('what is the same for every passenger stays in the cache for an hour, and t
   const S = services(() => 'key', (what, n) => void (used[what] = n)), line = async (more?: Trial) => { let text = ''; for await (const p of S.think(q(), new AbortController().signal, undefined, more)) text += p; return text; };
   assert.equal(await line(), 'Ναι.');
   assert.deepEqual([asked[0].system[0].cache_control, asked[0].messages[0].content.map((c) => c.cache_control).filter(Boolean), asked[0].model], [{ type: 'ephemeral', ttl: '1h' }, [{ type: 'ephemeral' }], 'claude-opus-5-6']);
-  assert.deepEqual({ ...used }, { 'claude-in': 100, 'claude-write': 100, 'claude-keep': 2400, 'claude-read': 0, 'claude-out': 9 });
+  assert.deepEqual({ ...used }, { 'claude-in': 100, 'claude-write': 100, 'claude-keep': 2400, 'claude-read': 0, 'claude-out': 9, 'for:line': 100 * 4 + 100 * 5 + 2400 * 8 + 9 * 20, 'asked:line': 1 });
   await line({ model: 'claude-haiku-5-5' });
   assert.deepEqual([asked[1].model, 'fallbacks' in asked[1], used['haiku-out']], ['claude-haiku-5-5', false, 9]); // the small one has nobody to stand in for it
   await line({ model: 'claude-haiku-5-5', rules: 'Be brief.', add: 'Now.', thinks: false });
@@ -150,14 +188,79 @@ test('what is the same for every passenger stays in the cache for an hour, and t
   assert.deepEqual([await says('They asked.\nSA', 'Y:', ' Ναι, ', 'εγώ.\nGood.'), notes], ['Ναι, εγώ.', 'They asked.']); // nor are its notes
   assert.equal(await says('They asked.\nΝαι, εγώ.'), ''); // without the mark nobody knows what is a note
 });
-test('the latest lines are kept, up to a limit', () => {
-  const a = new Again(10);
-  a.put('one', ['aaaa']), a.put('two', ['bb', 'bb']);
-  a.get('one');
-  a.put('three', ['cccc']);
-  assert.deepEqual([a.get('one'), a.get('two'), a.get('three')], [['aaaa'], undefined, ['cccc']]);
-  a.put('none', []);
-  assert.equal(a.get('none'), undefined);
+test('the rules of the last word on the wireless stay for an hour too, and each question says what it was for', async (t) => {
+  const asked: { model: string; system: { cache_control: object }[] }[] = [], used: Record<string, number> = {}, said = { licence: 7, text: 'Καλημέρα σε όλους' };
+  let stops = 'end_turn';
+  const usage = { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 3000 };
+  t.mock.method(globalThis, 'fetch', async (_: unknown, init: RequestInit) => (asked.push(JSON.parse(String(init.body))), Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: '{"verdict":"none","why":"","lines":[]}' }], stop_reason: asked.at(-1)!.model === 'claude-haiku-5-5' ? stops : 'end_turn', stop_sequence: null, usage })));
+  const S = services(() => 'key', (what, n) => void (used[what] = (used[what] || 0) + n), CITIES.athens.air), of = (what: string) => Object.fromEntries(Object.entries(used).filter(([k]) => k.endsWith(':' + what)));
+  await S.referee(said, []), await S.appeal(said, said.text, []), await S.insults([{ ...said, mine: true }], said.text);
+  assert.deepEqual(asked.map((a) => [a.model, a.system[0].cache_control]), [['claude-haiku-5-5', { type: 'ephemeral', ttl: '5m' }], ...[1, 2].map(() => ['claude-opus-5-6', { type: 'ephemeral', ttl: '1h' }])]);
+  assert.deepEqual([of('ruling'), of('appeal'), of('list')], [{ 'for:ruling': 45, 'asked:ruling': 1 }, { 'for:appeal': 1200, 'asked:appeal': 1 }, { 'for:list': 1200, 'asked:list': 1 }]);
+  stops = 'refusal'; // what the small one declines the large one gets, for the same purpose
+  await S.referee(said, []);
+  assert.deepEqual(of('ruling'), { 'for:ruling': 45 + 45 + 1200, 'asked:ruling': 3 });
+});
+test('whether a few chat with each other: the large one is asked when the small one finds something, and has the last word', async (t) => {
+  const asked: string[] = [], used: string[] = [], talk = [1, 2, 3, 1, 2, 3, 1, 2, 3].map((licence) => ({ licence, text: 'Τι λέτε;' })), says: Record<string, number[]> = { 'claude-opus-5-6': [1, 2, 3, 4, 5, 6, 7, 8, 9] };
+  t.mock.method(globalThis, 'fetch', async (_: unknown, init: RequestInit) => {
+    const { model } = JSON.parse(String(init.body));
+    asked.push(model);
+    return Response.json({ id: 'm', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: JSON.stringify({ lines: says[model] }) }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+  });
+  const S = services(() => 'key', (what) => void used.push(what), CITIES.athens.air), of = async (small: number[]) => ((asked.length = 0), (says['claude-haiku-5-5'] = small), [(await S.company(talk)).lines.length, asked.length]);
+  assert.deepEqual(await of([1, 2, 3, 4, 5]), [0, 1], 'two of them, and a word of the third');
+  assert.deepEqual(await of([1, 2, 3, 4, 5, 6]), [9, 2]);
+  assert.equal(used.filter((what) => what === 'air-company').length, 2);
+});
+test('who keeps singing: the large one is asked when the small one finds it in half of what they said', async (t) => {
+  const asked: string[] = [], says: Record<string, number[]> = { 'claude-opus-5-6': [1, 2, 3, 4] }, talk = [true, true, false, true, true].map((mine) => ({ licence: mine ? 7 : 9, text: 'Λα λα', mine }));
+  t.mock.method(globalThis, 'fetch', async (_: unknown, init: RequestInit) => {
+    const { model } = JSON.parse(String(init.body));
+    asked.push(model);
+    return Response.json({ id: 'm', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: JSON.stringify({ lines: says[model] }) }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+  });
+  const S = services(() => 'key', () => {}, CITIES.athens.air), of = async (small: number[]) => ((asked.length = 0), (says['claude-haiku-5-5'] = small), [(await S.idle(talk)).lines.length, asked.length]);
+  assert.deepEqual([await of([1]), await of([1, 2])], [[0, 1], [4, 2]]);
+});
+test('the first look at a talk: the small one, without thinking, and whatever goes wrong the large one is asked', async (t) => {
+  const asked: { model: string; thinking: unknown; system: { text: string }[]}[] = [], used: string[] = [], line = (licence: number, mine = false) => ({ licence, text: 'Άντε ρε', mine }), talk = [line(7, true), line(9), line(7, true)];
+  let says: object = {}, stops = 'end_turn', broken = false;
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async (_: unknown, init: RequestInit) => {
+    asked.push(JSON.parse(String(init.body)));
+    if (broken) return Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'no' } }, { status: 529 });
+    return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: JSON.stringify(says) }], stop_reason: stops, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } });
+  });
+  const S = services(() => 'key', (what) => void used.push(what), CITIES.athens.air), bad = (n: number) => ({ line: n, whom: 'driver', kind: 'unkind' });
+  says = { lines: [bad(1), bad(2)] }, assert.equal(await S.suspect(talk), true);
+  says = { lines: [bad(2)] }, assert.equal(await S.suspect(talk), false);
+  assert.deepEqual([asked[0].model, asked[0].thinking], ['claude-haiku-5-5', { type: 'disabled' }]);
+  says = { lines: [{ line: 1, by: 7, to: 5 }, { line: 2, by: 9, to: 5 }, { line: 4, by: 12, to: 5 }] }, assert.equal(await S.ganging([...talk, line(12)]), true);
+  assert.ok(!used.includes('first:pack:spread')), (says = { lines: [{ line: 1, by: 7, to: 5 }, { line: 2, by: 9, to: 5 }, { line: 4, by: 12, to: 9 }] }), assert.equal(await S.ganging([...talk, line(12)]), true);
+  assert.ok(used.includes('first:pack:spread'), 'three who are unkind, not all to the same one');
+  says = { lines: [] }, assert.equal(await S.ganging(talk), false);
+  assert.equal(used.filter((what) => what === 'first:broken').length, 0);
+  stops = 'refusal', assert.equal(await S.ganging(talk), true);
+  stops = 'max_tokens', assert.equal(await S.suspect(talk), true);
+  asked.length = 0, broken = true, assert.equal(await S.suspect(talk), true);
+  assert.deepEqual([asked.length, used.filter((what) => what === 'first:broken').length], [1, 3], 'it is not tried again: somebody waits');
+});
+test('the map answers only what is surely about the way. In doubt the passenger gets it, and sees for themselves', async (t) => {
+  const none = { choice: 'none', confidence: 0 }, score = { score: 0 };
+  let lost = 0, way = 'place';
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ answers: { theme: none, follow: none, mood: none, way: { choice: way, confidence: 0.5 }, lost: { noul: lost }, answer: { noul: 1 }, absurd: score, real: score, taxi: score } }));
+  const S = services(() => 'key'), of = async (text: string, sure: number) => { lost = sure; const { way, maybe } = await S.quick(q({ talk: said(text) })); return [way, maybe]; };
+  assert.deepEqual([await of('Ποιος ξάδερφος;', 0.5), await of('Ποιος ξάδερφος;', 0.2), await of('Δεν το ξέρω το μέρος.', 0.8)], [[null, true], [null, false], ['place', false]]);
+  assert.deepEqual([await of('Και πού είναι αυτό;', 0.5), await of('Που να σταματήσω;', 0.5), await of('Ο άλλος που μου είπε.', 0.5), await of('Από πού πάμε;', 0.5)], [['place', false], ['place', false], [null, true], ['turn', false]]);
+  assert.deepEqual([await of('Τι σας φέρνει στο Ωδείο;', 0.7), await of('Εκείνο με τον φούρναρη;', 0.77), await of('Εκείνο με τον φούρναρη;', 0.9), await of('I am lost.', 0.7)], [[null, true], [null, true], ['place', false], ['place', false]], 'without a word about the way it has to be certain');
+  assert.deepEqual([await of('Και πού πηγαίνετε;', 0.7), await of('Where are you headed?', 0.66), await of('Πού πάω τώρα;', 0.9), await of('Πού πάμε;', 0.9)], [['again', false], ['again', false], ['place', false], ['place', false]], 'where they want to go costs nothing');
+  const f = fake({ maybe: true, marks });
+  assert.deepEqual([(await run(f.S, q())).line, f.asked], ['Και πλήρωσε;', [undefined, 'Next turns: right']]);
+});
+test('where they go is said once more in their own words, and not as when they got in', async () => {
+  const f = fake({ way: 'again', marks });
+  assert.deepEqual([(await run(f.S, q())).line, f.asked.at(-1)], ['Και πλήρωσε;', 'Next turns: right']);
 });
 test('whether the driver refuses to go there is asked about only while they still can', async (t) => {
   const asked: string[][] = [], choice = { choice: 'none', confidence: 0 }, score = { score: 0 };
@@ -174,6 +277,22 @@ test('whether the driver refuses to go there is asked about only while they stil
   assert.notEqual((await S.quick(excuse)).way, 'no');
   assert.notEqual((await S.quick({ ...excuse, fresh: undefined })).way, 'no');
   assert.deepEqual(asked.map((a) => a.includes('no')), [true, true, false]);
+});
+test('whether the driver takes the GPS is asked about only while there is one for sale, and then the passenger says nothing of their own', async (t) => {
+  const asked: string[][] = [], choice = { choice: 'none', confidence: 0 }, score = { score: 0 };
+  let sure = 0.9;
+  t.mock.method(globalThis, 'fetch', async (_: string, o: RequestInit) => {
+    const { questions } = JSON.parse(o.body as string);
+    asked.push(Object.keys(questions));
+    return Response.json({ answers: { theme: choice, follow: choice, mood: choice, way: choice, lost: { noul: 0 }, answer: { noul: 1 }, absurd: score, real: score, taxi: score, ...(questions.take && { take: { noul: sure } }) } });
+  });
+  const S = services(() => 'key'), wants = q({ talk: said('Κολλήστε το εκεί στο τζάμι, να τελειώνουμε'), sells: true }), quick = await S.quick(wants);
+  assert.equal(quick.way, 'take');
+  assert.ok(enough(wants, quick));
+  sure = 0.5;
+  assert.equal((await S.quick(wants)).way, null);
+  assert.equal((await S.quick({ ...wants, sells: undefined })).way, null);
+  assert.deepEqual(asked.map((a) => a.includes('take')), [true, true, false]);
 });
 test('«κατέβα» in a longer sentence: asked about only when there is such a word, and the passenger has nothing to say to it', async (t) => {
   const asked: string[][] = [], choice = { choice: 'none', confidence: 0 }, score = { score: 0 };

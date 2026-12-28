@@ -1,7 +1,9 @@
 // «Κέντρο δεν πάω.» For a few seconds after somebody has said where to go the driver can refuse, with the two buttons of answers.js, or in words, if the passenger hears them.
 // Most get out. Now and then one stays and promises more, rather in the rain, at night and when it is far. Then the driver can refuse again. Saying nothing is a yes, both times.
+// The first who gets out for it leaves no stars. Every further one in a row leaves what somebody leaves who is put out on the way (kick.js), and the button says so: nobody picks passengers until they like one for nothing.
 import { bare } from '../ui/bits.js';
 import { means } from './answers.js';
+import { price } from './kick.js';
 import { plain, sends } from './out.js';
 
 const THINK = 5, LATEST = 18; // seconds to make up one's mind, from when the passenger has said it, and until it is over, however long that takes to be heard
@@ -28,7 +30,7 @@ export const STILL = [
 export const OFFERS = [
   { extra: 3, el: 'Ελάτε τώρα. Τρία ευρώ παραπάνω σας δίνω.', en: "Oh, come on. I'll give you three euros extra." },
   { extra: 3, el: 'Μη μου το κάνετε αυτό. Βάζω τρία ευρώ παραπάνω.', en: "Don't do this to me. I'll add three euros." },
-  { extra: 5, el: 'Βιάζομαι πολύ. Με πέντε ευρώ παραπάνω;', en: "I'm in a real hurry. For five euros extra?" },
+  { extra: 5, hurry: true, el: 'Βιάζομαι πολύ. Με πέντε ευρώ παραπάνω;', en: "I'm in a real hurry. For five euros extra?" },
   { extra: 5, when: 'rain', el: 'Με τέτοια βροχή; Πέντε ευρώ παραπάνω σας δίνω.', en: "In this rain? I'll give you five euros extra." },
   { extra: 5, when: 'night', el: 'Τέτοια ώρα δεν περνάει άλλο ταξί. Πέντε ευρώ παραπάνω σας δίνω.', en: "There's no other cab at this hour. I'll give you five euros extra." },
   { extra: 10, when: 'far', el: 'Το ξέρω ότι είναι μακριά. Δέκα ευρώ παραπάνω σας δίνω.', en: "I know it's far. I'll give you ten euros extra." },
@@ -70,6 +72,7 @@ const SAID = { 3: ['τρία', 'three'], 5: ['πέντε', 'five'], 10: ['δέκ
 export class Refusal {
   step = null; // 'may': the driver can refuse. 'no': they have, and the passenger thinks about it
   hard = 0;
+  row = 0; // passengers who have got out for it since the driver last took one
   constructor(fares) {
     this.f = fares;
   }
@@ -86,7 +89,7 @@ export class Refusal {
     const { f, offer } = this, { dest } = f.ride;
     this.step = 'may';
     this.q = f.answers.ask({
-      to: offer ? 'offer' : 'ride', says: [offer ? `Πάμε, +${offer} €` : 'Πάμε', 'Δεν πάω'], silent: 0, secs: THINK, most: LATEST,
+      to: offer ? 'offer' : 'ride', says: [offer ? `Πάμε, +${offer} €` : 'Πάμε', this.row ? `Δεν πάω, ${price(f)}` : 'Δεν πάω'], silent: 0, secs: THINK, most: LATEST,
       // a plain yes to where they want to go is the beginning of a conversation, and the passenger answers it. To more money it is a deal
       hears: (text, says) => (sends(text, f.here) || declines(text, `${dest.el} ${dest.en}`) ? false : (offer && deals(text, says)) || undefined),
       give: (i, by) => (i ? this.no(by) : this.settle()),
@@ -126,11 +129,16 @@ export class Refusal {
     const more = offer ? Math.random() < RAISES && MORE[offer] : Math.random() < stays(when, this.hard) && pick(this.fit(when));
     if (this.nos === 1) this.hard++;
     record.note('refuse', { by: this.by, no: this.nos, ...(more && { extra: more.extra }) });
-    if (!more) return this.end(), f.quit(pick(offer ? STILL : LEAVE), 'refused');
+    if (!more) return this.end(), (R.thrown = this.gone()), f.quit(pick(offer ? STILL : LEAVE), 'refused', R.thrown && 'Ο πελάτης σάς έβαλε ένα αστέρι');
     this.offer = more.extra;
+    if (more.hurry) R.hurry = true;
     f.say(more.el, more.en);
     hud.promise(more.extra);
     this.ask();
+  }
+  /** They get out for it. True if they leave a star as well. */
+  gone() {
+    return this.row++ > 0;
   }
   /** What suits now, if anything does. */
   fit(when) {
@@ -142,6 +150,7 @@ export class Refusal {
     const { f, offer } = this, R = f.ride;
     if (!this.on) return;
     this.end();
+    this.row = 0;
     if (!this.nos) return void (this.hard = 0);
     R.extra = offer;
     f.g.record.note('deal', { extra: offer });

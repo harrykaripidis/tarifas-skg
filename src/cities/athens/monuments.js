@@ -2,9 +2,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toX, toZ, rnd, noise } from '../../../tools/geo.mjs';
+import { shape } from './cuts.js';
 import { ROCKS } from './rocks.js';
 import { mirrored } from '../../world/round.js';
 import { STONE } from '../../world/grain.js';
+import { white } from '../../world/materials.js';
+import { SMALL } from '../../level.js';
 
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
 /** A fluted column: narrow facets, slight taper, square capital. */
@@ -106,36 +109,29 @@ function crag({ ring, top, wall, reach, tone }, H, walls) {
 }
 
 function addRocks(scene, city, mats) {
-  const rock = mats.lit('rock', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow; varying vec3 vM; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvM = position; vGlow = glow;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; uniform float uNight; varying vec3 vM; varying float vGlow;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 r1 = texture2D(tNoise, vec2(vM.x + vM.z, vM.y * .7) * .035).rgb, r2 = texture2D(tNoise, vec2(vM.x - vM.z, vM.y * 1.6) * .16).rgb;
-        float masonry = step(.7, vGlow), joint = smoothstep(.40, .47, abs(fract(vM.y / .9) - .5));
-        diffuseColor.rgb *= mix(mix(.62, 1.2, smoothstep(.25, .75, r1.r * .5 + r2.g * .5)), mix(.8, 1.1, r2.r) * (1. - .16 * joint), masonry);`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .42) * uNight * vGlow;');
-  }, { relief: [STONE, 2.6, 0.9, 0.2] });
+  const rock = mats.solid('rock', { roughness: 0.95 }, [STONE, 2.6, 0.9, 0.2]);
   for (const r of Object.values(ROCKS)) {
     const segs = [], m = new THREE.Mesh(crag(r, city.H, segs), rock);
     m.castShadow = m.receiveShadow = true;
     scene.add(mirrored(m));
     segs.forEach((w) => city.wall(w)); // the car cannot drive into them
   }
+  const { pos, col } = shape(city.H, !SMALL), g = new THREE.BufferGeometry(), c = new THREE.Color();
+  for (let k = 0; k < col.length; k += 3) c.setRGB(col[k], col[k + 1], col[k + 2], THREE.SRGBColorSpace).toArray(col, k);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('glow', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3), 1)); // nobody lights these at night
+  g.computeVertexNormals();
+  const hill = new THREE.Mesh(g, rock);
+  hill.castShadow = hill.receiveShadow = true;
+  scene.add(mirrored(hill));
 }
 
 export function addMonuments(scene, city, mats, modelled) {
-  const mat = mats.lit('marble', new THREE.MeshStandardMaterial({ color: 0xe2cfa8, roughness: 0.85 }), (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvM = position;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; uniform float uNight; varying vec3 vM;')
-      .replace('#include <color_fragment>', 'vec3 n1 = texture2D(tNoise, vec2(vM.x + vM.z, vM.y) * .06).rgb; diffuseColor.rgb *= mix(vec3(.72, .62, .5), vec3(1.08), smoothstep(.25, .75, n1.r * .6 + n1.b * .4));')
-      // floodlit after dark
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .42) * uNight * (1.1 - .035 * vM.y);');
-  }, { relief: [STONE, 1.1, 0.3, 0.3] });
+  const mat = mats.solid('marble', { color: 0xe2cfa8, roughness: 0.85, shadowSide: THREE.BackSide }, [STONE, 1.1, 0.3, 0.3]); // its shadow as of a thing with one side
   const put = (parts, lon, lat, yaw) => {
     parts = parts.map((g) => (g.deleteAttribute('uv'), g.index ? g.toNonIndexed() : g));
-    const m = new THREE.Mesh(mergeGeometries(parts), mat);
+    const m = new THREE.Mesh(white(mergeGeometries(parts)), mat);
     const x = toX(lon), z = toZ(lat);
     let y = -1e9;
     for (const dx of [-25, 0, 25]) for (const dz of [-10, 0, 10]) y = Math.max(y, city.H(x + dx, z + dz));

@@ -1,5 +1,6 @@
 // All textures are painted at start-up: nothing is downloaded.
 import * as THREE from 'three';
+import { LOOK } from '#look';
 import { LIGHT, SMALL } from '../level.js';
 import { housePictures } from './pictures.js';
 import { cold, press } from './kiosk.js';
@@ -181,12 +182,10 @@ function shutters(p, x, y, w, h, color, open = false) {
   if (open) leaf(x - w * 0.5 - 4, w * 0.5), leaf(x + w + 4, w * 0.5);
   else leaf(x, w / 2), leaf(x + w / 2, w / 2);
 }
-/** The bells of a block of flats, and the number of the house. */
+/** The bells of a block of flats. The number of the house hangs over them: numbers.js. */
 function bells(p, x, y) {
   p.rect(x, y, 34, 98, { color: '#c9c6bb', h: 0.66, rough: 0.25 });
   for (let i = 0; i < 14; i++) p.rect(x + 4 + (i % 2) * 14, y + 6 + (i >> 1) * 13, 12, 8, { color: i % 5 ? '#f3efe2' : '#8f8b80', h: 0.68, rough: 0.4 });
-  p.rect(x - 2, y - 52, 38, 28, { color: '#1c4a8e', h: 0.68, rough: 0.3 });
-  p.shade((g) => ((g.fillStyle = '#f4f4f0'), (g.font = '700 21px Arial, sans-serif'), (g.textAlign = 'center'), g.fillText('27', x + 17, y - 31)));
 }
 /** Joints of cut stone. */
 function ashlar(p, x, y, w, h, ch, cw, dark = '#b9b09f') {
@@ -571,9 +570,11 @@ function edged(dots) {
   for (let i = 0; i < dots.length; i++) if (!(dots[i] >>> 24)) dots[i] = mean;
 }
 
-/** Where the shops begin in the colours: they have no other picture. */
-export const SHOP = FACADE.length;
+/** Where the pictures begin that only this city has, for its own kind of houses (LOOK.folk), and after them the shops in the colours: they have no other picture. */
+export const FOLK = FACADE.length;
+export let SHOP = FOLK;
 export async function facadeTextures() {
+  if (LOOK.folk && SHOP === FOLK) SHOP = FACADE.push(...LOOK.folk.pictures({ Painter, glass, PL, N }));
   const L = FACADE.length, S = N * N * 4;
   const col = new Uint8Array((L + SHOPS) * S), mat = new Uint8Array(L * S);
   for (const [l, make] of FACADE.entries()) {

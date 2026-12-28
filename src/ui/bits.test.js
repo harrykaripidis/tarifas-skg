@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CITY } from '#here';
-import { SIDES, partOf, sideOf } from './bits.js';
+import { SIDES, around, partOf, sideOf } from './bits.js';
 
 const at = (degrees, was) => SIDES[sideOf((degrees * Math.PI) / 180, was && SIDES.indexOf(was))];
 
@@ -26,4 +26,24 @@ test('the map opens on the part of the city that the cab is in, and does not say
     const [a, b] = at(x, z);
     assert.ok(Math.max(Math.abs(a - x), Math.abs(b - z)) <= 2400, `${x} ${z}: the narrow side of a phone shows 2,600 m each way`);
   }
+});
+
+test('the circle on the map has the cab in it, never near its middle nor at its edge, and on every side', () => {
+  const sides = new Set();
+  for (let i = 0; i < 2000; i++) {
+    const { x, z, r } = around({ x: 300, z: -700 }), off = Math.hypot(x - 300, z + 700);
+    assert.equal(r, 500);
+    assert.ok(off > 150 && off < 450, `${off} m off`);
+    sides.add(Math.floor((Math.atan2(z + 700, x - 300) / Math.PI) * 4));
+  }
+  assert.equal(sides.size, 8);
+});
+
+test('it does not come along with the cab: another one comes only when they have left it', () => {
+  const chance = () => 0.5, was = around({ x: 0, z: 0 }, undefined, chance); // the middle is to the west
+  assert.ok(was.x < -150 && Math.abs(was.z) < 1);
+  for (let x = 0; x > was.x - 499; x -= 20) assert.equal(around({ x, z: 0 }, was), was);
+  const next = around({ x: was.x - 501, z: 0 }, was);
+  assert.notEqual(next, was);
+  assert.ok(Math.hypot(next.x - was.x + 501, next.z) < next.r);
 });

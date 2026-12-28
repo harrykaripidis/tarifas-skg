@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { prompts } from '@/db/schema';
-import { requireAdmin } from '@/lib/admin';
-import { shown } from '@/lib/cities';
+import { requireReader } from '@/lib/admin';
 import { built } from '@/lib/city';
 import { everyQuestion, newsroom } from '@/lib/panel';
 import type { heard } from '@/lib/spoken';
@@ -11,7 +10,9 @@ import { SIGNS } from '@/src/cities/signs.js';
 import { voices as whoSays } from '@/src/game/cast.js';
 import { MOMENTS } from '@/src/game/moments.js';
 import { drop, turn } from '../../actions';
+import { Head } from '../head';
 import { Hear } from '../hear';
+import { Only } from '../only';
 import { Add, type At, Edit, Invent } from './forms';
 import { News } from './news';
 
@@ -34,17 +35,20 @@ function Item({ p, at, s, voices }: { p: Prompt; at: At; s?: Asked; voices: Awai
       </div>
       <div className="act">
         <Hear voices={voices} />
-        <form action={turn}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="to" value={on ? 'off' : 'on'} /><button className="plain">{on ? 'Βγάλτε την' : 'Βάλτε την στο παιχνίδι'}</button></form>
-        {p.source !== 'game' && !on && <form action={drop}><input type="hidden" name="id" value={p.id} /><button className="plain danger">{draft ? 'Πετάξτε την' : 'Σβήστε την'}</button></form>}
+        <Only>
+          <form action={turn}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="to" value={on ? 'off' : 'on'} /><button className="plain">{on ? 'Βγάλτε την' : 'Βάλτε την στο παιχνίδι'}</button></form>
+          {p.source !== 'game' && !on && <form action={drop}><input type="hidden" name="id" value={p.id} /><button className="plain danger">{draft ? 'Πετάξτε την' : 'Σβήστε την'}</button></form>}
+        </Only>
       </div>
-      <details><summary>Διορθώστε την</summary><Edit p={p} at={at} /></details>
+      <Only><details><summary>Διορθώστε την</summary><Edit p={p} at={at} /></details></Only>
     </li>
   );
 }
 
-export default async function Page() {
-  await requireAdmin();
-  const id = await shown(), at: At = { id, is: SIGNS[id].is, many: built().length > 1 };
+/** ?city: whose questions, where there is more than one city: those of every city and its own. */
+export default async function Page({ searchParams }: PageProps<'/admin/questions'>) {
+  await requireReader();
+  const ids = built(), said = (await searchParams).city, id = ids.find((i) => i === said) || ids[0], at: At = { id, is: SIGNS[id].is, many: ids.length > 1 };
   const [{ all, does, voices, bad }, news] = await Promise.all([everyQuestion(id), newsroom()]), of = (f: (p: Prompt) => boolean) => all.filter(f), score = (p: Prompt) => does.get(p.id)?.score ?? -1;
   const group = (name: string, list: Prompt[], sub?: string) => list.length > 0 && (
     <section>
@@ -55,9 +59,10 @@ export default async function Page() {
   );
   return (
     <>
-      <div className="head"><h1>Ερωτήσεις πελατών</h1><p className="soft" style={{ maxWidth: '60ch' }}>Με αυτές ανοίγουν κουβέντα οι πελάτες. Όποιος παίζει χωρίς κουβέντα ακούει μία σε κάθε κούρσα. Οι αλλαγές φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.{bad && ` Κάποιες δεν ηχογραφήθηκαν (${bad}). Ξαναδοκιμάζει μόνο του σε μία ώρα.`}</p></div>
+      <Head title="Κουβέντες">{at.many && <nav className="pick" aria-label="Πόλη">{ids.map((i) => <Link key={i} href={`/admin/questions?city=${i}`} aria-current={i === id ? 'true' : undefined}>{SIGNS[i].is}</Link>)}</nav>}</Head>
+      <p className="soft" style={{ maxWidth: '86ch' }}>Με αυτές ανοίγουν κουβέντα οι πελάτες. Όποιος παίζει χωρίς κουβέντα ακούει μία σε κάθε κούρσα. Οι αλλαγές φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.{bad && ` Κάποιες δεν ηχογραφήθηκαν (${bad}). Ξαναδοκιμάζει μόνο του σε μία ώρα.`}{at.many && ` Εδώ όσες ακούγονται στην πόλη ${at.is}: οι κοινές και οι δικές της.`}</p>
       {group('Περιμένουν να τις διαβάσετε', of((p) => p.status === 'draft'))}
-      <div className="forms"><Invent /><Add at={at} /></div>
+      <Only><div className="forms"><Invent at={at} /><Add at={at} /></div></Only>
       <News {...news} />
       {group('Στο παιχνίδι', of((p) => p.status === 'on' && !p.tourist).sort((a, b) => score(b) - score(a)), 'Πρώτες όσες βγάζουν τις καλύτερες ιστορίες.')}
       {group('Στο παιχνίδι, από τουρίστες', of((p) => p.status === 'on' && p.tourist).sort((a, b) => score(b) - score(a)), 'Οι τουρίστες μιλάνε αγγλικά. Τα ελληνικά φαίνονται από κάτω, σαν υπότιτλοι.')}

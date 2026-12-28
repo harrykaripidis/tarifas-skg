@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { eq, sql } from 'drizzle-orm';
+import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40) });
 const { db, rows } = await import('./db'), { look: see } = await import('./dry'), { closed, ranDry, reopened } = await import('./guard'), { held } = await import('./hours'), { passes } = await import('../db/schema');
@@ -18,8 +19,7 @@ const S = {
 const look = (minutes: number) => see(S as never, start + minutes * MINUTE), over = (minutes: number) => reopened(start + minutes * MINUTE);
 
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
   await add('one', A, start + HOUR);
   await add('two', A, start + 5 * HOUR);
   await add('over', B, start - HOUR);

@@ -35,3 +35,13 @@ test('whoever asks for it is told apart', () => {
   f.arrow();
   assert.deepEqual([R.arrow, R.given, asked()], [true, false, [false]]);
 });
+
+test('«we are getting close» counts by road, not as the crow flies', () => {
+  const says = (dist, back, d = 300) => {
+    const { f, R } = lost(false, { t: 20, lead: 0, dist: 900, p: {} }), said = [];
+    Object.assign(f, { way: () => ({ turns: [], dist, back, legs: [] }), tell: (l) => said.push(l[0][0]) });
+    f.guide(R, d, 5);
+    return said;
+  };
+  assert.deepEqual([says(640), says(400, true), says(400)], [[], [], ['Πλησιάζουμε. Λίγο ακόμα.']]);
+});

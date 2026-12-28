@@ -164,3 +164,24 @@ test('he washes from one side to the other, and the first strip that is clear ag
 test('what he carries costs little to draw', () => {
   for (const [name, g] of Object.entries({ bottle: bottle(), mop: mop(), cap: flatcap() })) assert.ok(g.index.count / 3 < 700, `${name}: ${g.index.count / 3} triangles`);
 });
+test('he does not walk into the side of a bus that sets off beside the cab while he is on his way', () => {
+  let waited = 0;
+  for (let starts = 0.2; starts < 5; starts += 0.2) {
+    const s = street({ v: 20 }), c = Math.cos(s.car.h), n = Math.sin(s.car.h), bus = { x: s.car.x - 14 * c + 3.3 * n, z: s.car.z - 14 * n - 3.3 * c, h: s.car.h, v: 0, len: 12, hw: 1.27 };
+    s.g.traffic.cars = [bus];
+    for (let i = 0; i < 100 && !s.washer.who.length; i++) s.go(0.05);
+    const [him] = s.washer.who, under = () => { const dx = him.x - bus.x, dz = him.z - bus.z; return Math.abs(dx * c + dz * n) < 6 && Math.abs(dz * c - dx * n) < 1.27; };
+    let first = null;
+    for (let t = 0; t < 12; t += 0.05) {
+      if (t >= starts) {
+        first ??= s.washer.comes(him.x, him.z) || Math.abs((him.z - bus.z) * c - (him.x - bus.x) * n) < 1.7; // he was before it already: then it is the bus that waits (flow.js)
+        if (first) break;
+        bus.v = Math.min(8, bus.v + 0.1), (bus.x += c * bus.v * 0.05), (bus.z += n * bus.v * 0.05);
+      }
+      s.go(0.05);
+      assert.ok(!under(), `the bus sets off after ${starts.toFixed(1)} s and is on top of him ${t.toFixed(1)} s after he has`);
+    }
+    if (first === false) waited++;
+  }
+  assert.ok(waited > 3, `${waited} times it set off before he was in front of it`);
+});

@@ -17,9 +17,10 @@ before(async () => {
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** People around a cab that stands by the road, with a tree every eight metres. each(person, before, dt): every one, in every picture. */
-function crowd(x, z, { count = 60, secs = 40, dt = 1 / 30, rain = 0 }, each) {
-  const at = nav.nearest(x, z, 300, (e) => e.main && e.cls < 4), me = { x: at.x, z: at.z, h: 0, v: 0, len: 4.4, hw: 0.9 }, solid = [], done = new Set();
+/** People around a cab that stands in the road, or so many metres beyond its edge, with a tree every eight metres. each(person, before, dt): every one, in every picture. */
+function crowd(x, z, { count = 60, secs = 40, dt = 1 / 30, rain = 0, beyond }, each) {
+  const at = nav.nearest(x, z, 300, (e) => e.main && e.cls < 4), me = { x: at.x, z: at.z, h: 0, v: 0, len: 4.4, hw: 0.9 }, [cx, cz, ax, az] = nav.at(at.e, at.s, 1), solid = [], done = new Set();
+  if (beyond) Object.assign(me, { x: cx - az * (at.e.hw + beyond), z: cz + ax * (at.e.hw + beyond), h: Math.atan2(az, ax) });
   const P = new People({ add() {} }, { lit: (n, m) => m }, { H: () => 0, around: () => [{ solid }] }, nav, count), was = new Map();
   P.traffic = { time: 0, cars: [], cabs: [] };
   for (const { e } of nav.hash.query(at.x - 210, at.z - 210, at.x + 210, at.z + 210)) {
@@ -32,7 +33,7 @@ function crowd(x, z, { count = 60, secs = 40, dt = 1 / 30, rain = 0 }, each) {
     P.update(dt, me, rain);
     for (const p of P.walkers) {
       const w = was.get(p), v = w ? Math.hypot(p.x - w.x, p.z - w.z) / dt : 0;
-      if (w) each(p, w, v, dt, P);
+      if (w) each(p, w, v, dt, P, me, t);
       was.set(p, { x: p.x, z: p.z, h: p.h, v, mode: p.mode });
     }
   }
@@ -64,3 +65,13 @@ for (const dt of [1 / 60, 1 / 20])
     assert.ok(part(sum.close) < 0.03, `inside one another: ${say}`);
     assert.ok(sum.crossed > 5, `some cross: ${say}`);
   });
+test('nobody walks through a cab that stands on the pavement, as at a petrol station', () => {
+  let near = 0, through = 0;
+  seed = 5;
+  crowd(-700, -600, { beyond: 1.8, count: 120, secs: 90 }, (p, w, v, dt, P, me, t) => {
+    const c = Math.cos(me.h), s = Math.sin(me.h), u = (p.x - me.x) * c + (p.z - me.z) * s, side = (p.z - me.z) * c - (p.x - me.x) * s;
+    if (Math.abs(u) < 7 && Math.abs(side) < 4) near++;
+    if (t > 2 && Math.abs(u) < 2.2 && Math.abs(side) < 0.85) through++;
+  });
+  assert.ok(near > 300 && through === 0, `${near} near it, ${through} inside`);
+});

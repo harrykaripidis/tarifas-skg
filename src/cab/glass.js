@@ -33,6 +33,7 @@ export const glassMaterial = (uniforms, screen) =>
           if (r < r0 || r > r1 || a < 0. || a > SWEEP) return 60.;
           float T = wiper.y, x = acos(1. - 2. * a / SWEEP) / 6.28318 * T;
           float now = wiper.x;
+          if (wiper.w > 0. && now < x) return wiper.w; // the first stroke has not come by here yet: what has fallen so far is still there
           return min(mod(now - x, T), mod(now - (T - x), T)) + wiper.z;
         }
         // Drops on a jittered grid; each forms after its own delay. Returns lens offset and mask.

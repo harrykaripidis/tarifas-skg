@@ -31,6 +31,11 @@ test('the finer cab is a tenth better at everything, and no more than that', () 
   }
 });
 
+test('no cab is faster than it was in its first week, which the owner wants to keep', () => {
+  const secs = (kmh) => { const c = road('plain'); let t = 0; for (c.place(0, 0, 0); c.v < kmh / 3.6; t += 1 / 60) c.update(1 / 60, { ...NONE, gas: 1 }, 0, []); return t; };
+  for (const [is, was] of [[secs(50), 4.25], [secs(100), 16.5], [drive('plain').top * 3.6, 116.8]]) assert.ok(Math.abs(is / was - 1) < 0.02, `${is.toFixed(2)}, it was ${was}`);
+});
+
 test('everybody else drives what they have always driven', () => {
   assert.equal(new Car(FLAT, null).tune, TUNES.plain);
   assert.deepEqual(TUNES.plain, { pull: 1, drag: 1, brake: 1, grip: 1, most: 41, revs: 1, noise: 1 });
@@ -109,4 +114,23 @@ test('what does not arrive is asked for again later, and the cab drives well mea
   assert.equal(n, 2);
   g.clock.now = 9e10, (better.later = 0), better.update(0.016), await soon();
   assert.equal(g.car.tune, TUNES.plain, 'and it ends like any other');
+});
+
+test('with the finer petrol every cab pulls away a little better, and is no faster in the end', () => {
+  const run = (tune, finer) => { const c = Object.assign(road(tune), { finer }), at = {}; c.place(0, 0, 0); for (let t = 1; t < 60 * 90; t++) { c.update(1 / 60, { ...NONE, gas: 1 }, 0, []); for (const v of [30, 50, 100]) if (c.v > v / 3.6) at[v] ??= t / 60; } return { ...at, top: c.v }; };
+  for (const tune of ['plain', 'fine']) {
+    const a = run(tune, false), b = run(tune, true), tell = `${tune}: 50 km/h in ${a[50].toFixed(2)} s, with it in ${b[50].toFixed(2)}; 100 in ${a[100].toFixed(2)} and ${b[100].toFixed(2)}`;
+    assert.ok(a[50] / b[50] > 1.15 && a[50] / b[50] < 1.25, tell);
+    assert.ok(a[100] / b[100] < 1.15, tell), assert.ok(Math.abs(a.top - b.top) < 0.05, tell);
+  }
+});
+test('without any petrol it rolls to a stop, and the pedal does nothing', () => {
+  const c = Object.assign(road('plain'), { dry: true });
+  c.place(0, 0, 0), (c.v = 14);
+  for (let t = 0; t < 60 * 40; t++) c.update(1 / 60, { ...NONE, gas: 1 }, 0, []);
+  assert.ok(Math.abs(c.v) < 0.1 && c.x > 60 && c.x < 110, `${c.v} m/s after ${c.x} m`);
+  const back = Object.assign(road('plain'), { dry: true });
+  back.place(0, 0, 0);
+  for (let t = 0; t < 60 * 3; t++) back.update(1 / 60, { ...NONE, brake: 1 }, 0, []);
+  assert.ok(Math.abs(back.v) < 0.1, 'nor does it go backwards');
 });

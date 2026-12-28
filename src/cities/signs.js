@@ -27,7 +27,8 @@ export const passed = ({ km, past }, done) => past.findLast(([, at]) => at <= km
 
 // ---- which one somebody is in: the page of the game opens in the city where they last drove
 export const COOKIE = 'tarifas_city';
-const write = (id) => (document.cookie = `${COOKIE}=${id}; path=/; max-age=31536000; samesite=lax`);
+/** Not from the page on which the first ride is only tried (src/trying.js): that leaves nothing behind. */
+const write = (id) => globalThis.trying || (document.cookie = `${COOKIE}=${id}; path=/; max-age=31536000; samesite=lax`);
 /** Somebody drives here. Whoever has never left the first city needs no such cookie. */
 export const remember = (id) => void ((id !== FIRST || document.cookie.includes(COOKIE + '=')) && write(id));
 

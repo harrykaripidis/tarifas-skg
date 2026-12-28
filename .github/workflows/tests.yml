@@ -9,19 +9,46 @@ concurrency:
   cancel-in-progress: true
 permissions: { contents: read }
 jobs:
+  # When main has become, file by file, what a pull request was tested as, it is not tested a second time and only waits for its image. `passed` of that pull request has left the name of its tree behind.
+  # Whatever this does not find, or finds out of order, is tested
+  known:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: { contents: read, actions: read }
+    outputs: { green: "${{ steps.same.outputs.green }}" }
+    steps:
+      - id: same
+        continue-on-error: true
+        run: |
+          read -r tree branch <<< "$(gh api "$AT/git/commits/$GITHUB_SHA" --jq '"\(.tree.sha) \(.parents[1].sha // "")"')"
+          echo "The files are $tree, merged was ${branch:-nothing}"
+          run=$(gh api "$AT/actions/artifacts?name=tree-$tree" --jq '.artifacts[] | select(.expired | not) | "\(.workflow_run.head_sha) \(.workflow_run.id)"' | awk -v of="$branch" '$1 == of { print $2; exit }')
+          [ -n "$run" ] || { echo "No tests of these files: once more"; exit 0; }
+          how=$(gh api "$AT/actions/runs/$run" --jq '"\(.path) \(.event) \(.conclusion)"')
+          echo "Run $run: $how"
+          if [ "$how" = '.github/workflows/tests.yml pull_request success' ]; then echo green=yes >> "$GITHUB_OUTPUT"; fi
+        env: { GH_TOKEN: "${{ github.token }}", AT: "repos/${{ github.repository }}" }
   test:
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.green != 'yes' }}
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # On main only the newest commit is worth testing. On 27 December 2026 twelve merges in a minute were sixty jobs, GitHub does twenty at a time, and the last one, with everything in it, had to wait for all the others.
+    # Of the others `passed` says failure then, so the droplet leaves them and takes the newest
+    concurrency: { group: "${{ github.event_name == 'push' && 'main' || github.run_id }} ${{ matrix.part }}", cancel-in-progress: true }
     strategy:
       fail-fast: false
       matrix:
-        include: # together they are what `npm test` runs
+        include: # together they are what `npm test` runs, each file once: tools/parts.mjs. Divided so that they take about as long, and none longer than the driving in `build`
           - { part: driving, files: "src/game/*.test.js" }
-          - { part: city and picture, files: "src/!(game)/*.test.js" }
-          - { part: server, files: "{server,lib}/*.test.ts" }
+          - { part: picture, files: "{src,src/!(game|cities)}/*.test.js" }
+          - { part: server and cities, files: "{server/*.test.ts,lib/*.test.ts,src/cities/**/*.test.js}" }
     steps:
-      # It takes half a minute. Once it hung for good, and all that was merged after it had to wait: so there is a limit, and a second try
+      # The repository as main had it a while ago, put there by `store`: git then fetches only what has changed, and not 480 MB. If it is not there or does not come, it fetches everything
+      - &before { uses: actions/cache/restore@v6, with: { path: .git, key: code-, restore-keys: code- }, timeout-minutes: 1, continue-on-error: true }
+      # Without it that takes three quarters of a minute. Once it hung for good, and all that was merged after it had to wait: so there is a limit, and a second try
       - &code { id: code, uses: actions/checkout@v7, with: { persist-credentials: false }, timeout-minutes: 2, continue-on-error: true }
       - &again { if: steps.code.outcome != 'success', uses: actions/checkout@v7, with: { persist-credentials: false }, timeout-minutes: 2 }
       - &node { uses: actions/setup-node@v7, with: { node-version: 24, cache: npm } }
@@ -34,41 +61,79 @@ jobs:
         shell: bash
         env: { FILES: "${{ matrix.files }}" }
   build:
-    name: types, build, scripts
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.green != 'yes' }}
+    name: types, build, a ${{ matrix.drives }} drives
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    concurrency: { group: "${{ github.event_name == 'push' && 'main' || github.run_id }} build ${{ matrix.drives }}", cancel-in-progress: true }
+    strategy:
+      fail-fast: false
+      matrix: { drives: [phone, computer athens, computer thessaloniki] } # a phone does not run the same lines. One after the other they would hold up a release
     steps:
+      - *before
       - *code
       - *again
       - run: shellcheck deploy/*.sh
       - *node
       - *packages
+      - run: node tools/parts.mjs
+      - run: npm run names
       - run: npm run build # with the types, and with the database from nothing to today
+      - run: node tools/opens.mjs ${{ matrix.drives }} # in Chrome, in every city: does the cab drive?
   # The same image that the droplet would build. It fetches this one instead (deploy/up.sh), because building takes both its processors for minutes, and whoever is loading the game then waits.
   image:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 17
     permissions: { contents: read, packages: write }
     steps:
+      - *before
       - *code
       - *again
       - run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
         env: { TOKEN: "${{ github.token }}" }
-      # It takes one and a half minutes. If it hangs or fails: once more
+      # It takes one and a half minutes, and five when everything is compressed anew. If it hangs or fails: once more, with what is done by then.
+      # `cache` has all that it came to before, also what is only on the way to the image: the image itself knows only its own layers
       - run: |
           go() {
-            timeout -k 10 300 docker build --push -f deploy/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" \
-              --cache-from "$IMAGE:latest" --build-arg BUILDKIT_INLINE_CACHE=1 \
+            timeout -k 10 420 docker build --push -f deploy/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" \
+              --cache-from "$IMAGE:cache" --cache-to "type=registry,ref=$IMAGE:cache,mode=max,ignore-error=true" \
               --label org.opencontainers.image.source=https://github.com/christosporios/tarifas \
               --build-arg SITE_URL=https://www.tarifas.cab --build-arg BUILD_SHA="${GITHUB_SHA::7}" .
           }
           go || { echo '::warning::No image: once more' && go; }
         env: { IMAGE: ghcr.io/christosporios/tarifas }
+  # For the checkouts of all other jobs, whenever something in public/ has changed. This job itself fetches everything: on top of what was saved before, it would grow for ever
+  store:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: public
+        run: echo "tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$GITHUB_SHA" --jq '.tree[] | select(.path == "public").sha')" >> "$GITHUB_OUTPUT"
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - { id: there, uses: actions/cache/restore@v6, with: { path: .git, key: "code-${{ steps.public.outputs.tree }}", lookup-only: true } }
+      - { if: steps.there.outputs.cache-hit != 'true', uses: actions/checkout@v7, with: { persist-credentials: false } }
+      - { if: steps.there.outputs.cache-hit != 'true', uses: actions/cache/save@v6, with: { path: .git, key: "code-${{ steps.public.outputs.tree }}" } }
   passed:
     if: always()
-    needs: [test, build]
+    needs: [known, test, build]
     runs-on: ubuntu-latest
     steps:
-      - run: '[ "$RESULTS" = "success success" ]'
-        env: { RESULTS: "${{ join(needs.*.result, ' ') }}" }
+      - run: '[ "$GREEN" = yes ] || [ "$RESULTS" = "success success" ]'
+        env: { GREEN: "${{ needs.known.outputs.green }}", RESULTS: "${{ needs.test.result }} ${{ needs.build.result }}" }
+      # Which files these were: for `known`, when they are merged
+      - id: files
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          echo "$tree" > tree.txt
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - if: steps.files.outputs.tree
+        uses: actions/upload-artifact@v7
+        with: { name: "tree-${{ steps.files.outputs.tree }}", path: tree.txt, retention-days: 3, overwrite: true }
+        timeout-minutes: 1
+        continue-on-error: true

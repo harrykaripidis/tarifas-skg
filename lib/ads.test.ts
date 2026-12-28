@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
+import { fresh } from './fresh';
 
 // a database of its own, in memory
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { adverts, divide, hangUp, light, look, picture, showing, takeDown, wrong } = await import('./ads'), { H, LIMIT, MOST, W } = await import('../src/world/posters.js');
+const { adverts, divide, hangUp, light, look, picture, showing, takeDown, wrong } = await import('./ads'), { H, LIMIT, MOST, W } = await import('../src/world/posters.js');
 
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
 });
 const u16 = (n: number) => [n >> 8, n & 255], le = (n: number) => [n & 255, (n >> 8) & 255, n >> 16], str = (s: string) => [...Buffer.from(s, 'latin1')], rest = Array(40).fill(7);
 const png = (w = W, h = H) => Buffer.from([0x89, ...str('PNG\r\n\x1a\n'), 0, 0, 0, 13, ...str('IHDR'), 0, 0, ...u16(w), 0, 0, ...u16(h), ...rest]);

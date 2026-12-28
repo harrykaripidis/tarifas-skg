@@ -1,5 +1,6 @@
 // What is written over the shops, and the traffic signs. The map knows the names of some shops; for the rest there are only plain
 // words and invented families here, no real firms.
+import { GROUND } from '#ground';
 import { forsaken } from './houses.js';
 import { type } from './letters.js';
 import { FRONTS, OLD } from './quarters.js';
@@ -14,7 +15,7 @@ export function bayOf(b, w, k, photo) {
   if (b.levels > 1 && b.style === 1 && OLD.in.includes(b.q) && !forsaken(b)) return k === Math.floor(w.n * 0.5) ? 'd' : (seed * 13) % 10 < OLD.houses ? (cell < OLD.timber ? 't' : cell < OLD.window ? 'w' : '') : '';
   if (b.levels < 2 || (b.style !== 0 && b.style !== 2 && b.style !== 5)) return '';
   if (b.style === 0 && (photo ? k + 1 === w.door : k === Math.floor(h * w.n))) return 'd';
-  if (b.homely) return '';
+  if (b.homely || w.homely) return '';
   if (b.style) return bld < 0.5 || cell < 0.4 ? 'b' : 'w';
   if (bld >= 0.76) return '';
   const F = FRONTS[b.q || 0];
@@ -26,10 +27,14 @@ const COLOURS = {
   yellow: ['#f1c21b', '#20242a'], cream: ['#f1ead8', '#5a3a1e'], white: ['#f4f3ee', '#22252a'], rosso: ['#f8f6f0', '#b3202a'], azure: ['#f1f3f5', '#1c3f8f'], leaf: ['#f3f4ea', '#1d6b3a'],
   black: ['#1c1e21', '#f4efe2'], gold: ['#20242a', '#e6c26c'], brown: ['#4a2e1c', '#f0e3cc'], teal: ['#0d5f66', '#ffffff'], mint: ['#cfe3d8', '#14523c'], rose: ['#b44a74', '#ffffff'], grey: ['#5d6266', '#ffffff'],
 };
+/** By name, or as a real board has them. */
+const inks = (col) => COLOURS[col] ?? col;
 /** How strongly a lit board glows: pale plastic less than white letters on a dark one, or nothing on it could be read. */
-export const shine = (col) => (parseInt(COLOURS[col][0].slice(3, 5), 16) > 175 ? 0.42 : 1.05);
+export const shine = (col) => (parseInt(inks(col)[0].slice(3, 5), 16) > 175 ? 0.42 : 1.05);
 
 // words | second line | colours | fronts it suits | how common | what hangs out over the pavement | letters, see letters.js
+/** What a second line says elsewhere: GROUND.says of the city. Asked only when a board is made: the bundler may run this file before there is a city (on 26 Dec 2026 no street came up because of that). */
+const here = (sub) => GROUND.says[sub] ?? sub;
 const trades = (list) => list.map(([words, sub, cols, on, often, out, faces, menu]) => ({ words: words.split('|'), sub, cols: cols.split(' '), on, often, out, faces: faces.split(' '), menu }));
 const TRADES = trades([
   ['ΦΑΡΜΑΚΕΙΟ', 'φάρμακα · καλλυντικά', 'green green leaf', 'wb', 5, 'cross', 'plain soft tight'],
@@ -63,6 +68,9 @@ const TRADES = trades([
   ['ΦΡΟΝΤΙΣΤΗΡΙΟ|ΞΕΝΕΣ ΓΛΩΣΣΕΣ|ΣΧΟΛΗ ΟΔΗΓΩΝ', '', 'blue yellow orange sky', 'b', 5, '', 'slab comic tight'],
   ['ΑΚΙΝΗΤΑ|ΑΣΦΑΛΕΙΕΣ|ΛΟΓΙΣΤΙΚΟ ΓΡΑΦΕΙΟ|ΤΑΞΙΔΙΑ', '', 'blue teal white', 'wb', 4, '', 'plain thin tech'],
 ]);
+/** And what is common in this city only: GROUND.trades, in the same words. Asked as late as `here`. */
+let mine;
+const city = () => (mine ??= trades(GROUND.trades || []));
 /** What people keep shop with in the parts of town of quarters.js, on top of all that. The last word: what stands outside (see signsMesh in chunk.worker.js). */
 const LOCAL = [
   null,
@@ -168,11 +176,11 @@ export const pick = (a, q) => a[Math.min(a.length - 1, Math.floor(q * a.length))
 
 /** Somebody to keep shop behind a front of sort `on`; r(k) gives its own random numbers, `not` are the trades next door, part: of town. */
 export function trade(on, r, not, part) {
-  const own = LOCAL[part]?.filter((t) => t.on.includes(on) && !not.includes(t)), fit = own?.length && r(16) < 0.78 ? own : TRADES.filter((t) => t.on.includes(on) && !not.includes(t));
+  const fits = (t) => t.on.includes(on) && !not.includes(t), own = LOCAL[part]?.filter(fits), fit = own?.length && r(16) < 0.78 ? own : [...TRADES, ...city()].filter(fits);
   let q = r(1) * fit.reduce((s, t) => s + t.often, 0);
   const t = fit.find((t) => (q -= t.often) < 0) || fit[0], who = pick(FAMILIES, r(2)), a = pick(LETTERS, r(3));
   const word = pick(t.words, r(4)), firm = r(5) < 0.3 ? `Αφοί ${who.slice(0, -1)}` : r(5) < 0.45 ? `${a}. ${who} & Υιοί` : `${a}. ${who}`;
-  const sub = t.sub === '*' ? pick(GIRLS, r(6)) : r(6) < 0.4 ? t.sub : r(6) < 0.85 ? firm : '';
+  const sub = t.sub === '*' ? pick(GIRLS, r(6)) : r(6) < 0.4 ? here(t.sub) : r(6) < 0.85 ? firm : '';
   return { t, word, sub, col: pick(t.cols, r(7)), face: pick(t.faces, r(8)), out: t.out, room: roomOf(word) };
 }
 
@@ -192,9 +200,9 @@ function line(g, text, x, y, size, wide, face, weight = 700) {
 
 /** Paints a board W by H (a pixel is as wide as it is high) at the origin. */
 export function paintBoard(g, W, H, { word, sub, col, look, q = 0.5, face = 'plain' }) {
-  let [back, ink] = COLOURS[col];
+  let [back, ink] = inks(col);
   const font = (look === 2 || look === 4) && LATER.test(face) ? (q < 0.5 ? 'didot' : 'slab') : face, small = CALM.test(font) ? font : 'plain';
-  if (look === 4) back = '#ddd5c2';
+  if (look === 4 && COLOURS[col]) back = '#ddd5c2';
   g.fillStyle = back;
   g.fillRect(0, 0, W, H);
   let x0 = 0;
@@ -220,7 +228,7 @@ export function paintBoard(g, W, H, { word, sub, col, look, q = 0.5, face = 'pla
     g.strokeRect(1.5, 1.5, W - 3, H - 3);
     if (q > 0.6 && !sub) (g.fillStyle = ink), g.fillRect(3, H - 9, W - 6, 5);
   }
-  g.fillStyle = look === 4 ? pick(['#7d2a24', '#27406f', '#2f2c28'], q) : ink;
+  g.fillStyle = look === 4 && COLOURS[col] ? pick(['#7d2a24', '#27406f', '#2f2c28'], q) : ink;
   const mid = x0 + (W - x0) / 2, wide = W - x0 - 18;
   if (sub && W > H * 5.2 && q < 0.65) {
     // the trade on the left, the family on the right
@@ -337,6 +345,18 @@ export function paintPlate(g, S, kind, value) {
   } else if (kind === 9) fill(BLUE), (g.strokeStyle = PALE), (g.lineWidth = S * 0.03), g.beginPath(), g.arc(c, c, c * 0.95, 0, 7), g.stroke(), g.save(), g.translate(c, c), g.rotate(Math.PI * 0.75), shape(PALE, [0, -0.36], [0.23, -0.08], [0.085, -0.08], [0.085, 0.34], [-0.085, 0.34], [-0.085, -0.08], [-0.23, -0.08]), g.restore();
 }
 
+/** Where an avenue leaves the map: yellow, like all that is only there for the time being. */
+export function paintEnd(g, W, H) {
+  const low = H * 0.76;
+  (g.fillStyle = '#15171a'), g.fillRect(0, 0, W, H), (g.fillStyle = '#f2b91d'), g.fillRect(5, 5, W - 10, low - 5);
+  (g.fillStyle = '#15171a'), (g.textAlign = 'center');
+  line(g, 'ΤΕΛΟΣ ΔΡΟΜΟΥ', W / 2, H * 0.32, 38, W - 24, 'plain');
+  line(g, 'Η συνέχεια', W / 2, H * 0.51, 24, W - 24, 'plain', 500), line(g, 'σε επόμενη εργολαβία', W / 2, H * 0.68, 24, W - 24, 'plain', 500);
+  g.save(), g.beginPath(), g.rect(5, low + 4, W - 10, H - low - 9), g.clip(), (g.fillStyle = PALE), g.fillRect(0, low, W, H - low), (g.fillStyle = RED);
+  for (let x = -H; x < W; x += 44) g.beginPath(), g.moveTo(x, H), g.lineTo(x + 22, H), g.lineTo(x + 22 + H - low, low), g.lineTo(x + H - low, low), g.fill();
+  g.restore();
+}
+
 /** The big blue ones: an arrow and a place on each line, Greek above, Latin below. */
 export function paintWay(g, W, H, lines) {
   g.fillStyle = '#ffffff', g.fillRect(0, 0, W, H);
@@ -346,7 +366,7 @@ export function paintWay(g, W, H, lines) {
     const y = 5 + row * k, right = dir === 'r', x = right ? W - 36 : 36, s = right ? 1 : -1;
     g.fillStyle = '#ffffff';
     if (k) g.fillRect(5, y - 1.5, W - 10, 3);
-    g.save(), g.translate(x, y + row / 2), g.rotate(right ? Math.PI / 2 : 0), g.beginPath();
+    g.save(), g.translate(x, y + row / 2), g.rotate(right ? Math.PI / 2 : dir === 'l' ? -Math.PI / 2 : 0), g.beginPath();
     for (const [a, b] of [[0, -25], [17, -5], [6, -5], [6, 25], [-6, 25], [-6, -5], [-17, -5]]) g.lineTo(a, b);
     g.fill(), g.restore();
     g.textAlign = right ? 'right' : 'left';

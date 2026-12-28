@@ -10,6 +10,12 @@ export const SAY = {
   again: ['Πάλι εσείς; Περάστε, περάστε.'],
   go: ['Πάμε, πάμε, προχωράμε!'],
   ran: ['Πού πάτε; Εδώ! Αλκοτέστ!'],
+  // the machine says zero, and it costs something all the same: see FINE in check.js. How much is never said, because it depends on what the driver has
+  fined: ['Μηδέν. Ο πυροσβεστήρας σας όμως έχει λήξει. Θα το γράψω.', 'Μηδέν. Μένει μόνο το παράβολο για το φύσημα.', 'Μηδέν. Μου έλειπε όμως μία κλήση για να σχολάσω.'],
+  belt: ['Μηδέν. Πίσω όμως δεν φοράνε ζώνη. Πληρώνει ο οδηγός.'], // with a passenger
+  smoke: ['Μηδέν αλκοόλ. Το τσιγάρο όμως στο ταξί απαγορεύεται. Θα το γράψω.'],
+  broke: ['Θα σας έγραφα, αλλά βλέπω το ταμείο σας. Περάστε.'], // there is nothing to take
+  gone: ['Πήρα τον αριθμό! Είναι ήδη στο TAXISnet!'], // called after somebody who has not stopped
 };
 /** What a passenger says in the queue: [Greek, English]. */
 export const QUEUE = [

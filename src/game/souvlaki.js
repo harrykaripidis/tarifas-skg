@@ -2,11 +2,11 @@
 // rides nobody needs to be told: some ask for a bite, some want the window open, and one is from the other city.
 import { TALK } from '#talk';
 import { bought, PRICES } from './bought.js';
-import { quiet } from './carols.js';
+import { quiet, THERE } from './carols.js';
 import { open, yesNo } from './workshop.js';
 
-export const NEAR = 16; // metres from the middle of the cab to the spit, or to the door of the shop: across the pavement and whoever has parked there, and a little further along
-const CALLED = 36, AGAIN = 3 * 60; // metres from which somebody who hails walks up to a cab that stands, and seconds that whoever has just refused one is left alone, by all of them
+export const NEAR = 25; // metres from the middle of the cab to the spit, or to the door of the shop: whoever stops for one stops where there is room, which is a few houses further along or in the lane that is not next to the pavement. There are few of these shops, so it is hardly ever by chance; cafés are everywhere, and there it is less (coffee.js)
+const AGAIN = 3 * 60; // seconds that whoever has just refused one is left alone, by all of them
 const FROM = 11, TILL = 4; // hours
 const OFTEN = [0, 0.6, 0.8, 1], SOONEST = 13, END = 180; // how many say something, by how many rides it still smells; seconds into the ride, and metres before its end where nobody begins
 const SLOW = 14, APART = 15 * 60; // m/s, for otherwise it is past before they have said it, and seconds from one tip to the next
@@ -70,53 +70,64 @@ export function may({ money, since, ...now }, has = bought) {
   if (has.bites) return 'has one';
   if (money < PRICES.souvlaki) return 'no money';
   if (since < AGAIN) return 'too soon';
-  return quiet({ ...now, alone: Infinity, hailer: now.hailer < CALLED ? now.hailer : 1e9 });
+  return quiet({ ...now, alone: Infinity }, THERE);
 }
 
 /** With those of this city: in place of the shared one with the same id, and with whatever else that one has. */
 const here = () => { const { remarks: own } = TALK.snack, was = (id) => REMARKS.find((r) => r.id === id); return [...REMARKS.filter((r) => !own.some((o) => o.id === r.id)), ...own.map((o) => ({ ...was(o.id), ...o }))]; };
-/** What this passenger would say, or undefined: of those that fit them what has not been said for longest, and what has to do with a souvlaki that is still there comes first. */
-export function remark(is, said = []) {
-  const last = (r) => said.lastIndexOf(r.id), fits = here().filter((r) => !!r.tourist === !!is.tourist && (r.away === undefined || r.away === !!is.away) && (!r.her || is.woman) && (!r.if || r.if(is)));
+/** What this passenger would say of all this, or undefined: of those that fit them what has not been said for longest, and what has to do with something that is still there comes first. */
+export function choose(list, is, said = []) {
+  const last = (r) => said.lastIndexOf(r.id), fits = list.filter((r) => !!r.tourist === !!is.tourist && (r.away === undefined || r.away === !!is.away) && (!r.her || is.woman) && (!r.if || r.if(is)));
   const least = Math.min(...fits.map(last)), first = fits.filter((r) => last(r) === least), now = first.filter((r) => r.if);
   return (now.length ? now : first)[Math.floor(is.luck * (now.length || first.length))];
 }
+export const remark = (is, said) => choose(here(), is, said);
 
-/** Part of Fares. R.smells: how many rides it still smelled when they got in, R.smelled: when they said something about it, or -1 if they will not. */
+/** Part of Fares. R.smells: how many rides it still smelled when they got in, R.smelled: when they said something about it, or -1 if they will not. bougatsa.js has another of them, for what that leaves behind. */
 export class Smell {
+  what = 'souvlaki';
+  trace = 'smells';
+  tips = TIPS;
+  shops = ['souvlaki', 'grill']; // the last yes at a grill, and the last no
   constructor(fares) {
     this.f = fares;
   }
+  get rides() { return bought.smells; }
+  get left() { return bought.bites; }
+  get ahead() { return this.f.g.street?.grills.ahead; }
+  air() { bought.air(); }
+  take(n) { bought.bite(n); }
+  pick(is) { return remark(is, bought.said); }
   /** Somebody has got in, and has a nose. */
   board(R) {
-    R.smells = bought.smells;
-    bought.air();
+    R[this.trace] = this.rides;
+    this.air();
   }
   /** d: metres to the destination. */
   update(R, d) {
-    const { f } = this;
-    if (!R.smells) return this.tip(R, d);
-    if (R.smelled || !R.smells || R.t < SOONEST || d < END || (bought.nuts && !R.nut) || f.workshop.waits(R, d) || !open(f, R)) return;
-    if (R.nut > 0 || R.admired || Math.random() > OFTEN[Math.min(R.smells, OFTEN.length - 1)]) return void (R.smelled = -1); // one thing in the cab is enough for a ride
-    const r = remark({ tourist: R.tourist, away: R.person?.away, old: R.p.old, woman: R.p.woman, left: bought.bites, tree: bought.has.has('tree'), luck: Math.random() }, bought.said);
+    const { f } = this, rides = R[this.trace];
+    if (!rides) return this.tip(R, d);
+    if (R.smelled || R.t < SOONEST || d < END || (bought.nuts && !R.nut) || f.workshop.waits(R, d) || !open(f, R)) return;
+    if (R.nut > 0 || R.admired || Math.random() > OFTEN[Math.min(rides, OFTEN.length - 1)]) return void (R.smelled = -1); // one thing in the cab is enough for a ride
+    const r = this.pick({ tourist: R.tourist, away: R.person?.away, old: R.p.old, woman: R.p.woman, left: this.left, tree: bought.has.has('tree'), luck: Math.random() });
     if (!r) return void (R.smelled = -1);
     R.smelled = R.t;
     bought.heard(r.id);
     f.say(...r.say);
     if (!r.answers) return (R.mood += r.mood || 0), this.note(r);
-    R.ask = yesNo('souvlaki', r.answers.map(([mine, reply, mood, bites], i) => [mine, [reply], mood, () => (bites && bought.bite(bites), this.note(r, !i))]), AGREE);
+    R.ask = yesNo(this.what, r.answers.map(([mine, reply, mood, bites], i) => [mine, [reply], mood, () => (bites && this.take(bites), this.note(r, !i))]), AGREE);
   }
-  /** Nobody stops at a grill who does not know that one can. */
+  /** Nobody stops there who does not know that one can. */
   tip(R, d) {
-    const { f } = this, { car, clock, street } = f.g, k = TIPS.findIndex((_, i) => !bought.said.includes('tip' + i));
-    if (R.smelled || k < 0 || R.tourist || R.t < SOONEST || d < END || f.money < PRICES.souvlaki || car.v > SLOW || bought.called.souvlaki !== undefined || bought.called.grill !== undefined || bought.since('tip', clock.now) < APART) return;
-    if ((bought.nuts && !R.nut) || f.workshop.waits(R, d) || !open(f, R) || !street?.grills.ahead) return;
+    const { f, tips, what, shops } = this, { car, clock } = f.g, id = (k) => (what === 'souvlaki' ? 'tip' : what) + k, k = tips.findIndex((_, i) => !bought.said.includes(id(i)));
+    if (R.smelled || k < 0 || R.tourist || R.t < SOONEST || d < END || f.money < PRICES[what] || car.v > SLOW || shops.some((s) => bought.called[s] !== undefined) || bought.since('tip', clock.now) < APART) return;
+    if ((bought.nuts && !R.nut) || f.workshop.waits(R, d) || !open(f, R) || !this.ahead) return;
     R.smelled = R.t;
-    bought.call('tip', clock.now), bought.heard('tip' + k);
-    f.say(...TIPS[k]);
-    this.note({ id: 'tip' + k });
+    bought.call('tip', clock.now), bought.heard(id(k));
+    f.say(...tips[k]);
+    this.note({ id: id(k) });
   }
   note(r, yes) {
-    this.f.g.record.note('smell', { of: r.id, ...(yes !== undefined && { yes }), left: bought.bites });
+    this.f.g.record.note('smell', { of: r.id, ...(yes !== undefined && { yes }), left: this.left });
   }
 }

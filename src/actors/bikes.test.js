@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { file } from './makes.js';
+import { MOTOS, motoOf, schemeOf } from './motos.js';
+import { readBike } from './plates.js';
+
+const head = (id, v) => { const b = readFileSync(new URL(`../../public/${file(id, v)}`, import.meta.url)); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); };
+
+test('every motorbike can be met, and food comes only on the small ones', () => {
+  const n = new Set(), food = new Set();
+  for (let no = 0; no < 1024; no++) n.add(motoOf(no)), food.add(motoOf(no, true));
+  assert.equal(n.size, MOTOS.length);
+  assert.ok([...food].every((i) => MOTOS[i].box));
+  assert.equal(food.size, MOTOS.filter((m) => m.box).length);
+});
+test('all versions of every motorbike are there, and lighter the further away they are seen', () => {
+  const most = [11500, 4200, 2100, 850];
+  for (const { id } of MOTOS) for (const v of [0, 1, 2, 3]) {
+    assert.ok(existsSync(new URL(`../../public/${file(id, v)}`, import.meta.url)), `${id} ${v}: node tools/bikes.mjs ${id}`);
+    const { index } = head(id, v);
+    assert.ok(index[1] / 3 < most[v], `${id} ${v}: ${index[1] / 3} triangles`);
+  }
+});
+test('the plainest version says what they are painted like and where one sits', () => {
+  for (const { id } of MOTOS) {
+    const { schemes, fit } = head(id, 3);
+    assert.ok(schemes.length > 1 && schemes.every((s) => s.length === schemes[0].length && s.length <= 12), id);
+    const { seat, grip, rack } = fit;
+    assert.ok(seat[1] > 0.7 && seat[1] < 1, `${id}: a seat at ${seat}`);
+    assert.ok(grip[0] - seat[0] > 0.2 && grip[0] - seat[0] < 0.7 && grip[1] > 0.9 && grip[1] < 1.25, `${id}: hands at ${grip}, a seat at ${seat}`);
+    assert.ok(rack[0] < seat[0] - 0.3 && rack[1] > 0.55, `${id}: a rack at ${rack}`);
+    const seen = new Set(Array.from({ length: 1024 }, (_, no) => schemeOf(no, schemes.length)));
+    assert.equal(seen.size, schemes.length, id);
+  }
+});
+test('a motorbike has three letters and three figures', () => {
+  for (let no = 0; no < 1024; no++) assert.match(readBike(no), /^[ABEZHIKMNOPTYX]{3} [1-9]\d\d$/);
+});
+test('a motorbike that did not come leaves its place on the pavement to another, and its colours are to be had', async () => {
+  Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: () => null, setItem() {} }, location: { search: '' }, document: { createElement: () => ({ getContext: () => null }) } });
+  const { Bikes } = await import('./bikes.js');
+  for (const gone of [[0], [MOTOS.length - 1], [...MOTOS.keys()].slice(1)]) {
+    const all = new Bikes(MOTOS.map((m, i) => (gone.includes(i) ? undefined : { ...m, schemes: head(m.id, 3).schemes })));
+    for (let no = 0; no < 1024; no++) {
+      const i = all.parked(no);
+      assert.ok(!gone.includes(i) && (i === motoOf(no) || gone.includes(motoOf(no))));
+      assert.ok([...all.dress(i, no).toArray(), ...all.tint(i, no).toArray()].every(Number.isFinite));
+    }
+  }
+});
+test('every number in their shader is one that a graphics card can read', async () => {
+  const { Bikes } = await import('./bikes.js');
+  let s;
+  new Bikes([]).coat({ lit: (name, material, change) => change((s = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>' })) }, null, { rows: 40, width: 1024 });
+  assert.match(s.fragmentShader, /badgeOf/);
+  assert.doesNotMatch(s.vertexShader + s.fragmentShader, /Infinity|NaN|undefined/);
+});
+test('no part of a motorbike is taken for the gap between two doors, or its wheels would come off', async () => {
+  globalThis.fetch = async (url) => new Response(readFileSync(new URL(`../../public/${String(url).replace(/^.*?cars/, 'cars').replace(/\?.*/, '')}`, import.meta.url)));
+  const { first } = await import('./models.js');
+  for (const m of await first(MOTOS)) {
+    m.wear(0), await m.finer(0);
+    for (const { attributes: { hubs } } of [m.plain, m.worn[0].g]) {
+      const met = new Set();
+      for (let i = 0; i < hubs.count; i++) met.add([hubs.getX(i), hubs.getY(i), hubs.getZ(i)].map((v) => ((v * 32767) / 8192).toFixed(2)).join());
+      assert.ok(met.delete('0.00,0.00,0.00') && met.size === 2 && [...met].every((h) => /^-?0\.\d+,0\.[23]\d,-?0\.00$/.test(h)), `${m.id}: ${[...met].join(' and ')}`);
+    }
+  }
+});

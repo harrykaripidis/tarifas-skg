@@ -1,13 +1,14 @@
 // An alcohol test as one sees it: a police car half on the pavement, cones, and for every lane one officer who closes it with a lit baton and one
-// who comes to the driver's window. Where and when is in src/game/check.js, how the other cars queue there in flow.js. Nobody is ever caught, fined
-// or kept: whoever drives on is only shouted at.
+// who comes to the driver's window. Where and when is in src/game/check.js, how the other cars queue there in flow.js. The machine always says zero,
+// but some of those who blow are fined for something else, and whoever drives through always is. It is money of the game, and never more than half of what they have.
 import * as THREE from 'three';
 import { TALK } from '#talk';
+import { skull } from '../actors/body.js';
 import { sink, walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { U } from '../world/materials.js';
 import { beware } from '../game/carols.js';
-import { QUEUE, SAY, VOICES } from '../game/check.js';
+import { fine, QUEUE, SAY, SHARE, SPILL, VOICES } from '../game/check.js';
 import { BUS, HALF, LENS, POLICE } from '../game/flow.js';
 import { christmas } from '../game/season.js';
 import { Kit } from './kit.js';
@@ -20,6 +21,9 @@ const ASIDE = 1.42, WINDOW = -1.5; // metres from the middle of a lane to who cl
 const SHUT = 0.64, OPEN = 1; // how high an arm is: straight out to the side with the baton, or up and waving
 const LATE = 5; // seconds that they wait until nobody else is talking
 const REST = 12 * 60; // seconds: whoever comes by again within that is waved through
+const SHOUT = 2.4; // seconds from the shout after somebody who does not stop until the fine: the shout is over then, and there was time to brake
+const LINE = 1.3, BESIDE = 3; // metres past the line from which on somebody has not stopped at it, and from the edge of the street to where they still count: over the pavement is no way round
+const CREEP = 4; // metres past the line at which somebody who rolls by at a walk has not stopped either
 const pick = (l, was) => { const left = l.filter((s) => !was.includes(s)), s = (left.length ? left : l)[Math.floor(Math.random() * (left.length || l.length))]; was.push(s); return s; };
 
 // ---------------------------------------------------------------- models
@@ -88,7 +92,7 @@ export class Police {
     const spot = this.park(o);
     if (spot) {
       const { x, z, h, s, u, v } = spot;
-      p.car = { x, z, h, v: 0, kind: 0, look: POLICE, len: LENS[0], hw: HALF[0], paint: WHITE, lights: 1, brake: 0, blink: 2, spin: 0, post: -0.09 * s };
+      p.car = { x, z, h, v: 0, kind: 0, look: POLICE, len: LENS[0], hw: HALF[0], paint: WHITE, lights: 1, brake: 0, blink: 2, post: -0.09 * s };
       g.traffic.posts.push(p.car);
       if (!few) this.officer(p, 8, u - 3.1, v + 0.3 * s, back + 0.5 * s, null);
     }
@@ -104,7 +108,7 @@ export class Police {
   park(o) {
     const { nav } = this.g, { e, dir } = o;
     for (const s of e.one ? [1, -1] : [1]) {
-      const P = e.sides[s * dir > 0 ? 0 : 1], v = s * (e.hw + 0.32), kerb = s * dir > 0 ? e.kerbside : 0;
+      const P = e.sides[s * dir > 0 ? 0 : 1], v = s * (e.hw + 0.32), kerb = s * dir > 0 ? e.kerbside : e.kerbleft;
       if (!P || P[3] < 1.3 || kerb) continue;
       for (let k = 0; k < 44; k++) {
         const u = k < 22 ? 7 + k / 2 : 13 - k;
@@ -148,10 +152,11 @@ export class Police {
     for (const l of p.lanes) {
       let at = null, go = p.over;
       for (const a of all) {
-        if (Math.abs(a.v - l.v) > 1.7 || a.tail > 3.5) continue;
-        const moves = a.m === car ? this.done.has(o.id) && a.front > -9 : a.front > -0.7 && Math.abs(a.m.v) > 0.6;
+        const own = a.m === car, late = own && !this.done.has(o.id); // our own cab may have stopped a little too late
+        if (Math.abs(a.v - l.v) > 1.7 || (a.tail > 3.5 && !late)) continue;
+        const moves = own ? this.done.has(o.id) && a.front > -9 : a.front > -0.7 && Math.abs(a.m.v) > 0.6;
         if (moves || (a.m.kind >= BUS && a.front > -16)) go = true;
-        else if (a.front > -5 && a.front < 2 && Math.abs(a.m.v) < 0.5 && !(at?.front > a.front)) at = a;
+        else if (a.front > -5 && a.front < (late ? SPILL + 1 : 2) && Math.abs(a.m.v) < 0.5 && !(at?.front > a.front)) at = a;
       }
       l.open = go ? 0.7 : Math.max(0, l.open - dt);
       l.stop.wave += ((l.open > 0 ? OPEN : SHUT) - l.stop.wave) * Math.min(1, dt * 5);
@@ -189,7 +194,7 @@ export class Police {
     walk(w, dt);
     w.y = city.H(w.x, w.z) + (nav.offRoad(w.x, w.z) ? 0.14 : 0);
     const k = w.look.size, y = w.y + sink(w) * k, hc = Math.cos(w.h), hs = Math.sin(w.h), put = (it, a, up, b, more) => { Object.assign(it, { x: w.x + (hc * a - hs * b) * k, y: y + up * k, z: w.z + (hs * a + hc * b) * k, h: w.h, ...more }), things.set(it); };
-    put(w.cap, 0, 0, 0);
+    put(w.cap, skull(w.look.kind[0]), 0, 0);
     if (!w.it) return;
     if (w.tool === 'meter') return put(w.it, 0.45, 1.23, 0);
     // the hand is where the shader of people.js swings it
@@ -214,30 +219,45 @@ export class Police {
 
   // ---- our own cab
   follow(p, own, lane, all, active, dt) {
-    const { car, fares } = this.g, { o } = p, v = Math.abs(car.v), done = this.done.has(o.id), was = p.front;
-    p.front = own?.front;
+    const { car, fares } = this.g, { o } = p, v = Math.abs(car.v), done = this.done.has(o.id);
     if (this.visit?.p === p) return this.talk(own, dt);
-    if (!own || !active) return;
-    const within = Math.abs(own.v - lane.v) < 2.6;
+    if (p.fled && !done && (p.fled += dt) > SHOUT && (!own || own.front > SPILL)) return this.flee(p, { ran: true });
+    if (!own) p.came = false; // they have turned back, which is allowed
+    if (!own || (!active && !p.fled)) return;
+    const within = Math.abs(own.v - lane.v) < 2.6, front = own.front;
     if (done) {
-      if (within && own.front > -6 && own.front < 3 && v < 0.4 && !p.told && (p.idle = (p.idle ?? 0) + dt) > 7) (p.told = true), this.say(p, 'go', 0.8);
+      if (within && front > -6 && front < 3 && v < 0.4 && !p.told && (p.idle = (p.idle ?? 0) + dt) > 7) (p.told = true), this.say(p, 'go', 0.8);
       return;
     }
-    if (within && own.front > 1.3 && was < 1.3 && v > 1.2) {
-      // they did not stop: that costs them nothing but the shame
-      this.done.add(o.id), this.st.sounds.whistle(lane.stop.x, lane.stop.z), this.say(p, 'ran', 0.9);
-      return this.g.record.note('check', { ran: true });
-    }
-    if (!within || own.front < -70 || own.front > 1.3) return;
+    if (front < LINE) p.came ||= Math.abs(own.v) < o.e.hw + BESIDE;
+    else if (!p.came) return; // out of a side street behind the line, or there before the police were
+    // a shout first, and the passenger is quiet: whoever stops at that is tested like anybody else
+    else if ((v > 1.2 || front > CREEP) && !p.fled) (p.fled = dt), (fares.hush = Math.max(fares.hush, SHOUT + 0.5)), this.st.sounds.whistle(lane.stop.x, lane.stop.z), this.say(p, 'ran', 0.9);
+    if (!p.fled && !within) return;
     if (v < 1.5 || p.waits) (this.near = o), (p.waits = (p.waits ?? 0) + dt);
     if (p.waits > 2 && !p.seen && fares.ride && fares.hush < -0.7 && !fares.turning && !fares.talk.busy && !fares.queue.length) (p.seen = true), this.passenger();
-    const first = !all.some((a) => a !== own && Math.abs(a.v - own.v) < 1.6 && a.front > own.front && a.tail < 1.5);
-    this.still = v < 0.35 && first && own.front > -5 ? this.still + dt : 0;
-    if (this.still > 0.7) (this.still = 0), (this.visit = { p, step: 'come', t: 0, waits: p.waits ?? 0 });
+    const first = !all.some((a) => a !== own && Math.abs(a.v - own.v) < 1.6 && a.front > front && a.tail < 1.5);
+    this.still = v < 0.35 && first && front > -5 ? this.still + dt : 0;
+    if (this.still > 0.7) (this.still = 0), (this.visit = { p, step: 'come', t: 0, waits: p.waits ?? 0, far: Math.max(front, LINE) + 1.1 });
+  }
+  /** They have not stopped, or have not waited for the machine: somebody has written down their number. */
+  flee(p, how) {
+    const more = this.charge('Πρόστιμο, δεν σταματήσατε');
+    this.done.add(p.o.id), this.st.sounds.whistle(p.o.x, p.o.z);
+    if (more.fine) this.say(p, 'gone', 0.9);
+    this.g.record.note('check', { ...how, ...more });
+  }
+  /** Takes the fine, if there is anything to take. Returns it for the notes. */
+  charge(why) {
+    const { fares, hud } = this.g, euros = fine(fares.money);
+    if (!euros) return {};
+    (fares.money -= euros), fares.save(), hud.stats(fares), hud.toast(`${why}: −${euros} €`, 4);
+    return { fine: euros };
   }
   /** The passenger sees it too. Where they can be answered it is part of the conversation: see `saw` in talk.js. */
   passenger() {
     const { fares } = this.g, [el, en] = pick(QUEUE, this.said), time = performance.now();
+    if (fares.ride.p.guest || fares.ride.host) return; // they have their own things to say
     if (fares.talk.on) this.st.sights.push({ el, en, theme: 'check', time });
     else fares.tell([[el, en]]);
   }
@@ -245,7 +265,7 @@ export class Police {
     const V = this.visit, { p } = V, { car, fares, sound, clock, record } = this.g, R = fares.ride, T = fares.talk;
     V.t += dt;
     this.near = p.o;
-    if (!own || own.front > 2.4) return this.st.sounds.whistle(p.o.x, p.o.z), this.say(p, 'ran', 0.9), this.finish(V, { left: true });
+    if (!own || own.front > V.far) return (this.visit = null), this.flee(p, { secs: Math.round(V.waits), left: true });
     const others = T.busy || !!fares.asking || sound.left > 0.1 || fares.hush > 0.3;
     if (V.step === 'come') {
       if (others && V.t < LATE) return;
@@ -258,9 +278,18 @@ export class Police {
     if (!V.quiet) fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
     if (V.step === 'greet' && V.t > 0.2) return (V.step = 'blow'), (V.t = 0), this.blow(car);
     if (V.step === 'blow' && V.t > 2.6) {
-      if (!V.quiet) this.say(p, (R?.hits ?? 0) > 2 ? 'dents' : christmas(clock.now) && Math.random() < 0.35 ? 'feast' : 'zero');
-      this.finish(V, {});
+      V.caught ??= Math.random() < SHARE;
+      if (V.caught && V.quiet && others && V.t < 2.6 + LATE) return; // that they have to hear
+      const more = V.caught ? this.charge('Πρόστιμο') : {}, dear = !V.caught ? '' : more.fine ? this.reason(R) : 'broke';
+      if (dear || !V.quiet) this.say(p, dear || ((R?.hits ?? 0) > 2 ? 'dents' : christmas(clock.now) && Math.random() < 0.35 ? 'feast' : 'zero'));
+      this.finish(V, more);
     }
+  }
+  /** What they are fined for, since it is not for drinking: what is true at the moment, if anything is. */
+  reason(R) {
+    const { smoker } = this.g.cabin;
+    if (smoker?.on && !smoker.cigar) return 'smoke';
+    return R && !R.p.guest && !R.host && Math.random() < 0.35 ? 'belt' : 'fined';
   }
   finish(V, more) {
     this.done.add(V.p.o.id), (this.last = this.g.clock.now), (this.visit = null);

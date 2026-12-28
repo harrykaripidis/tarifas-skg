@@ -13,10 +13,10 @@ const LOCK = 270550; // a number of our own, for the database
 /** Whether one is of the finer kind. A web from before there were two leaves that out when somebody pays, but not how much it was. */
 export const FINER = sql<boolean>`(${passes.fine} or (${passes.kind} = 'paid' and ${passes.cents} = ${CENTS}))`;
 
-/** A pass that somebody has. code: the one that takes it to another browser. left: how many milliseconds of its own. until: when those are over, with all that comes before them. */
-export type Own = { id: string; code: string | null; paid: boolean; fine: boolean; day: string; left: number; until: number };
+/** A pass that somebody has. once: nobody paid for it, and its answers are counted in all and not by the day. code: the one that takes it to another browser. left: how many milliseconds of its own. until: when those are over, with all that comes before them. */
+export type Own = { id: string; code: string | null; paid: boolean; once?: true; fine: boolean; day: string; left: number; until: number };
 export const own = (p: Omit<typeof passes.$inferSelect, 'fine'> & { fine: boolean }, left: number): Own => // where an older version moved or took back what stood before it, there may seem to be more
-  ({ id: p.id, code: p.kind === 'prize' ? p.mine : p.code, paid: p.kind === 'paid', fine: p.fine, day: p.createdAt.toISOString().slice(0, 10), left: Math.min(left, p.hours * HOUR), until: +(p.until || 0) });
+  ({ id: p.id, code: p.kind === 'prize' ? p.mine : p.code, paid: p.kind === 'paid', ...((p.kind === 'referral' || p.kind === 'rider') && { once: true as const }), fine: p.fine, day: p.createdAt.toISOString().slice(0, 10), left: Math.min(left, p.hours * HOUR), until: +(p.until || 0) });
 
 /** Whatever changes a pass does it in here, one after the other for everybody: what one is good for depends on the others, and somebody may pay twice in the same second. The city looks at once. now: by the clock of the database. */
 export async function alone<T>(work: (t: Tx, now: number) => Promise<T>): Promise<T> {
@@ -59,6 +59,8 @@ export async function lay(t: Tx, player: string | null, all: Own[], now: number,
 /** Whatever is good now is good for so many minutes more. What waits behind another one moves with it, and keeps its own hours. */
 export const longer = (t: Tx, minutes: number, now: number) => t.update(passes).set({ until: sql`${passes.until} + ${minutes}::int * interval '1 minute'` }).where(and(isNull(passes.refundedAt), gt(passes.until, new Date(now))));
 
+/** Under which name it is counted in `usage` that a pass goes to another browser by its code, day by day and for each by itself (claim() in lib/pay.ts). Nothing in it says who, but the id of a payment opens the pass, so nobody gets to see it. */
+export const MOVED = 'moved:';
 /** The one whose code the menu shows, «για άλλη συσκευή». It stands for everything they have: whoever types it in somewhere else has all of it there. The last that was paid for, or else the last. */
 export const main = (all: Own[]) => all.findLast((p) => p.paid) || all.at(-1)!;
 
@@ -66,7 +68,7 @@ export const main = (all: Own[]) => all.findLast((p) => p.paid) || all.at(-1)!;
 export async function hold(players: string[]) {
   const now = Date.now();
   return new Map([...(await each(await db(), players, now))].map(([player, all]): [string, Paid] => [player, {
-    id: main(all).id, code: main(all).code, until: all.at(-1)!.until, fine: all.findLast((p) => p.fine)?.until || 0, free: !all.some((p) => p.paid), pots: all.map((p) => ({ id: p.id, day: p.day, free: !p.paid })), at: now,
+    id: main(all).id, code: main(all).code, until: all.at(-1)!.until, fine: all.findLast((p) => p.fine)?.until || 0, free: !all.some((p) => p.paid), pots: all.map((p) => ({ id: p.id, day: p.day, free: !p.paid, ...(p.once && { once: p.once }) })), at: now,
   }]));
 }
 /** The same for one of them, or null. */

@@ -84,8 +84,31 @@ test('where the first door has no way out she takes the next, and at the glass s
   near.f.answers.give(0, 'key'), near.go(20);
   assert.deepEqual([near.cup.fills, near.her.who, near.put.size], [[true], [], 0]);
 });
-test('she stays inside while the cup is nearly full, with a passenger, too far away, without money or where there is no way', () => {
-  for (const [more, why] of [[{ money: 4 }, 'no money'], [{ state: 'ride', ride: {} }, 'a passenger'], [{ u: 16 }, 'too far'], [{ level: 0.7, red: () => true }, 'a light'], [{ hail: [{ x: 110, z: 60 }] }, 'somebody hails'], [{ room: () => false }, 'no room']]) {
+const RIDE = { t: 60, p: { voice: 'chrysa' }, dest: { x: 900, z: 50, px: 900, pz: 50 } }; // somebody in the back, with half an hour's walk to go
+test('with a passenger she comes as well, once the cab stands there on purpose, also close to a turn or while somebody waves further on', () => {
+  for (const more of [{ state: 'ride', ride: RIDE }, { hail: [{ x: 125, z: 50 }] }]) {
+    const s = street(more);
+    Object.defineProperty(s.f, 'turning', { value: true });
+    s.go(3), assert.equal(s.her.who.length, more.ride ? 0 : 1, 'a stop on the way is none for her');
+    s.go(2), assert.ok(s.her.step === 'come' && s.f.hush > -0.7, 'and nobody in the back begins to chat while she is on her way');
+    s.go(9), assert.equal(s.her.step, 'ask', Object.keys(more)[0]);
+    s.f.answers.give(0, 'key'), assert.deepEqual([s.f.money, s.cup.fills], [15, [true]]);
+  }
+  let queue = true;
+  const s = street({ state: 'ride', ride: RIDE, stuck: () => queue });
+  s.go(30), assert.equal(s.her.who.length + s.notes.length, 0, 'in a queue or at a light nobody has stopped for her');
+  (queue = false), s.go(12), assert.equal(s.her.step, 'ask');
+  s.go(1, 6), assert.equal(s.notes.at(-1)[1].left, true, 'and the ride goes on');
+});
+test('after no answer she tries again at the next café, after a no only three minutes later', () => {
+  for (const [no, asked] of [[() => {}, 2], [(s) => s.f.answers.give(1, 'key'), 1]]) {
+    const s = street();
+    s.go(12), no(s), s.go(20), assert.equal(s.notes.length, 1);
+    s.go(7, 6), s.go(7, -6), s.go(12), assert.equal(s.seen.filter(Boolean).length, asked);
+  }
+});
+test('she stays inside while the cup is nearly full, too far away, without money or where there is no way', () => {
+  for (const [more, why] of [[{ money: 4 }, 'no money'], [{ u: 16 }, 'too far'], [{ level: 0.7, red: () => true }, 'a light'], [{ state: 'ride', ride: { ...RIDE, quits: {} } }, 'a passenger who wants to get out'], [{ room: () => false }, 'no room']]) {
     const s = street(more);
     s.go(25), assert.equal(s.her.who.length + s.notes.length, 0, why);
   }

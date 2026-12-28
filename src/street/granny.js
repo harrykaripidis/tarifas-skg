@@ -90,7 +90,7 @@ export class Grannies {
     const { places, things } = this.st, out = [];
     for (const { x, z, h, n } of chosen(c.d.seats, c.d.solid)) {
       if (!places.clear(x, z, 0.32, 0.3) || !places.nav.offRoad(x, z)) continue;
-      const y = places.y(x, z), a = h + 0.3 * (rnd(n, 8) - 0.5), chair = things.put('plastic', x, y, z, a, { tint: PLASTIC[Math.floor(rnd(n, 9) * PLASTIC.length)], blob: [0.75, 0.7], far: 85 });
+      const y = places.y(x, z), a = h + 0.3 * (rnd(n, 8) - 0.5), chair = things.spare('plastic', x, y, z, a, { tint: PLASTIC[Math.floor(rnd(n, 9) * PLASTIC.length)], blob: [0.75, 0.7], far: 85 });
       if (chair) places.spot(c, x, z, 0.34), out.push({ x, y, z, h: a, n, chair, turn: 0 });
     }
     return out;

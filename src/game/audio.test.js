@@ -83,7 +83,7 @@ test('the cassette goes round, and on where it was stopped, however many station
   const made = [];
   globalThis.Audio = class { currentTime = 0; constructor() { made.push(this); } play() { return Promise.resolve(); } pause() {} load() { this.currentTime = 0; } removeAttribute() {} };
   try {
-    const s = new Sound(), at = STATIONS.findIndex((st) => st.by), told = [];
+    const s = new Sound(), at = STATIONS.findIndex((st) => st.tape), told = [];
     Object.assign(s, { ctx: { currentTime: 0 }, burst() {} });
     const dial = (to) => (s.dial((st) => told.push(st?.name), to), clearTimeout(s.lateT), made.at(-1));
     const first = dial(at);

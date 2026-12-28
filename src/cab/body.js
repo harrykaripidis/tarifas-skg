@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { EYE, WING } from './cabin.js';
 import { glassMaterial } from './glass.js';
-import { curve, lerp, oval, panel, puff, rbox, skin, sm, stuff, sweep, tube, V } from './kit.js';
+import { curve, lerp, oval, panel, plain, puff, rbox, skin, sm, sweep, tube, V } from './kit.js';
 import { buildWipers } from './wipers.js';
 
 const wb = (z) => [1.03 - z * z * 0.19, 0.905, z]; // base of the windscreen
@@ -85,6 +85,7 @@ export function* buildBody(cab, { add, facing }) {
     m.renderOrder = -10; // drawn first: bonnet and cabin go on top
     m.userData.loose = true;
     cab.hideRear.push(m);
+    return m;
   };
   const grid = Array.from({ length: WR + 1 }, (_, r) => Array.from({ length: WN }, (_, c) => onScreen((c / (WN - 1)) * 2 - 1, r / WR)));
   pane(skin(grid), true);
@@ -124,14 +125,15 @@ export function* buildBody(cab, { add, facing }) {
   out(skin([[-0.004, 0.905], [0.012, 0.88], [0.02, 0.78]].map(([d, y]) => Z(0.8, 13).map((z) => [wb(z)[0] + d, y, z]))), M.void);
   for (const s of [-1, 1]) out(skin([0.3, 0.7, 0.97].map((x) => [[0.93, 0.783], [0.8, 0.8], [0.3, 0.8]].map(([y, z]) => [x, y, s * z]))), M.void);
   cab.wipers = buildWipers(S, M.wiper, cab.screenAt);
-  for (const { at } of [cab.wipers[0], cab.wipers[2]].map((m) => m.userData)) {
+  for (const at of cab.wipers.spindles) {
     const p = cab.screenAt(at[0], at[1]).addScaledVector(V(0.56, 0.83, 0), 0.034), g = facing(p.x, p.y, p.z, 1.05);
     out(new THREE.CylinderGeometry(0.0125, 0.017, 0.03, 20).rotateX(Math.PI / 2), M.wiper, 0, 0, -0.012, g);
     out(puff(0.0115, 0.0115, 0.006, 0.8, 1, 16, 8), M.wiper, 0, 0, 0.006, g);
   }
 
   for (const s of [-1, 1]) {
-    pane(skin(Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => onSide(s, 0.88, -0.42, 0.185, -0.4, c / 8, r / 8)))), false, s < 0 ? cab.window : SHUT);
+    const front = pane(skin(Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => onSide(s, 0.88, -0.42, 0.185, -0.4, c / 8, r / 8)))), false, s < 0 ? cab.window : SHUT);
+    if (s < 0) cab.pane = front; // the driver's
     pane(skin(Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => onSide(s, -0.5, -1.32, -0.48, -1.05, c / 8, r / 8)))), false);
 
     yield;
@@ -202,7 +204,7 @@ export function* buildBody(cab, { add, facing }) {
     head.add(gm);
     out(rbox(0.2, 0.124, 0.02, 0.009, 4), M.rubber, 0, 0, -0.012, gm);
     out(panel(0.186, 0.11, 0.026), cab.mirrorMaterial(s), 0, 0, 0.0012, gm);
-    out(rbox(0.012, 0.012, 0.07, 0.005), stuff({ color: 0xe06a10, roughness: 0.2, clearcoat: 1 }), 0.092, 0.01, s * 0.05, head);
+    out(rbox(0.012, 0.012, 0.07, 0.005), plain({ color: 0xe06a10, roughness: 0.2, clearcoat: 1 }), 0.092, 0.01, s * 0.05, head);
   }
   roof(cab, add, M);
 
@@ -285,5 +287,5 @@ function roof(cab, add, M) {
     add(new THREE.CylinderGeometry(0.0045, 0.0045, 0.07, 12).rotateX(Math.PI / 2), M.plastic, 0.075, 0.004, s * 0.2, v);
   }
   add(rbox(0.15, 0.022, 0.1, 0.01, 4), M.pillar, 0.13, 1.42, 0);
-  for (const s of [-1, 1]) add(rbox(0.04, 0.004, 0.034, 0.002), stuff({ color: 0xdfdccf, roughness: 0.3, clearcoat: 1 }), 0.12, 1.4085, s * 0.024);
+  for (const s of [-1, 1]) add(rbox(0.04, 0.004, 0.034, 0.002), plain({ color: 0xdfdccf, roughness: 0.3, clearcoat: 1 }), 0.12, 1.4085, s * 0.024);
 }

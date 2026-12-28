@@ -2,17 +2,18 @@
 // windows, doors, lamps and lettering drawn per pixel. One material for all of them, so that there is only one more program to build.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LOOK } from '#look';
 import { FROM, LINES } from '../game/lines.js';
 import { PEEL } from '../world/grain.js';
 import { spent } from '../world/photo.js';
 import { curve, puff, rbox, skin, sm, soften } from '../cab/kit.js';
 import { AMBER, dress, rail } from './coat.js';
 import { PLATE_GLSL, UNMOUNT, letters } from './plates.js';
-import { TURNS } from './sway.js';
-import { ELDER } from '../level.js';
+import { BLURRED, TURNS } from './sway.js';
+import { PLATES } from '../level.js';
 
-// The lowest row of the texts is that of the number plates. A phone that cannot be trusted with them (ELDER) has none, and grey ones
-const MORE = ELDER ? 0 : 1, NO = MORE ? { type: 'vec3', take: `${UNMOUNT} vHub.z = plateNo;` } : { type: 'vec2', take: 'vPaint = iPaint;' };
+// The lowest row of the texts is that of the number plates. A machine that goes without them (level.js) has none, and grey ones
+const MORE = PLATES ? 1 : 0, NO = MORE ? { type: 'vec3', take: `${UNMOUNT} vHub.z = plateNo;` } : { type: 'vec2', take: 'vPaint = iPaint;' };
 const numbers = (y, grey) => (MORE ? `if (plate > .01) base = mix(base, plateOf(tText, uRows + 1., vHub.z, face - vec2(0., ${y}), fx, fy), plate);` : `base = mix(base, ${grey}, plate);`);
 const DARK = [0.012, 0.013, 0.015], GREY = [0.1, 0.104, 0.11];
 // what a surface is: 0 plain, 1 the poles of a trolley, 2 what a trolley has on its roof, 3 a wheel with holes in it, 4 a lamp on the roof,
@@ -104,18 +105,15 @@ function refuse(level) {
 }
 export const SHAPES = { bus, lorry, refuse };
 
-// What is written on them: lines of the city, and firms that do not exist. Buses, trolleys, coaches, lorries.
-const BUSES = ['040 ΠΕΙΡΑΙΑΣ - ΣΥΝΤΑΓΜΑ', '550 ΚΗΦΙΣΙΑ - Π. ΦΑΛΗΡΟ', '608 ΓΑΛΑΤΣΙ - ΑΚΑΔΗΜΙΑ', '230 ΑΚΡΟΠΟΛΗ - ΖΩΓΡΑΦΟΥ', '224 ΚΑΙΣΑΡΙΑΝΗ - ΕΛ. ΒΕΝΙΖΕΛΟΥ', '054 ΠΕΡΙΣΤΕΡΙ - ΑΚΑΔΗΜΙΑ', 'Α7 ΣΤΟΥΡΝΑΡΗ - ΚΗΦΙΣΙΑ', '022 Ν. ΚΥΨΕΛΗ - ΜΑΡΑΣΛΕΙΟΣ', '732 ΑΓ. ΦΑΝΟΥΡΙΟΣ - ΑΚΑΔΗΜΙΑ', 'Χ14 ΣΥΝΤΑΓΜΑ - ΚΗΦΙΣΙΑ', '035 ΑΝΩ ΚΥΨΕΛΗ - ΠΕΤΡΑΛΩΝΑ', '140 ΠΟΛΥΓΩΝΟ - ΓΛΥΦΑΔΑ'];
-const TROLLEYS = ['2 ΚΥΨΕΛΗ - ΠΑΓΚΡΑΤΙ', '3 ΠΑΤΗΣΙΑ - Ν. ΨΥΧΙΚΟ', '5 ΛΑΜΠΡΙΝΗ - ΤΖΙΤΖΙΦΙΕΣ', '8 ΠΛ. ΚΑΝΙΓΓΟΣ - ΑΚΑΔΗΜΙΑ', '11 Ν. ΠΑΓΚΡΑΤΙ - ΠΑΤΗΣΙΑ', '14 ΠΑΤΗΣΙΑ - ΚΗΦΙΣΙΑΣ', '15 ΠΕΤΡΑΛΩΝΑ - ΔΙΚΑΣΤΗΡΙΑ', '21 ΟΜΟΝΟΙΑ - ΝΙΚΑΙΑ'];
-const COACHES = ['ΤΟΥΡΙΣΤΙΚΟ', 'ΕΚΔΡΟΜΗ', 'ΔΕΛΦΟΙ - ΜΕΤΕΩΡΑ', 'ΣΟΥΝΙΟ'];
-const BOARDS = ['ΜΕΤΑΚΟΜΙΣΕΙΣ Ο ΗΡΑΚΛΗΣ', 'ΠΑΓΟΣ - ΑΝΑΨΥΚΤΙΚΑ', 'ΟΠΩΡΟΚΗΠΕΥΤΙΚΑ ΓΕΩΡΓΟΥΛΗΣ', 'ΓΑΛΑΚΤΟΚΟΜΙΚΑ ΠΑΡΝΗΘΑ', 'ΧΑΡΤΙΚΑ ΧΟΝΔΡΙΚΗ', 'ΕΠΙΠΛΑ ΣΤΗΝ ΠΟΡΤΑ ΣΑΣ', 'ΑΡΤΟΠΟΙΙΑ Η ΣΤΑΧΤΗ', 'ΚΑΘΑΡΙΟΤΗΤΑ'];
+// What is written on them: lines of the city, and firms that do not exist. Buses, trolleys, coaches, lorries, and last of all the refuse lorries.
+const { buses: BUSES, trolleys: TROLLEYS, coaches: COACHES, boards: BOARDS } = LOOK.heavy;
 const ROWS = 16;
-const FIRST = [0, BUSES.length, BUSES.length + TROLLEYS.length, BUSES.length + TROLLEYS.length + COACHES.length];
+const FIRST = [0, BUSES.length, BUSES.length + TROLLEYS.length, BUSES.length + TROLLEYS.length + COACHES.length], LAST = FIRST[3] + BOARDS.length - 1;
 const text = { map: { value: null }, rows: { value: 0 } }; // the picture of all the texts, and how many there are below each other
 /** Which of the texts one shows. style: 0 bus, 1 trolley, 2 coach, 3 lorry, 4 refuse lorry. */
 export function says(style, look) {
   if (style < 2 && look >= FROM && text.rows.value > ROWS) return 2 * ROWS + (look - FROM);
-  return style > 3 ? 2 * ROWS - 1 : FIRST[style] + (look % [BUSES, TROLLEYS, COACHES, BOARDS.slice(1)][style].length);
+  return style > 3 ? LAST : FIRST[style] + (look % [BUSES, TROLLEYS, COACHES, BOARDS.slice(1)][style].length);
 }
 /** Paints all the texts, in two columns. south: with the lines of the southern suburbs, which are twice as many. */
 export function letter(south) {
@@ -165,7 +163,8 @@ export function heavyMaterial(mats) {
         varying vec3 vSurf; varying vec4 vState; varying vec3 vPaint; varying vec3 vLoc; varying vec3 vNor; varying vec3 vMore; varying ${NO.type} vHub;
         float fR, fCoat; vec3 fE;
         float rr(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
-        float ink(float d, float w){ return 1. - smoothstep(w, w + max(fwidth(d), .0012) * 1.2, abs(d)); }
+        // what is thinner than a pixel gets fainter and not wider: otherwise the gaps of the doors are black stripes down the street
+        float ink(float d, float w){ float soft = max(fwidth(d), .0012) * 1.2; return (1. - smoothstep(w, w + soft, abs(d))) * (2. * w + .00144) / (2. * w + soft); }
         float fill(float d){ return 1. - smoothstep(-.5, .5, d / max(fwidth(d), 1e-4)); }
         /** One of the texts. u: from 0 to 1 across its row. */
         float words(float no, vec2 u, vec2 dx, vec2 dy){
@@ -189,8 +188,8 @@ export function heavyMaterial(mats) {
           // steel wheels: a ring of holes, and the nuts
           float r = length(vHub.xy), a = atan(vHub.y, vHub.x);
           base *= .8 + .4 * dirt;
-          float hole = length(vec2((fract(a / .6283) - .5) * .6283 * r, r - .2));
-          base = mix(base, vec3(.01), fill(hole - .032)); base *= 1. - .6 * ink(r - .115, .004);
+          float hole = length(vec2((fract(a / .6283) - .5) * .6283 * r, r - .2)), fast = ${BLURRED};
+          base = mix(base, vec3(.01), mix(fill(hole - .032), .4 * fill(abs(r - .2) - .032), fast)); base *= 1. - .6 * ink(r - .115, .004);
         }
         if (kind == 10) {
           float coach = step(1.5, style), trolley = step(.5, style) * (1. - coach), city = 1. - coach - trolley;

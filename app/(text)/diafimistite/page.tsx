@@ -3,7 +3,8 @@ import { connection } from 'next/server';
 import { maybeDb } from '@/lib/db';
 import { reach, type Reach } from '@/lib/reach';
 import { current } from '@/lib/settings';
-import { MAIL, shared } from '@/lib/site';
+import { MAIL } from '@/lib/site';
+import { shared } from '@/app/shared';
 import { ALL, H, W } from '@/src/world/posters.js';
 import { HOURS, PRICE, SECS, SHARE } from './offer';
 import stop from './stop.avif';
@@ -61,7 +62,7 @@ export default async function Page() {
   return (
     <main>
       <h1>Διαφημιστείτε στο Ταρίφας</h1>
-      <p>Το Ταρίφας είναι online παιχνίδι με ταξί στη Θεσσαλονίκη. Η διαφήμισή σας παίζει στο ραδιόφωνο των ταξί και εμφανίζεται στις στάσεις των λεωφορείων.</p>
+      <p>Το Ταρίφας είναι online παιχνίδι με ταξί στην Αθήνα και στη Θεσσαλονίκη. Η διαφήμισή σας παίζει στο ραδιόφωνο των ταξί και εμφανίζεται στις στάσεις των λεωφορείων.</p>
       <img src={stop.src} width={stop.width} height={stop.height} alt="Στάση λεωφορείου στο παιχνίδι, με πινακίδα για διαφήμιση" />
       <section className="deal">
         <h2>{COST} για {HOURS}{'\u00a0'}ώρες</h2>

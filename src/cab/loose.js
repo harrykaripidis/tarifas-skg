@@ -2,8 +2,8 @@
 // Everything is worked out for the left hand. The right one does it in a mirror that stands along the car, through the middle of the driver.
 import * as THREE from 'three';
 import { EYE } from './cabin.js';
-import { ELBOW, Fingers, PIVOT } from './fingers.js';
-import { sm, textured, V } from './kit.js';
+import { ELBOW, PIVOT } from './fingers.js';
+import { sm, V } from './kit.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const ease = (t) => ((t = Math.min(Math.max(t, 0), 1)), t * t * t * (t * (t * 6 - 15) + 10));
@@ -18,7 +18,7 @@ export class Loose {
     this.few = !!cabin.view.q.slow; // phones
     this.hand = cabin.hands[k];
     this.home = { p: this.hand.position.clone(), q: this.hand.quaternion.clone() };
-    this.fingers = fingers ?? new Fingers(this.hand, this.hand.userData.grain, textured, this.few, twin);
+    this.fingers = fingers ?? new cabin.hold.Fingers(this.hand, this.few, twin);
     this.head = new THREE.Matrix4();
     this.now = { p: V(), q: new THREE.Quaternion(), free: 0 }; // where the hand is
     this.t = 0;
@@ -64,6 +64,7 @@ export class Loose {
     this.hand.position.copy(this.home.p);
     this.hand.quaternion.copy(this.home.q);
     this.hand.updateMatrixWorld(true);
+    this.g.cabin.sleeves[this.k].elbow.copy(this.g.cabin.sleeves[this.k].home);
     this.fingers.let(false);
     this.g.cabin.poseArms(this.k, this.k + 1);
   }
@@ -74,8 +75,8 @@ export class Loose {
   }
   /** For the right hand: the other one has the wheel, or lies on it with a cigarette, and stays there for so many seconds. */
   steady(secs) {
-    const { smoker } = this.g.cabin, s = smoker.steps?.[smoker.step];
-    return !s || (s.to === 'rest' && s.at + s.secs - smoker.t > secs);
+    const { smoker, palms } = this.g.cabin, s = smoker.steps?.[smoker.step];
+    return !palms?.[0].on && (!s || (s.to === 'rest' && s.at + s.secs - smoker.t > secs));
   }
   left(R) {
     const { car } = this.g;
@@ -136,11 +137,12 @@ export class Loose {
     else this.fingers.bend(b.bend, s.bend, f);
     if (s.flick) this.fingers.press(sm(0.35, 0.75, u) * sm(1, 0.9, u) * 34);
     if (s.knock) this.fingers.press(Math.max(0, Math.sin(u * Math.PI * 4)) * 26), n.q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.max(0, Math.sin(u * Math.PI * 4 - 0.5)) * 0.06));
+    this.jolt?.(n);
     this.put();
   }
   /** Hangs the hand on its forearm: that one points at the elbow, the wrist bends. */
   put() {
-    const n = this.now, { cabin } = this.g, elbow = V(-0.06, 0.78, EYE.z - 0.265), arm = ELBOW.clone().applyQuaternion(n.q), to = elbow.sub(n.p).normalize();
+    const n = this.now, { cabin } = this.g, sleeve = cabin.sleeves[this.k], elbow = this.other(sleeve.reach(this.other(n.p))), arm = ELBOW.clone().applyQuaternion(n.q), to = elbow.clone().sub(n.p).normalize();
     const g = new THREE.Quaternion().setFromUnitVectors(arm, to), whole = g.clone().multiply(n.q), fore = n.q.clone().slerp(whole, n.free);
     this.fingers.palm.quaternion.copy(fore).invert().multiply(n.q);
     const world = this.seen(new THREE.Matrix4().compose(n.p.clone().sub(PIVOT.clone().applyQuaternion(fore)), fore, V(1, 1, 1))), local = cabin.grip.matrixWorld.clone().invert().multiply(world);
@@ -155,7 +157,7 @@ export class Loose {
   /** One word from the back seat, if it is quiet there. Says whether there was one. */
   remark(lines) {
     const { fares, sound } = this.g, R = fares.ride, T = fares.talk;
-    if (!R || fares.state !== 'ride' || T.busy || sound.listening || fares.hush > -0.7 || fares.queue.length || fares.asking || fares.turning || R.waiting || R.t < 12 || this.left(R) < 170 || !this.free()) return false;
+    if (!R || R.p.guest || R.host || fares.state !== 'ride' || T.busy || sound.listening || fares.hush > -0.7 || fares.queue.length || fares.asking || fares.turning || R.waiting || R.t < 12 || this.left(R) < 170 || !this.free()) return false;
     const fits = lines.filter((l) => !this.told.includes(l) && (!l.when || l.when(this.g))), now = fits.filter((l) => l.when), l = pick(now.length && Math.random() < 0.5 ? now : fits.length ? fits : lines.filter((q) => !q.when));
     this.told = [...this.told, l].slice(-9);
     R.still = 0;

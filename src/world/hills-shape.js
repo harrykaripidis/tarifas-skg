@@ -69,6 +69,16 @@ export function unfold(file) {
   return { points: Float32Array.from(at), sides: sides.map((s) => Uint16Array.from(s)) };
 }
 
+/** The same triangles, by squares of 12 km and not by the sides of the sky: all of those begin in the city, so none of them is ever out of the picture, and a phone would draw the mountains behind it as well. */
+export function squares(points, sides, across = Math.round(HALF / 6000)) {
+  const all = Array.from({ length: across * across }, () => []), which = (v) => Math.min(across - 1, Math.floor(((v / 3 + HALF) / (2 * HALF)) * across));
+  for (const s of sides) for (let k = 0; k < s.length; k += 3) {
+    const [a, b, c] = [s[k] * 3, s[k + 1] * 3, s[k + 2] * 3];
+    all[which(points[a + 2] + points[b + 2] + points[c + 2]) * across + which(points[a] + points[b] + points[c])].push(s[k], s[k + 1], s[k + 2]);
+  }
+  return all.filter((t) => t.length).map((t) => Uint16Array.from(t));
+}
+
 const EDGE = 3 * STEP, ROUND = [[0, 0], ...[0.5, 1].flatMap((r) => Array.from({ length: 8 }, (_, k) => [r * EDGE * Math.cos((k * Math.PI) / 4), r * EDGE * Math.sin((k * Math.PI) / 4)]))];
 /** How high a corner lies in the game: where the city has ground of its own this lies deep under it, and only near the city's edge right under it: with a ditch between them one would see the sea there.
     has(x, z): whether the city has any there. H: how high that is. brimmed(x, z): whether the brim lies there. */

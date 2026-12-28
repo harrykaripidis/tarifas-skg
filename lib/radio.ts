@@ -1,5 +1,5 @@
 // Adverts on the cars' radios: what /admin/radio sets up, what the city server reads and writes down (server/adverts.ts), and how many heard them.
-import { FIRST } from '../src/cities/signs.js';
+import { FIRST, isCity } from '../src/cities/signs.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { airings, radioAds } from '../db/schema';
@@ -30,10 +30,10 @@ export function length(b: Buffer): number | null {
   return secs > 0.2 && heard > (b.length - from) * 0.7 ? secs : null;
 }
 
-export type RadioAd = { id: string; name: string; link: string; on: boolean; secs: number; gain: number; hash: string; times: number; heard: number; people: number; opened: number; openers: number; last: number | null };
+export type RadioAd = { id: string; name: string; link: string; city: string | null; on: boolean; secs: number; gain: number; hash: string; times: number; heard: number; people: number; opened: number; openers: number; last: number | null };
 /** All of them, with how often each went out, how often it was heard to the end, how often its link was opened, and by how many different people. */
 export const radioAdverts = () => rows<RadioAd>(sql`
-  select a.id, a.name, a.link, a.playing as on, a.secs::float8 as secs, a.gain::float8 as gain, a.hash, r.times, r.last, h.heard, h.people, o.opened, o.openers from radio_ads a
+  select a.id, a.name, a.link, a.only_in as city, a.playing as on, a.secs::float8 as secs, a.gain::float8 as gain, a.hash, r.times, r.last, h.heard, h.people, o.opened, o.openers from radio_ads a
   cross join lateral (select count(*)::int as times, (extract(epoch from max(at)) * 1000)::float8 as last from airings where ad_id = a.id) r
   cross join lateral (select count(*)::int as heard, count(distinct player_id)::int as people from hearings join airings using (at) where ad_id = a.id) h
   cross join lateral (select coalesce(sum(o.times), 0)::int as opened, count(distinct player_id)::int as openers from openings o join airings using (at) where ad_id = a.id) o
@@ -65,11 +65,12 @@ export function address(s: string): string | null {
     return null;
   }
 }
-export type Change = { id?: string; name: string; link?: string; sound?: Buffer; gain?: number };
+export type Change = { id?: string; name: string; link?: string; city?: string | null; sound?: Buffer; gain?: number }; // city: the only one that hears it, null for all of them. Left out it stays as it is, and a new one is for all
 /** A new one, or with an id a new name, another link and, if there is one, another recording. A new one is switched off. Says what is wrong, or null. gain: measured by the page in /admin. */
-export async function keep({ id, name, link: typed = '', sound, gain = 1 }: Change): Promise<string | null> {
+export async function keep({ id, name, link: typed = '', city, sound, gain = 1 }: Change): Promise<string | null> {
   const link = address(typed);
   if (!name) return 'Γράψτε ένα όνομα.';
+  if (city && !isCity(city)) return 'Δεν υπάρχει τέτοια πόλη.';
   if (link === null) return 'Ο σύνδεσμος δεν ανοίγει. Γράψτε τον όπως στον browser, π.χ. althyna.com.';
   if (!id && !sound) return 'Διαλέξτε ένα αρχείο.';
   if (sound && sound.length > LIMIT) return `Το αρχείο είναι πολύ βαρύ: ως ${LIMIT / 1e6} MB.`;
@@ -77,9 +78,9 @@ export async function keep({ id, name, link: typed = '', sound, gain = 1 }: Chan
   if (sound && !secs) return 'Μόνο αρχεία MP3.';
   if (secs && (secs < 1 || secs > LONGEST + 0.5)) return `Από 1 ως ${LONGEST} δευτερόλεπτα. Αυτή κρατάει ${Math.round(secs)}.`;
   const d = await db(), file = sound && { sound, secs: secs!, gain: Math.min(8, Math.max(0.2, gain || 1)), hash: createHash('sha256').update(sound).digest('hex').slice(0, 24) };
-  if (id) return (await d.update(radioAds).set({ name, link, ...file, updatedAt: sql`now()` }).where(eq(radioAds.id, id)).returning({ id: radioAds.id })).length ? null : 'Δεν υπάρχει πια.';
+  if (id) return (await d.update(radioAds).set({ name, link, city, ...file, updatedAt: sql`now()` }).where(eq(radioAds.id, id)).returning({ id: radioAds.id })).length ? null : 'Δεν υπάρχει πια.';
   if ((await d.$count(radioAds)) >= KEPT) return `Χωράνε ως ${KEPT}. Σβήστε πρώτα μία.`;
-  await d.insert(radioAds).values({ id: 'r' + randomBytes(6).toString('hex'), name, link, ...file! });
+  await d.insert(radioAds).values({ id: 'r' + randomBytes(6).toString('hex'), name, link, city, ...file! });
   return null;
 }
 /** These say whether there was one. */
@@ -88,11 +89,11 @@ export const turnOn = async (id: string, on: boolean) => (await (await db()).upd
 export const drop = async (id: string) => (await (await db()).delete(radioAds).where(eq(radioAds.id, id)).returning({ id: radioAds.id })).length > 0;
 
 // ---- for the city servers: each has breaks of its own
-/** Everything that can go out, also what is switched off: an admin may play that by hand. */
+/** Everything that can go out there, also what is switched off: an admin may play that by hand. */
 export async function spots(city: string = FIRST): Promise<Spot[]> {
   const l = await rows<Spot>(sql`
     select id, name, link, hash, secs::float8 as secs, gain::float8 as gain, playing as on, coalesce((select extract(epoch from max(at)) * 1000 from airings where ad_id = a.id and city = ${city}), 0)::float8 as last
-    from radio_ads a order by created_at, id`);
+    from radio_ads a where only_in is null or only_in = ${city} order by created_at, id`);
   return l.map((s) => ({ ...s, last: Math.round(s.last) }));
 }
 /** When the last break was over, without those that an admin has started. 0 if there was none. */

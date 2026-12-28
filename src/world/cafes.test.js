@@ -20,6 +20,12 @@ test('whatever says so on its sign has coffee, also where the room is another on
   }
   assert.equal(roomOf('Κομμωτήριο Γρηγόρης'), ROOM.hair);
 });
+test('a taverna whose board on the pavement says coffee has some, and a shop that one sees into where its room says so', () => {
+  const board = (...dishes) => shop('ΟΥΖΕΡΙ', { room: ROOM.taverna, dishes });
+  assert.deepEqual([board('ΣΗΜΕΡΑ', 'ήλιος', 'καφές'), board('COFFEE', 'sea view'), board('ΨΑΡΙΑ', 'με το κιλό')].map(pours), [true, true, false]);
+  const seen = (room) => shop('', { name: 'Yannis', inside: true, room });
+  assert.deepEqual(cafes([seen({ coffee: 3 }), seen({})]), [[103, 50, 0, 1]]);
+});
 test('no bars, no other shops, and nobody behind an empty window', () => {
   for (const [word, more] of [['ΚΑΦΕ', { room: ROOM.office }], ['ΤΑΒΕΡΝΑ', { room: ROOM.taverna }], ['ΦΟΥΡΝΟΣ', { room: ROOM.bakery }], ['ΣΟΥΒΛΑΚΙΑ', { room: ROOM.grill }]]) assert.equal(cafes([shop(word, more)]).length, 0, word);
   assert.equal(pours({ W: {}, k: 1, let: true }), false);

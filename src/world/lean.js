@@ -3,16 +3,21 @@
 import * as THREE from 'three';
 import { free } from './free.js';
 
-let worker, last = 0;
+let worker, last = 0, leaves;
 const asked = new Map();
+/** Nobody has asked it anything for so long: it goes, and the next who asks gets a new one. What meshoptimizer once took for its largest model, up to 190 MB, it does not give back as long as it lives. */
+const REST = 3000;
+function rest() {
+  if (!asked.size) leaves = setTimeout(() => (worker?.terminate(), (worker = null)), REST);
+}
 /** out: the corners that are left for each of the errors (metres). apart: and in left, only what those corners need. Or null. */
 function ask(g, errors, near, apart) {
   const all = {};
   for (const [k, { array, itemSize, normalized, isInstancedBufferAttribute: each }] of Object.entries(g.attributes)) if (!each) all[k] = { array, itemSize, normalized };
   return new Promise((ok) => {
     const id = ++last, end = setTimeout(() => done({ id }), 20e3);
-    const done = (said) => (clearTimeout(end), asked.delete(id), ok(said.out ? said : null));
-    asked.set(id, done);
+    const done = (said) => (clearTimeout(end), asked.delete(id), clearTimeout(leaves), rest(), ok(said.out ? said : null));
+    asked.set(id, done), clearTimeout(leaves);
     try {
       if (!worker) {
         worker = new Worker(new URL('./thin.worker.js', import.meta.url), { type: 'module' });
@@ -31,6 +36,24 @@ const attr = (index, g) => new THREE.BufferAttribute(g.attributes.position.count
 export function once(g) {
   for (const a of [...Object.values(g.attributes), g.index]) a?.onUpload(function () { this.array = null; });
 }
+/** Without the corners that no triangle needs any more. A card like the Mali of cheap phones works on four that lie side by side whenever one of them is needed, and after `ask` hardly two of those that are left do.
+    The others stay in their order, so whoever knows a run of them (`runs`, cab/pack.js) finds it again. */
+export function dense(g) {
+  const { index: { array }, attributes, userData } = g, n = attributes.position.count, before = new Uint32Array(n + 1);
+  for (const i of array) before[i + 1] = 1;
+  for (let i = 0; i < n; i++) before[i + 1] += before[i];
+  const left = before[n];
+  if (left > n * 0.9) return g;
+  g.dispose(); // the card has the old ones, if it has been drawn
+  for (const [k, { array: was, itemSize: s, normalized }] of Object.entries(attributes)) {
+    const now = new was.constructor(left * s);
+    for (let i = 0; i < n; i++) if (before[i + 1] > before[i]) for (let c = 0; c < s; c++) now[before[i] * s + c] = was[i * s + c];
+    g.setAttribute(k, new THREE.BufferAttribute(now, s, normalized));
+  }
+  g.setIndex(attr(Uint32Array.from(array, (i) => before[i]), g));
+  for (const run of userData.runs ?? []) (run[2] = before[run[1] + run[2]] - before[run[1]]), (run[1] = before[run[1]]);
+  return g;
+}
 const size = (g) => (g.index ?? g.attributes.position).count / 3;
 const plain = (g) => !g.groups.length && g.drawRange.count === Infinity && Object.values(g.attributes).every((a) => a.array && !a.isInterleavedBufferAttribute && (a.isInstancedBufferAttribute || a.usage === THREE.StaticDrawUsage));
 
@@ -40,7 +63,16 @@ export async function lighter(root, error) {
   root.traverse((o) => o.isMesh && !o.material.isShaderMaterial && !o.geometry.userData.whole && size(shape(o.geometry)) > 300 && plain(o.geometry) && all.add(o.geometry));
   await Promise.all([...all].map(async (g) => {
     const index = (await ask(shape(g), [error]))?.out[0];
-    if (index?.length) g.setIndex(attr(g.userData.both?.(index) ?? index, g));
+    if (!index?.length) return;
+    const { both, lined, shape: one = g } = g.userData;
+    if (!one.userData.runs) return void g.setIndex(attr(both?.(index) ?? index, g)); // somebody bends it, and counts on every corner
+    one.setIndex(attr(index, one));
+    dense(one);
+    if (one === g) return;
+    const two = lined(one);
+    g.dispose();
+    for (const [k, a] of Object.entries(two.attributes)) g.setAttribute(k, a);
+    g.setIndex(two.index).userData = Object.assign(g.userData, two.userData);
   }));
 }
 

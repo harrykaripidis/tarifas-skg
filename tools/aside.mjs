@@ -1,19 +1,28 @@
 // OpenStreetMap draws houses and streets from different pictures. In the western suburbs of the centre (Peristeri, Kamatero, Ilion) whole rows of houses stood on the road, so that the traffic came out of their walls and a cab could not get through.
 // The south has tools/middle.mjs for that, while its map is made. This moves the houses that the middle of a street runs through on the map as it is, and of two that leave no way between them the one that stands further out, away from the street, up to the edge of its pavement: with the shops in them and the lamps on their walls.
-//   node tools/aside.mjs       some seconds. After tools/build-map.mjs and tools/levels.mjs, before tools/poles.mjs and tools/halfup.mjs. Whoever runs it again moves nothing.
+//   node tools/aside.mjs       some seconds. After tools/build-map.mjs and tools/levels.mjs, before tools/poles.mjs and tools/halfup.mjs, and once more after that, for cars at the kerb move the lanes. Whoever runs it again moves nothing.
+// Those that only reach into a lane, with a corner or their front, go back too: cars and buses drove through their walls, and cabs hit them.
 // One for which there is no place on either side is taken away, unless it is as large as a factory: those only reach over the kerb.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { behind, CHUNK, Hash, ringArea, X0, Z0 } from './geo.mjs';
 import { onStreet } from '../src/game/decks.js';
 import { open, Town, whole, write } from './halfup.mjs';
+import { MODELLED } from './landmarks.mjs';
+import { FOLDERS, inPublic, says } from './whole.mjs';
+import { trams } from '../src/game/tram.js';
 
-const Q = 50, at = (f) => new URL(`../${f}`, import.meta.url);
+const { GONE = {} } = await says('gone.js'); // houses that a famous building stands in for, by piece
+
+const Q = 50;
 const WALK = 1; // metres between the road and a house that was moved
 const TIGHT = 2.2; // metres between two houses, with the road between them: a cab takes 1.76
 const MOST = 14; // metres that one is moved at most
 const LARGE = 1000; // square metres
 const HELD = 1.2; // metres from a house to the shops and lamps that go with it
+const PASS = 1.2; // metres from the middle of a lane to a wall: a car takes 0.9 and does not drive like a train
+const CHURCH = 4; // the style of one, see build-map.mjs
+const LANES = 4; // metres at most for one that only reaches over the kerb into a lane
 
 /** The houses of a piece: where each begins in its numbers and where the next one does, and its outline in metres. */
 export function* houses(B, ox, oz) {
@@ -25,19 +34,21 @@ export function* houses(B, ox, oz) {
       rings.push(Array.from({ length: n }, (_, k) => [ox + B[p + k * 3] / Q, oz + B[p + k * 3 + 1] / Q]));
       p += n * 3;
     }
-    yield { from, end: p, seed: B[from + 3], ring: rings[0] };
+    yield { from, end: p, style: B[from], seed: B[from + 3], ring: rings[0] };
   }
 }
 const walls = (ring) => ring.map((a, k) => [...a, ...ring[(k + 1) % ring.length]]);
 const box = (ring, m = 0) => { const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]); return [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m]; };
 /** The streets on the ground that somebody drives in. */
 const driven = (e) => e && e.cls < 5 && !e.up;
+/** And those with the lanes to a door or on foot. */
+const level = (e) => e && !e.up;
 
 /** Where the middle of a street runs through this outline, metre by metre: [x, z, and which way it goes]. */
-export function through(nav, ring) {
+export function through(nav, ring, which = driven) {
   const W = walls(ring), [x0, z0, x1, z1] = box(ring), out = new Map();
   for (const { e, k } of nav.hash.query(x0, z0, x1, z1)) {
-    if (!driven(e)) continue;
+    if (!which(e)) continue;
     const [ax, az] = e.pts[k - 1], [bx, bz] = e.pts[k], l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l;
     for (let s = 0.5; s < l; s++) {
       const x = ax + dx * s, z = az + dz * s;
@@ -47,9 +58,9 @@ export function through(nav, ring) {
   return out;
 }
 /** How far an outline is from the middle of each street round it. */
-function reach(nav, ring) {
+function reach(nav, ring, which = driven) {
   const out = new Map(), edge = walls(ring).flatMap(([a, b, c, d]) => { const n = Math.ceil(Math.hypot(c - a, d - b)); return Array.from({ length: n }, (_, k) => [a + ((c - a) * k) / n, b + ((d - b) * k) / n]); });
-  for (const { e } of nav.hash.query(...box(ring, 8))) if (driven(e) && !out.has(e)) out.set(e, Math.min(...edge.map(([x, z]) => onStreet(e, x, z)[0])));
+  for (const { e } of nav.hash.query(...box(ring, 8))) if (which(e) && !out.has(e)) out.set(e, Math.min(...edge.map(([x, z]) => onStreet(e, x, z)[0])));
   return out;
 }
 /** Would it be clear of all roads there, or at least reach no further into another one than it does already? */
@@ -75,12 +86,52 @@ function sides(near, x, z, dx, dz) {
   }
   return { far, who };
 }
+/** Tracks and stairs to the metro, which keep their place too, as points. */
+function kept() {
+  const out = new Hash(12), put = (x, z) => out.insert(x, z, x, z, [x, z]);
+  for (const { rail } of trams()?.lines || []) for (let s = 0; s <= rail.len; s += 1.5) { const [x, z, dx, dz] = rail.at(s); for (const v of [-1.6, 0, 1.6]) put(x - dz * v, z + dx * v); }
+  for (const f of FOLDERS.map((name) => inPublic(`${name}/rail.json`)).filter((f) => fs.existsSync(f))) {
+    const { stations = [], open: cuts = [] } = JSON.parse(fs.readFileSync(f, 'utf8'));
+    for (const { ents } of stations) for (const [x, z] of ents) put(x, z);
+    for (const { mid: m } of cuts) for (let k = 2; k < m.length; k += 2) for (let n = Math.ceil(Math.hypot(m[k] - m[k - 2], m[k + 1] - m[k - 1]) / 3), q = 0; q <= n; q++) put(m[k - 2] + ((m[k] - m[k - 2]) * q) / n, m[k - 1] + ((m[k + 1] - m[k - 1]) * q) / n);
+  }
+  return out;
+}
+const onKept = (hash, ring) => { const W = walls(ring); return [...hash.query(...box(ring))].filter(([x, z]) => behind(W, x, z)).length; };
+/** How far to the left and to the right of its middle a street has to be free of houses, so that nobody in its lanes drives through a wall. */
+export const strip = (e) => { const all = [...e.fwd, ...e.bwd.map((o) => -o)]; return [PASS - Math.min(...all), PASS + Math.max(...all)].map((o) => Math.min(o, e.hw)); };
+/** Where to, for a house whose corner or front reaches into a lane beside the place m on a street: away from it, to the edge of a pavement or as near to that as others let it. side: 1 if it stands to the right. */
+export function back(nav, ring, [e, [, , dx, dz]], side, held = new Hash(12)) {
+  const was = reach(nav, ring, level), least = strip(e)[side > 0 ? 1 : 0] + 0.05, on = onKept(held, ring), inside = through(nav, ring, level);
+  for (const room of [e.hw + WALK, e.hw + WALK / 2, e.hw, least]) for (let by = 0.25; by <= LANES; by += 0.25) {
+    const d = [-dz * by * side, dx * by * side], there = ring.map(([x, z]) => [x + d[0], z + d[1]]);
+    const now = reach(nav, there, level);
+    if (now.get(e) < room) continue; // not found any more: far enough
+    if ([...now].every(([o, d]) => d >= Math.min(o.hw - 0.15, (was.get(o) ?? 99) - 0.05)) && ![...through(nav, there, level).keys()].some((o) => !inside.has(o)) && onKept(held, there) <= on) return d;
+    break;
+  }
+  return null;
+}
+/** The houses that reach into a lane of this street, though its middle is free: [house, how deep, the place, side]. */
+function inLanes(nav, near, e) {
+  const out = new Map(), [l, r] = strip(e);
+  for (let s = 0.5; s < e.len; s++) {
+    const [x, z, dx, dz] = nav.at(e, s), R = Math.max(l, r) + 1;
+    for (const { h, w: [ax, az, bx, bz] } of near.query(x - R, z - R, x + R, z + R)) {
+      const a = (ax - x) * dx + (az - z) * dz, b = (bx - x) * dx + (bz - z) * dz;
+      if (a > 0 === b > 0) continue;
+      const u = (az - z) * dx - (ax - x) * dz, v = (bz - z) * dx - (bx - x) * dz, o = u - ((v - u) * a) / (b - a), deep = (o > 0 ? r : l) - Math.abs(o);
+      if (deep > 0.2 && deep > (out.get(h)?.[1] ?? 0)) out.set(h, [h, deep, [e, [x, z, dx, dz]], Math.sign(o)]);
+    }
+  }
+  return out.values();
+}
 /** Every house that stands in the way, by piece of the map: [its number, where to]. */
 export function astray(nav = whole(), town = new Town()) {
   const out = new Map(), near = new Hash(12), add = (h, to) => (out.get(h.k) || out.set(h.k, []).get(h.k)).push(Object.assign(h, { to }));
   for (const [k, files] of town.files) {
     const [i, j] = k.split('_').map(Number);
-    for (const h of houses(open(at(files[0])).s.bld || [], X0 + i * CHUNK, Z0 + j * CHUNK)) {
+    for (const h of houses(open(files[0]).s.bld || [], X0 + i * CHUNK, Z0 + j * CHUNK)) {
       h.k = k;
       if ([...through(nav, h.ring).values()].some((on) => on.length > 1)) {
         const to = aside(nav, h.ring);
@@ -94,7 +145,14 @@ export function astray(nav = whole(), town = new Town()) {
     const to = aside(nav, h.ring, [e, m]);
     if (to) add(h, to);
   }
-  return { out, town, nav };
+  // what is drawn from a plan of its own would leave its walls behind
+  const held = kept(), deepest = new Map(), still = (h) => h.style === MODELLED || h.style === CHURCH || GONE[h.k]?.some(([seed]) => seed === h.seed);
+  for (const e of nav.edges) if (driven(e)) for (const [h, deep, at, side] of inLanes(nav, near, e)) if (h.to === undefined && !still(h) && !(deepest.get(h)?.[0] >= deep)) deepest.set(h, [deep, at, side]);
+  for (const [h, [, at, side]] of deepest) {
+    const to = back(nav, h.ring, at, side, held);
+    if (to) add(h, to);
+  }
+  return { out, town, nav, deepest };
 }
 
 /** The numbers of a piece's houses with those in `l` moved or left out. each: hears of every one that is. */
@@ -126,13 +184,14 @@ function faced(nav, B, ox, oz, stand, touched) {
   return n;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** Moves them once. How many there were. */
+function move() {
   const { out, town, nav } = astray(), moved = [...out.values()].flat(), stand = new Hash(20), touched = new Hash(20), corner = (k) => k.split('_').map((v, n) => [X0, Z0][n] + v * CHUNK);
   const ways = moved.filter((o) => o.to).map((o) => Math.hypot(...o.to)), round = new Set([...out.keys()].flatMap((k) => { const [i, j] = k.split('_').map(Number); return [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => `${i + a}_${j + b}`)); }).filter((k) => town.files.has(k)));
   for (const { ring, to } of moved) for (const [dx, dz] of [[0, 0], to || [0, 0]]) touched.insert(...box(ring.map(([x, z]) => [x + dx, z + dz]), 2), ring);
   const near = (ring, x, z) => walls(ring).some(([a, b, u, v]) => { const dx = u - a, dz = v - b, t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a + dx * t - x, b + dz * t - z) < HELD; });
   const all = [...round].flatMap((k) => town.files.get(k).map((f, n) => {
-    const c = open(at(f)), [ox, oz] = corner(k), L = c.s.lamps || [];
+    const c = open(f), [ox, oz] = corner(k), L = c.s.lamps || [];
     c.s.bld = shifted(c.s.bld || [], ox, oz, out.get(k) || [], (ring, to) => {
       const [dx, dz] = (to || [0, 0]).map((v) => Math.round(v * Q));
       for (const s of c.shops || []) if (near(ring, ox + s[0] / Q, oz + s[1] / Q)) (s[0] += dx), (s[1] += dz);
@@ -145,7 +204,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const { f, k, c, n, ox, oz } of all) {
     const by = faced(nav, c.s.bld, ox, oz, stand, touched);
     fronts += n ? 0 : by;
-    if (by || out.has(k)) write(at(f), c);
+    if (by || out.has(k)) write(f, c);
   }
   console.log(ways.length, 'houses moved off the road, by', Math.max(0, ...ways).toFixed(1), 'm at most,', moved.length - ways.length, 'taken away,', fronts, 'walls that others look at now');
+  return moved.length;
 }
+// one at a corner may have to leave two streets, one after the other
+if (process.argv[1] === fileURLToPath(import.meta.url)) for (let k = 0; k < 6 && move(); k++);

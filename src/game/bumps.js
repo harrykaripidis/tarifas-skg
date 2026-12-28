@@ -1,10 +1,11 @@
 // What a crash does to a ride. It takes a part of the tip, by how fast the cab ran into something, and that part does not come back. It also makes the passenger angry, which passes:
-// whoever goes on crashing is told once, and then left without paying.
+// whoever goes on crashing is told once, and then left without paying, and with one star (STAR in kick.js).
 
-const SLOW = 1.6; // m/s: less than that is only leaning on something
+export const SLOW = 1.6; // m/s: less than that is only leaning on something
 const EACH = 0.03, STEP = 0.05, MOST = 0.4; // of the tip: for every m/s, in what steps, and for one crash
 const BIG = 0.2; // from here on it is no longer a scratch: some 22 km/h
-const JUDGE = 0.4, SAME = 4; // seconds: a scrape and the wall behind it are one crash, by the harder of the two; and what follows so soon is still part of it
+const JUDGE = 0.4; // seconds: a scrape and the wall behind it are one crash, by the harder of the two
+export const SAME = 4; // and what follows so soon is still part of it
 const SHOVED = 2; // seconds that whoever was run into by a colleague is not to blame for where that sends them
 const CALM = 0.005; // of anger, a second
 // What the passenger takes, in tips: 1 is a whole one, gone in crashes, less what has cooled. The same on phones and computers, where people crash as often (measured on 25 Dec 2026).
@@ -12,8 +13,9 @@ const ENDS = 1.5; // they leave
 const WARNS = 1.1, WARNED = 1.2; // they say so, and how angry they are from then on: one more hard crash is the end, a scratch is not
 const FORGETS = 0.45; // below this, the warning is forgotten
 
+export const EASILY = ['Σιγά σιγά, δεν βιάζομαι.', "Easy, I'm in no hurry."]; // not from whoever wanted to be there as fast as possible
 export const LIGHT = [
-  ['Σιγά σιγά, δεν βιάζομαι.', "Easy, I'm in no hurry."],
+  EASILY,
   ['Κάτι ακουμπήσαμε.', 'We touched something.'],
   ['Αυτό ήταν δικό μας ή δικό τους;', 'Was that ours or theirs?'],
 ];
@@ -50,13 +52,15 @@ export const KEPT = ['Για την ιστορία θα σας έδινα κάτ
 export const cost = (v) => Math.min(MOST, Math.max(1, Math.round((v * EACH) / STEP)) * STEP);
 
 /** One moment of a ride R. hits: what the cab has just run into, see drive.js. stays: they do not get out for it, on the very first ride or this close to the destination.
+    A crash with another player costs nothing here until the city has said that it was our fault: then it comes once more, with `fault`, and is like any other. What follows from it is not to blame on whoever was hit.
     Null, or what it cost now, how fast it was (v) and how long `ago`, and what they say to it: light, heavy, last (one more, and they leave), enough (they leave), or nothing. car: it was one on the road. R.hits counts the crashes, R.hurt is what they have cost of the tip. */
 export function feel(R, hits, dt, stays) {
   R.anger = Math.max(0, (R.anger || 0) - CALM * dt);
   if (R.anger < FORGETS) R.notice = false;
   for (const h of hits)
-    if (!h.own) R.shoved = R.t + SHOVED;
-    else if (h.own > SLOW && !(R.shoved > R.t)) R.blow = { ...(h.own > (R.blow?.v || 0) ? { v: h.own, kind: h.kind } : R.blow), at: R.blow?.at ?? R.t };
+    if (h.by || !h.own) R.shoved = R.t + SHOVED;
+    else if (h.own > SLOW && (h.fault || !(R.shoved > R.t))) R.blow = { ...(h.own > (R.blow?.v || 0) ? { v: h.own, kind: h.kind } : R.blow), at: R.blow?.at ?? R.t };
+  if (hits.some((h) => h.fault)) R.shoved = 0;
   if (!R.blow || R.t - R.blow.at < JUDGE) return null;
   const { v, at, kind } = R.blow, all = cost(v), was = R.ouch > R.t ? R.dent : 0, more = all - was;
   R.blow = null;

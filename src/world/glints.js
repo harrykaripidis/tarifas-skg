@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { U } from './materials.js';
 import { height, SHOWN } from './lights.js';
 import { lightState } from '../game/nav.js';
+import { ofKey } from '../game/turns.js';
 
 const FROM = 45, TO = 110; // metres: nearer than the first one sees the lamp itself, further away than the second only the dot
 const HEAD = 0.36, LENS = [2.65, 2.95, 3.25]; // the lights of a traffic light: how far they stand out, and how high green, amber and red are (props.js)
@@ -66,7 +67,7 @@ export class Glints {
     if (this.version !== this.city.pieces) (this.version = this.city.pieces), this.build();
     let news = this.fresh;
     for (const [key, was] of this.states) {
-      const state = lightState(key >> 2, key & 3, time);
+      const state = lightState(...ofKey(key), time);
       if (state !== was) this.states.set(key, state), (news = true);
     }
     if (!news) return;

@@ -1,5 +1,6 @@
 // «Κατέβα!»: how a driver tells the passenger to get out. The page knows a plain order by itself, at once. A longer sentence with such a word in it may be part of a story:
 // the server asks about those (lib/talk).
+// Others are kinder, «θα σας αφήσω εδώ», and «κατέβα» said softly is written down as «κατευθείαν». Then nobody is put out before the driver has said yes to the question of kick.js.
 
 /** What passengers say who are put out far from where they wanted to go, and who are told to get out while the cab still moves. */
 export const PUTOUT = [
@@ -10,7 +11,7 @@ export const PUTOUT = [
 export const HALT = ['Εντάξει, σταματήστε να κατέβω.', 'All right, stop and let me out.'];
 
 /** Words that may be such an order. */
-export const MAYBE = /κατ[εέ]β|βγ[εέ][ςσιί]|βγα[ιί]ν|(^|[^α-ωά-ώ])[εέ]ξω|φ[υύ]γ[εέ]|(get|hop|step) (out|off)|out of my|(your|the) stop/i;
+export const MAYBE = /κατ[εέ]β|βγ[εέ][ςσιί]|βγα[ιί]ν|(^|[^α-ωά-ώ])[εέ]ξω|φ[υύ]γ[εέ]|αφ[ήη][σν](ω|ουμε)|(μέχρι|ως|έως) εδώ|(get|hop|step) (out|off)|out of my|(your|the) stop|(leave|drop|let) you/i;
 
 /** Words as they are compared: small, without accents or signs. */
 export const plain = (s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ς/g, 'σ').replace(/[^\p{L}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -35,3 +36,14 @@ export function sends(text, here = false) {
   if (ENGLISH.test(t)) return !THEM.test(t);
   return !TOLD.test(t) && (OUTSIDE.test(t) || words.some((w) => ORDER.test(w)));
 }
+
+const HERE_THEN = /(^| )(σ'?|σε|σασ) ?(αφη[σν]|κατεβα[σζ])(ω|ουμε) (\S+ ){0,2}ε?δω( |$)|(^| )ε?δω (\S+ ){0,2}(σ'?|σε|σασ) ?(αφη[σν]|κατεβα[σζ])(ω|ουμε)( |$)|\b(leave|drop|let) you (off |out )?(right )?here\b/;
+const NO_FURTHER = /^((ε+|λοιπον|ωραια|καλα|συγγνωμη|σορρυ|ρε|φιλε) )*((μεχρι|ωσ|εωσ) εδω( (ηταν|παω|παμε|πηγαινω|φτανω|μπορω))?|δεν (παω|πηγαινω|συνεχιζω) (αλλο|παραπερα|πιο περα)|τελοσ( η)? διαδρομη?σ?|τερμα εδω)$/;
+const MISHEARD = /^((ε+|αντε|ελα|λοιπον|ρε) )*κατευθεια\S*( (εδω|τωρα|κατω|μπορεισ|μπορειτε|αμεσωσ|παρακαλω|ρε|μωρε|φιλε|σου|λεω|σασ))*$/;
+/** Whether this may be meant as one: worth the question, and no more than that. stands: the cab does. Who tells somebody «κατευθείαν» then hardly speaks of the road. */
+export const doubts = (text, stands = false) =>
+  text.split(/(?<=[.!;?…])\s+/).some((s) => {
+    const t = plain(s);
+    if (!t || t.split(' ').length > 10 || /(^| )δεν? (θα )?(σ'?|σε|σασ)( |$)/.test(t) || THEM.test(t)) return false;
+    return NO_FURTHER.test(t) || (!TOLD.test(t) && (HERE_THEN.test(t) || (stands && !/[;?]\s*$/.test(s) && MISHEARD.test(t))));
+  });

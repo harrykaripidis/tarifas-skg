@@ -3,8 +3,12 @@ import { CAUSES, MARCHES, MARKETS, WEEK } from './closed.js';
 import { DOORS, EXTRA, GUARDED, PLACES, SIGHTS, SOUTHERN, TOWARDS, TOWNS } from './doors.js';
 import { LIFTS, STREETS } from './lifts.js';
 import { LINES } from './lines.js';
+import { DARK } from './dark.js';
 import { NARROW } from './narrow.js';
 import { onQuay } from './port.js';
+import { STANDS } from './stands-map.js';
+import { FUEL } from './fuel-map.js';
+import { GREENS, LANES, PLANS, WALKS } from './lanes-map.js';
 
 /** Where a shift may start: in a ring round the centre, 800 to 2,500 metres from it, so that not everybody drives in the same few streets.
     Each has a main road right there and well-known places close by, for the first ride of somebody new is a short one (src/game/doors.test.js). */
@@ -48,14 +52,20 @@ export default {
   start: { x: 73, z: 40, street: 'Βασιλίσσης Αμαλίας' },
   spawns: SPAWNS,
   /** Streets that run over or under others, and how many streets the map has that they belong to (tools/levels.mjs). Streets that a guard rail takes room from (tools/dividers.mjs). */
-  lifts: LIFTS, streets: STREETS, narrow: NARROW,
+  lifts: LIFTS, streets: STREETS, narrow: NARROW, dark: DARK,
   /** Is there no kerb at a place, because it is all asphalt? */
   level: onQuay,
+  /** Which way each lane leads before a junction, and lights with a direction: src/game/turns.js. */
+  lanes: LANES, plans: PLANS, greens: GREENS, walks: WALKS,
   /** Turns that a sign forbids (tools/bans.mjs). Only a GPS knows them all, and most cabs have none. */
   bans: () => import('./bans.js'),
   /** Closed streets: src/game/shut.js. */
   markets: MARKETS, week: WEEK, marches: MARCHES, causes: CAUSES,
   checks: SPOTS,
+  /** Taxi ranks: src/game/stands.js. */
+  stands: STANDS,
+  /** Petrol stations: src/game/petrol.js. */
+  fuel: FUEL,
   /** src/game/doors.js. */
   doors: DOORS, places: PLACES, southern: SOUTHERN, guarded: GUARDED, towns: TOWNS, sights: SIGHTS, extra: EXTRA, towards: TOWARDS,
   /** A long ride ends no nearer to the middle than so many metres. */

@@ -4,15 +4,15 @@ import { createHash, randomBytes } from 'node:crypto';
 import { before, beforeEach, test } from 'node:test';
 import { Client, StreamableHTTPClientTransport, auth, type OAuthClientProvider } from '@modelcontextprotocol/client';
 import { sql } from 'drizzle-orm';
+import { fresh } from './fresh';
 
 const OLD = 'ένας κωδικός', HOME = 'https://game.example';
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), ADMIN_PASSWORD: OLD, SITE_URL: HOME });
-const { db, rows } = await import('./db'), { ADD, RESOURCE, agree, allowed, asked, authorize, connected, disconnect, refuse, tidy } = await import('./connect'), { serve } = await import('./mcp'), { onward } = await import('./admin');
+const { rows } = await import('./db'), { ADD, RESOURCE, agree, allowed, asked, authorize, connected, disconnect, holder, refuse, tidy } = await import('./connect'), { serve } = await import('./mcp'), { lock, onward } = await import('./admin');
 const known = await import('../app/.well-known/[...what]/route'), oauth = await import('../app/oauth/[what]/route');
 
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
 });
 beforeEach(async () => void (process.env.ADMIN_PASSWORD = OLD, await rows(sql`delete from usage returning n`), await rows(sql`delete from connections returning id`)));
 
@@ -32,12 +32,12 @@ const register = async (redirects: unknown, more: object = {}) => web(`${HOME}/o
 const newcomer = async (redirect = CLAUDE) => (await (await register([redirect])).json()).client_id as string;
 const question = (client: string, more: Record<string, string> = {}) => `${HOME}/oauth/authorize?${new URLSearchParams({ client_id: client, redirect_uri: CLAUDE, response_type: 'code', code_challenge: s256(verifier), code_challenge_method: 'S256', state: 'st&te', resource: RESOURCE, ...more })}`;
 const askOf = async (r: Response) => asked(/href="\/admin\/connect\?ask=([\w.-]+)"/.exec(await r.text())?.[1]);
-/** Everything up to the code, with the admin's yes. */
-const codeFor = async (client: string, more: Record<string, string> = {}) => new URL(await agree((await askOf(await web(question(client, more))))!)).searchParams.get('code')!;
+/** Everything up to the code, with the yes of an account, or of whoever has the password. */
+const codeFor = async (client: string, more: Record<string, string> = {}, by: string | null = null) => new URL(await agree((await askOf(await web(question(client, more))))!, by)).searchParams.get('code')!;
 const exchange = (client: string, code: string, more: Record<string, string> = {}) => post('token', { grant_type: 'authorization_code', client_id: client, code, redirect_uri: CLAUDE, code_verifier: verifier, resource: RESOURCE, ...more });
 const again = (client: string, refresh: string, more: Record<string, string> = {}) => post('token', { grant_type: 'refresh_token', client_id: client, refresh_token: refresh, ...more });
 type Tokens = { access_token: string; refresh_token: string; expires_in: number };
-const enter = async (client: string) => (await (await exchange(client, await codeFor(client))).json()) as Tokens;
+const enter = async (client: string, by: string | null = null) => (await (await exchange(client, await codeFor(client, {}, by))).json()) as Tokens;
 const call = (token?: string, more: Record<string, string> = {}, method = 'tools/list') => web(RESOURCE, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token && { authorization: `Bearer ${token}` }), ...more }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: method === 'initialize' ? { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } } : {} }) });
 const refused = async (r: Response, error = 'invalid_grant') => assert.deepEqual([r.status, (await r.json()).error], [400, error]);
 
@@ -50,7 +50,7 @@ test('the client of the SDK finds its own way in, reads, and is let in again wit
   };
   assert.equal(await auth(me, { serverUrl: RESOURCE, fetchFn: web }), 'REDIRECT');
   assert.deepEqual([to!.pathname, to!.searchParams.get('resource'), to!.searchParams.get('scope'), to!.searchParams.get('code_challenge_method')], ['/oauth/authorize', RESOURCE, 'admin', 'S256']);
-  const ask = (await askOf(await web(to!)))!, back = new URL(await agree(ask));
+  const ask = (await askOf(await web(to!)))!, back = new URL(await agree(ask, null));
   assert.deepEqual([ask.name, ask.host, back.origin + back.pathname, back.searchParams.get('state'), back.searchParams.get('iss')], ['Claude Code', 'localhost:4567', 'http://localhost:4567/callback', 'xyz', HOME]);
   assert.deepEqual(await connected(), []); // not before it has come for its token
   assert.equal(await auth(me, { serverUrl: RESOURCE, authorizationCode: back.searchParams.get('code')!, iss: back.searchParams.get('iss')!, fetchFn: web }), 'AUTHORIZED');
@@ -213,6 +213,24 @@ test('another password ends every connection, and so does one click', async () =
   assert.deepEqual([(await call(e.access_token)).status, (await web(question(id))).status, (await register([CLAUDE])).status, (await again(id, e.refresh_token)).status], [401, 503, 503, 503]);
   await tidy();
   assert.equal((await rows(sql`select id from connections`)).length, 0);
+});
+test('what somebody lets in can do what they can, sees nobody else\'s, and ends with their account', async () => {
+  await rows(sql`insert into accounts (id, email, role) values ('boss', 'boss@home.example', 'admin'), ('guest', 'guest@home.example', 'reader') returning id`);
+  const id = await newcomer(), [a, b, c] = [await enter(id, 'boss'), await enter(id, 'guest'), await enter(id)], who = (t: Tokens) => holder(new Request(RESOURCE, { headers: { authorization: `Bearer ${t.access_token}` } }));
+  assert.deepEqual(await Promise.all([a, b, c].map(async (t) => { const { account, role } = (await who(t))!; return [account, role]; })), [['boss', 'admin'], ['guest', 'reader'], [null, 'admin']]);
+  assert.deepEqual((await connected()).map((o) => [o.account, o.by, o.role]), [[null, null, 'admin'], ['guest', 'guest@home.example', 'reader'], ['boss', 'boss@home.example', 'admin']]);
+  assert.deepEqual([(await connected('guest')).map((o) => o.account), (await connected(null)).map((o) => o.account)], [['guest'], [null]]);
+  const [theirs] = await connected('boss');
+  await disconnect(theirs.id, 'guest'); // not theirs to end
+  assert.deepEqual((await rows<{ account_id: string | null; old: boolean }>(sql`select account_id, lock = ${lock(RESOURCE)} as old from connections order by created_at`)).map((r) => [r.account_id, r.old]), [['boss', false], ['guest', false], [null, true]]); // the version from before there were accounts knows only the last one
+  assert.equal((await call(a.access_token)).status, 200);
+  await rows(sql`update accounts set role = 'reader' where id = 'boss' returning id`);
+  assert.equal((await who(a))!.role, 'reader'); // from one call to the next
+  await rows(sql`delete from accounts where id = 'boss' returning id`);
+  assert.deepEqual([(await call(a.access_token)).status, (await call(b.access_token)).status, (await call(c.access_token)).status], [401, 200, 200]);
+  await refused(await again(id, a.refresh_token));
+  await disconnect((await connected('guest'))[0].id, 'guest');
+  assert.equal((await call(b.access_token)).status, 401);
 });
 test('nothing that opens anything is in the database', async () => {
   const id = await newcomer(), code = await codeFor(id), t: Tokens = await (await exchange(id, code)).json();

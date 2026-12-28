@@ -2,14 +2,15 @@
 // What is said about it is in Greek, as the panel shows it. Whatever has a whole file of its own (codes, posters, radio) checks what comes in there.
 import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, exists, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm';
-import { answers, prompts, rides, type Line } from '../db/schema';
+import { answers, prompts, rides, sessions, type Line } from '../db/schema';
 import { MOMENTS } from '../src/game/moments.js';
 import { EVERY } from '../src/game/onair.js';
 import { MOST as PANELS } from '../src/world/posters.js';
 import { divide, hangUp } from './ads';
-import { type Id, broadcast, built, headcount } from './city';
+import { type Id, broadcast, built, cityOf, headcount } from './city';
 import { KINDS, SPANS, give, shown, type Kind } from './codes';
 import { db } from './db';
+import type { Doors } from './doors';
 import { generate } from './generate';
 import { count } from './guard';
 import { key } from './keys';
@@ -17,9 +18,10 @@ import { EVERY as FRESH, latest, refresh, state, wanted } from './news';
 import { pardon } from './moderate';
 import { keep, type Change } from './radio';
 import { FIRST, SIGNS } from '../src/cities/signs.js';
-import { MOST, hold, settle, settled, type Settings } from './settings';
+import { MOST, hold, settle, settled, type Mode, type Settings } from './settings';
 import { heard, trouble } from './spoken';
 import { questions } from './stats';
+import { bill } from './talk/prices';
 
 export type Told = { ok?: string; error?: string } | null;
 export const GONE = 'Δεν υπάρχει πια.';
@@ -48,7 +50,7 @@ export async function invent({ n, theme, tourist, city = FIRST }: { n: number; t
   const d = await db();
   const existing = (await d.select({ el: prompts.el, en: prompts.en, tourist: prompts.tourist, source: prompts.source }).from(prompts).where(heardIn(city))).filter((p) => p.tourist === tourist && p.source !== 'news').map((p) => (tourist ? p.en : p.el));
   try {
-    const found = await by({ count: Math.min(15, Math.max(1, Math.round(n) || 6)), theme, tourist, city, existing, spent: (u) => count({ 'used:claude-in': u.input_tokens, 'used:claude-out': u.output_tokens }) });
+    const found = await by({ count: Math.min(15, Math.max(1, Math.round(n) || 6)), theme, tourist, city, existing, spent: (u) => count(Object.fromEntries(Object.entries(bill(u, 'claude', 'questions')).map(([k, n]) => ['used:' + k, n]))) });
     if (!found.length) return { error: 'Δεν ήρθε καμία ερώτηση. Δοκιμάστε με άλλο θέμα.' };
     const made = found.map((q) => ({ id: id(), el: q.el.trim(), en: q.en.trim(), startEl: q.start_el.trim(), startEn: q.start_en.trim(), moment: q.moment, old: q.old, tourist, city, status: 'draft' as const, source: 'ai' as const }));
     await d.insert(prompts).values(made);
@@ -85,7 +87,11 @@ export async function stories({ best = false, q = '', prompt = '', player = '', 
   const d = await db(), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
   const said = d.select({ one: sql`1` }).from(answers).where(and(eq(answers.rideId, rides.id), prompt ? eq(answers.promptId, prompt) : undefined, q ? or(ilike(answers.text, like), ilike(rides.title, like)) : undefined));
   const list = await d.select().from(rides).where(and(exists(said), id ? eq(rides.id, id) : undefined, player ? eq(rides.playerId, player) : undefined)).orderBy(...(best ? [sql`${rides.score} desc nulls last`] : []), desc(rides.startedAt)).limit(most + 1).offset(page * most);
-  const seen = list.slice(0, most), told = seen.length ? await d.select().from(answers).where(inArray(answers.rideId, seen.map((r) => r.id))).orderBy(asc(answers.createdAt)) : [];
+  const seen = list.slice(0, most), ids = seen.map((r) => r.id);
+  const [told, cities] = !ids.length ? [[], []] : await Promise.all([
+    d.select().from(answers).where(inArray(answers.rideId, ids)).orderBy(asc(answers.createdAt)),
+    d.select({ ride: rides.id, city: sessions.city }).from(rides).innerJoin(sessions, eq(sessions.id, rides.sessionId)).where(inArray(rides.id, ids)),
+  ]);
   return {
     about: prompt ? (await d.select({ el: prompts.el }).from(prompts).where(eq(prompts.id, prompt)))[0]?.el : undefined, further: list.length > most,
     list: seen.map((r) => {
@@ -94,7 +100,7 @@ export async function stories({ best = false, q = '', prompt = '', player = '', 
       const has = (a: (typeof mine)[number]) => (!prompt || a.promptId === prompt) && (!q || a.text.toLocaleLowerCase('el').includes(q.toLocaleLowerCase('el')));
       // the whole conversation arrives at the end of the ride; until then, what the server heard
       const lines: Line[] = r.transcript.length ? r.transcript : mine.flatMap((a): Line[] => [{ who: 'p', text: a.asked }, { who: 'd', text: a.text }, { who: 'p', text: a.reply }]).filter((l, i, all) => l.text && l.text !== all[i - 1]?.text);
-      return { r, top: mine.find(has) || mine[0], more: mine.length - 1, lines, paid: (r.fare || 0) + (r.tip || 0) + (r.story || 0) - (r.cut || 0) };
+      return { r, city: cityOf(cities.find((c) => c.ride === r.id)?.city), top: mine.find(has) || mine[0], more: mine.length - 1, lines, paid: (r.fare || 0) + (r.tip || 0) + (r.story || 0) - (r.cut || 0) };
     }),
   };
 }
@@ -104,27 +110,35 @@ export const eraseRide = async (id: string) => (await (await db()).delete(rides)
 /** Codes that let somebody in at once, for nothing. */
 export async function giveCodes({ kind, name, hours, fine, n }: { kind: string; name: string; hours: number; fine: boolean; n: number }): Promise<Told & { codes?: string[] }> {
   if (!name) return { error: 'Γράψτε για ποιον είναι.' };
-  if (!Object.hasOwn(KINDS, kind) || kind === 'paid' || !Object.hasOwn(SPANS, hours) || !(n >= 1 && n <= 50)) return { error: 'Κάτι δεν πάει καλά με τη φόρμα. Από 1 ως 50 κωδικούς τη φορά.' };
+  if (!Object.hasOwn(KINDS, kind) || kind === 'paid' || kind === 'referral' || kind === 'rider' || !Object.hasOwn(SPANS, hours) || !(n >= 1 && n <= 50)) return { error: 'Κάτι δεν πάει καλά με τη φόρμα. Από 1 ως 50 κωδικούς τη φορά.' };
   const codes = await give({ kind: kind as Exclude<Kind, 'paid'>, name, hours, fine, n });
   return { ok: n === 1 ? `Έτοιμο, για: ${name}.` : `Έτοιμοι ${n}, για: ${name}.`, codes: codes.map(shown) };
 }
 
 // ---- the city
+/** How many drive there at the same time, with and without a pass. */
 export async function license(n: number, city: string = FIRST): Promise<Told> {
   if (!(Number.isInteger(n) && n >= 1 && n <= MOST)) return { error: `Γράψτε έναν αριθμό από 1 ως ${MOST}.` };
   await settle({ licences: n }, city);
-  return { ok: n === 1 ? 'Η πόλη έχει τώρα 1 άδεια.' : `Η πόλη έχει τώρα ${n} άδειες.` };
+  return { ok: n === 1 ? 'Η πόλη έχει τώρα 1 άδεια.' : `Η πόλη έχει τώρα ${n} άδειες συνολικά.` };
 }
-/** Whether everybody may drive there, or only the admin. Not before there is a server for it: nobody would get a licence. */
-export async function openCity(id: Id, on: boolean): Promise<Told> {
+/** Not before there is a server for it: nobody would get a licence. */
+export async function openCity(id: Id, to: Doors): Promise<Told> {
   const { open } = await settled(), { is } = SIGNS[id];
   if (id === FIRST) return { error: `Η ${is} είναι πάντα ανοιχτή.` };
-  if (on && !(built().includes(id) && (await headcount(id)))) return { error: 'Ο διακομιστής της πόλης δεν απαντάει, οπότε δεν θα έμπαινε κανείς.' };
-  await settle({ open: on ? [...new Set([...open, id])] : open.filter((o) => o !== id) });
-  return { ok: on ? `Η ${is} άνοιξε για όλους.` : `Η ${is} έκλεισε.` };
+  if (to !== 'off' && !(built().includes(id) && (await headcount(id)))) return { error: 'Ο διακομιστής της πόλης δεν απαντάει, οπότε δεν θα έμπαινε κανείς.' };
+  if (to !== 'all') await settle({ members: true }, id); // first: at no moment is it there for all. And a closed one gives no licences without a pass either, or whoever stands at its door would get in the moment it closes
+  await settle({ open: to === 'off' ? open.filter((o) => o !== id) : [...new Set([...open, id])] });
+  if (to === 'all') await settle({ members: false }, id);
+  return { ok: to === 'all' ? `Η ${is} άνοιξε για όλους.` : to === 'pass' ? `Η ${is} άνοιξε για όσους έχουν πάσο.` : `Η ${is} έκλεισε. Όσοι οδηγούν εκεί συνεχίζουν ως το τέλος της βάρδιας.` };
 }
-/** fine: whether the finer of the two passes is for sale; those that are out there stay good. radio: the one between drivers, for the whole city. moderate: whether what is said there is written down and checked (lib/moderate.ts). thanks: whether those who talk like cabbies there are thanked (lib/thanks.ts). */
-export async function change({ radio, ...rest }: { fine?: boolean; radio?: boolean; moderate?: boolean; thanks?: Settings['thanks'] }) {
+/** Who may speak on the drivers' wireless in one city. It counts at once, also for whoever is speaking (server/city.ts), and everybody goes on hearing it. */
+export async function speaks(to: Mode, city: string = FIRST): Promise<Told> {
+  await settle({ speak: to }, city);
+  return { ok: `${SIGNS[cityOf(city)].is}: ${{ open: 'στον ασύρματο μιλάει όποιος οδηγεί', paid: 'στον ασύρματο μιλάει μόνο όποιος έχει πάσο που αγόρασε', closed: 'στον ασύρματο δεν μιλάει κανένας οδηγός' }[to]}. Τον ακούν όλοι.` };
+}
+/** fine: whether the finer of the two passes is for sale; those that are out there stay good. radio: the one between drivers, for the whole city. moderate: whether what is said there is written down and checked (lib/moderate.ts). tape: whether its sound is kept as long as the words (lib/tapes.ts). thanks: whether those who talk like cabbies there are thanked (lib/thanks.ts). guard: whether it looks after children and after one whom several go for (lib/shield.ts). second: whether there is a second channel (server/turns.ts). friends, rewards: whether players can bring three friends for a pass, and how many of these there are in a day (lib/friends.ts). tastes: how many answers in a day those who are new get without a pass (lib/taste.ts). tutorial, tutorialShare, tutorialAnswers: the passenger who says how things are done (lib/tutorial.ts). gifts: how many passes for two hours a passenger leaves in a day (lib/gift.ts). */
+export async function change({ radio, ...rest }: { fine?: boolean; radio?: boolean; moderate?: boolean; tape?: boolean } & Partial<Pick<Settings, 'thanks' | 'guard' | 'courting' | 'first' | 'second' | 'friends' | 'rewards' | 'tastes' | 'gifts' | 'tutorial' | 'tutorialShare' | 'tutorialAnswers' | 'pick'>>) {
   const set: Partial<Settings> = rest;
   if (radio !== undefined && radio !== !!(await settled()).radio) set.radio = radio ? Date.now() : 0; // the time says since when: another one, and everybody is asked again
   if (Object.keys(set).length) await settle(set);

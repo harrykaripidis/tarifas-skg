@@ -5,6 +5,7 @@ import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { settings, spoken } from '../db/schema';
 import BOOK from '../public/voices/voices.json';
 import THESSALONIKI from '../src/cities/thessaloniki/said.json';
+import GUESTS from '../src/game/guests-said.json';
 import { key as same, voices } from '../src/game/cast.js';
 import { db, rows } from './db';
 import { count } from './guard';
@@ -23,8 +24,8 @@ const KEPT = 2 * 86400e3; // how long a recording stays that nobody plays any mo
 /** The game's own files, by voice and words. */
 const shipped = new Map<string, string>();
 for (const [who, sets] of Object.entries(BOOK.secs)) for (const [set, secs] of Object.entries(sets as Record<string, number[]>)) secs.forEach((s, i) => s && shipped.set(`${who} ${same((BOOK.lines as Record<string, string[]>)[set][i])}`, `voices/${who}/${set}${i}.mp3`));
-/** What is said in one city only, recorded before it opened (tools/said.ts): the seconds of each, by its name in public/spoken. A page is told of those that it needs. */
-export const BROUGHT: Record<string, number> = { ...THESSALONIKI };
+/** What is said in one city only, recorded before it opened, and by the rare passengers (tools/said.ts): the seconds of each, by its name in public/spoken. A page is told of those that it needs. */
+export const BROUGHT: Record<string, number> = { ...THESSALONIKI, ...GUESTS };
 /** Every way in which a line may be heard. file: the game has it. If not, id is the name of our recording, whether there is one or not: other words or another voice, another name. */
 export const ways = (l: Line) => voices(l).map((who: string) => {
   const text = l.tourist ? l.en : l.el, name = `${who} ${same(text)}`, id = createHash('sha256').update(`${VOICE[who]} ${name}${l.aloud ? ' ' + l.aloud : ''}`).digest('hex').slice(0, 24);
@@ -48,7 +49,7 @@ export async function sound(id: string) {
 
 /** One line, as the voice service sends it. */
 async function read({ who, text, aloud, english }: Way): Promise<Buffer> {
-  const parts: Buffer[] = [], voice = services(key, (what, n) => void count({ ['used:' + what]: n }).catch(() => {})).voice(who, english, FORMAT);
+  const parts: Buffer[] = [], voice = services(key, (what, n) => void count({ ['used:' + what]: n }).catch(() => {})).voice(who, english, { format: FORMAT, what: 'recorded' });
   voice.onaudio = (a) => parts.push(Buffer.from(a, 'base64'));
   await voice.write(aloud ?? text);
   await voice.end();

@@ -7,6 +7,7 @@ import { Nav } from '../game/nav.js';
 import { stand } from '../game/sent.js';
 import { both, SHEETS } from '../game/sheets.js';
 import { Shut } from '../game/shut.js';
+import { STANDS } from '../game/stands.js';
 import { LONG } from '../game/tram.js';
 import { FONT, LEAST, PaperMap } from './hud.js';
 
@@ -17,7 +18,9 @@ const CLICK = 5, NEAR = 17, BESIDE = 12, THUMB = 9; // pixels: a hand may shake 
 const GLIDE = 280; // milliseconds from one part of the map to another
 const PULSE = 1800; // and from one ring round the cab that is picked to the next
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const RED = '#b3261e', INK = '#16150f', TRAM = '#0f6f5c', PEOPLE = '#6a2c91', BLUE = '#1d3fae';
+const RED = '#b3261e', INK = '#16150f', TRAM = '#0f6f5c', PEOPLE = '#6a2c91', BLUE = '#1d3fae', POLICE = '#0b5a8f', RANK = '#1b4f9c';
+const NEARBY = 0.12; // pixels to a metre: from further away only the taxi ranks where a cab waits say so, not those with nothing but passengers
+const ACROSS = 8; // metres to each side of the middle of a street: the line where the police stop the cars
 
 let read = null; // it takes a second or two: whoever comes back to the page finds it as it was
 /** The whole map at once. The game only has what is near, piece by piece: ../game/pieces.js. */
@@ -31,6 +34,9 @@ async function all() {
 export class Overview extends PaperMap {
   taxis = new Map(); // by who drives them: what the city says, x and z where they are drawn, and where they have been
   known = { on: new Set() }; // nobody's own streets
+  ranks = () => STANDS;
+  /** @type {{ key: string, cabs: number[], folk: number }[]} the taxi ranks where a cab or a passenger waits now, as the city says */
+  queues = [];
   /** @type {{ taxi?: string, event?: number, x?: number, z?: number, spot?: { x: number, z: number, h: number, street: string } | null } | null} what somebody has picked */
   picked = null;
   /** @type {string | null} the cab that the mouse is on, here or in the list */
@@ -66,7 +72,7 @@ export class Overview extends PaperMap {
     const size = new ResizeObserver(() => this.paper && this.draw()), beat = setInterval(() => document.hidden || this.tick(), FRAME);
     size.observe(this.c);
     this.stop = () => (size.disconnect(), clearInterval(beat), this.halt());
-    nav.shut.set(this.now);
+    nav.tell(this.now);
     this.toggle(true);
   }
   get now() {
@@ -89,9 +95,16 @@ export class Overview extends PaperMap {
     }
     return this.all.filter((o) => o.open > now);
   }
-  /** What the city says: { now, taxis }. */
-  hear({ now, taxis }) {
+  /** Where the police stop everybody for an alcohol test at this moment. Only this map shows them: whoever drives finds out at the queue. */
+  get checks() {
+    const { now } = this;
+    return this.nav.checks.on.filter((c) => now >= c.from && now < c.to);
+  }
+  /** What the city says.
+      @param {{ now: number, taxis: any, ranks?: Overview['queues'] }} said ranks: not from a city server of before 26 Dec 2026, 18:00 */
+  hear({ now, taxis, ranks = [] }) {
     this.ahead = now - Date.now();
+    this.queues = ranks;
     const here = new Set(taxis.map((t) => t.id));
     for (const n of this.taxis.keys()) if (!here.has(n)) this.taxis.delete(n);
     for (const t of taxis) {
@@ -206,6 +219,13 @@ export class Overview extends PaperMap {
     const px = (a - this.c.clientWidth / 2) / k + x, pz = (b - this.c.clientHeight / 2) / k + z;
     return { x: px, z: pz, spot: stand(this.nav, px, pz) };
   }
+  /** A word on the map, smaller than a label: at night there are several. */
+  tag(g, t, a, b, ink) {
+    (g.font = `800 11px ${FONT}`), (g.textAlign = 'center'), (g.textBaseline = 'middle');
+    const w = g.measureText(t).width + 12;
+    (g.fillStyle = ink), g.beginPath(), g.roundRect(a - w / 2, b - 9, w, 18, 3), g.fill();
+    (g.fillStyle = '#fff'), g.fillText(t, a, b + 0.5);
+  }
   /** Points along a closed street, from so many metres to so many. */
   line(o, from = 0, to = o.len) {
     const out = [], n = Math.max(1, Math.ceil((to - from) / 6));
@@ -214,7 +234,7 @@ export class Overview extends PaperMap {
   }
   tick() {
     const { shut } = this.nav;
-    shut.set(this.now);
+    this.nav.tell(this.now);
     for (const t of this.taxis.values()) {
       const on = t.v * Math.min(2.5, (Date.now() - t.told) / 1000), x = t.at[0] + Math.cos(t.h) * on, z = t.at[1] + Math.sin(t.h) * on; // where it must be by now
       (t.x += (x - t.x) * STEP), (t.z += (z - t.z) * STEP);
@@ -242,6 +262,11 @@ export class Overview extends PaperMap {
       if (crowd) path(this.line(o, ...crowd.map((s) => Math.min(Math.max(s, 0), o.len))), PEOPLE, Math.max(7, 9 * k));
     }
     g.globalAlpha = 1;
+    for (const q of this.queues) {
+      const s = STANDS.find((o) => o.key === q.key);
+      if (s && (q.cabs.length || k > NEARBY)) this.tag(g, waiting(q), X(s.x), Z(s.z) + 19, RANK);
+    }
+    for (const c of this.checks) path([[c.x - c.dz * ACROSS, c.z + c.dx * ACROSS], [c.x + c.dz * ACROSS, c.z - c.dx * ACROSS]], POLICE, 4), this.tag(g, 'Αλκοτέστ', X(c.x), Z(c.z) - 15, POLICE);
     for (const { line, s } of this.nav.trams?.at(now / 1000) || []) {
       const { rail } = this.nav.trams.lines[line], pts = [];
       for (let u = 0; u <= LONG; u += 5) pts.push(rail.at(Math.max(0, s - u)));
@@ -286,5 +311,7 @@ export class Overview extends PaperMap {
     }
   }
 }
+/** Who waits at a taxi rank, in words. */
+export const waiting = ({ cabs, folk }) => [cabs.length && `${cabs.length} ταξί`, folk && (folk === 1 ? '1 πελάτης' : `${folk} πελάτες`)].filter(Boolean).join(' · ');
 /** Of the real ones, of which a day in the city has twenty. */
 export const minutes = (ms) => Math.max(1, Math.round(ms / 60_000));

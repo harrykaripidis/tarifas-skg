@@ -1,16 +1,27 @@
-// What is painted and hung for whoever drives along a wide street: arrows on the lanes before the lights, which of the blue boards hang over the lanes and not beside them, and what else they say. And where the cinemas are.
-// All of it is worked out from the map as it is, so public/map and public/south stay as they are, or everybody would download them again:  node tools/avenues.mjs
-// Writes src/cities/athens/avenues-map.js; src/world/avenues.js and cinema.js put it into the pieces of the map as they come in.
+// What is painted and hung for whoever drives along a wide street: arrows on the lanes before the lights, which of the blue boards hang over the lanes and not beside them, and what else they say, and where one more is needed. And where the cinemas are.
+// All of it is worked out from the map as it is, so the map stays as it is, or everybody would download it again:  node tools/avenues.mjs
+// Writes src/cities/<id>/avenues-map.js; src/world/avenues.js and cinema.js put it into the pieces of the map as they come in.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CHUNK, toX, toZ, X0, Z0 } from './geo.mjs';
+import { CENTRE, CHUNK, SOUTH, toX, toZ, X0, Z0 } from './geo.mjs';
+import { CELL, Hash, pointInRing } from './grid.mjs';
+import { SHEETS } from '../src/game/sheets.js';
 import { liftAt } from '../src/game/decks.js';
+import { Way } from '../src/game/way.js';
+import { ROADS } from '#here';
+import { PLACE } from './cities/index.mjs';
+import { AHEAD, LEFT, lanesOf, RIGHT, SHORT } from '../src/game/turns.js';
+import { arrows as leaning } from './delta-signs.mjs';
 import { everything } from './dividers.mjs';
+import { houses } from './more.mjs';
+import { guess } from './lanes.mjs';
+import { inCity, inPublic, says } from './whole.mjs';
 
-const at = (f) => new URL(`../${f}`, import.meta.url), { abs, atan2, cos, hypot, round, sin } = Math;
-const ROWS = [3.5, 27]; // metres from the front of the first car that waits back to the middle of an arrow: one just before the lights, one where people choose their lane
-const JUNCTION = 26; // metres: a shorter street between two junctions belongs to them, as between the two sides of an avenue
-export const LEFT = 1, AHEAD = 2, RIGHT = 4;
+const { abs, atan2, cos, hypot, max, min, round, sin } = Math;
+const { BOARDS = [], GANTRIES = [], AWAY = [] } = await says('boards-map.js'), gone = new Set(AWAY); // the real ones, and which of the map's they stand in for: tools/boards.mjs
+const ROWS = [8, 27]; // metres from the front of the first car that waits back to the middle of an arrow: one just before the lights, its tip three metres short of the line, one where people choose their lane
+const LEAST = [8, 10.5]; // metres: no arrow nearer to the junction behind it, and on a street no longer than this to its lights only the tip would find room before the line
+const JUNCTION = SHORT;
 
 /** Which ways [x, z] lead out of the junction at a node for whoever comes from the street `from`. */
 function exits(nav, node, from, seen = new Set()) {
@@ -36,14 +47,11 @@ export function arrows(nav) {
       ways |= abs(a) <= 45 ? AHEAD : abs(a) < 150 ? (a > 0 ? RIGHT : LEFT) : 0;
     }
     if (!(ways & (LEFT | RIGHT))) continue; // where all go straight on nobody paints any
-    const kinds = lanes.map((_, k) => {
-      if (ways & AHEAD) return AHEAD | (k === 0 ? ways & LEFT : 0) | (k === n - 1 ? ways & RIGHT : 0);
-      return ways === (LEFT | RIGHT) ? (k < n / 2 ? LEFT : RIGHT) : ways;
-    });
+    const real = lanesOf(e, dir)?.ways.map((w) => w & (LEFT | AHEAD | RIGHT)), kinds = real?.every(Boolean) ? real : guess(n, ways);
     const first = rows.length;
     for (const back of ROWS) {
-      const d = s + 3 - back;
-      if (d < 8 || (e.up && [d - 3, d + 3].some((q) => abs(liftAt(e, dir > 0 ? q : e.len - q)) > 0.05))) continue; // not on bridges
+      const d = back === ROWS[0] && s >= LEAST[1] ? max(s + 3 - back, LEAST[0]) : s + 3 - back;
+      if (d < LEAST[0] || (e.up && [d - 3, d + 3].some((q) => abs(liftAt(e, dir > 0 ? q : e.len - q)) > 0.05))) continue; // not on bridges
       const [x, z, u, v] = nav.at(e, d, dir);
       for (let k = 0; k < n; ) {
         const gap = k + 1 < n ? round((lanes[k + 1] - lanes[k]) * 100) : 0;
@@ -57,7 +65,7 @@ export function arrows(nav) {
     const [one, two, more] = rows.slice(first), far = round((ROWS[1] - ROWS[0]) * 10);
     if (two && !more && hypot(one[0] - far * cos(one[2] / 1000) - two[0], one[1] - far * sin(one[2] / 1000) - two[1]) < 3 && abs(one[2] - two[2]) < 30) rows.pop(), one.push(far);
   }
-  return rows;
+  return [...rows, ...leaning(nav)]; // and those before the forks at the end of Συγγρού, 8 and 9: keep left, keep right
 }
 /** Boards that stand beside three lanes and more: by where their post is, dm from there to the middle of the road, and half its width. */
 export function over(nav) {
@@ -76,15 +84,9 @@ export function over(nav) {
   }
   return { out, boards };
 }
-// Where districts of the south have their middle: Greek, Latin, longitude, latitude. The boards of the map (tools/signs.mjs) are older than the south and send everybody to Piraeus and Glyfada, past all of these.
-const DISTRICTS = [
-  ['Ν. Σμύρνη', 'N. Smyrni', 23.7147, 37.9447], ['Π. Φάληρο', 'P. Faliro', 23.701, 37.931], ['Καλλιθέα', 'Kallithea', 23.702, 37.956], ['Μοσχάτο', 'Moschato', 23.681, 37.954], ['Ταύρος', 'Tavros', 23.696, 37.965], ['Δάφνη', 'Dafni', 23.737, 37.95],
-  ['Αγ. Δημήτριος', 'Ag. Dimitrios', 23.734, 37.934], ['Ηλιούπολη', 'Ilioupoli', 23.76, 37.9315], ['Άλιμος', 'Alimos', 23.7237, 37.9105], ['Αργυρούπολη', 'Argyroupoli', 23.75, 37.904], ['Ελληνικό', 'Elliniko', 23.746, 37.893], ['Γλυφάδα', 'Glyfada', 23.753, 37.865],
-  ['Πειραιάς', 'Pireas', 23.6465, 37.943], ['Νίκαια', 'Nikea', 23.646, 37.966], ['Κερατσίνι', 'Keratsini', 23.62, 37.963], ['Δραπετσώνα', 'Drapetsona', 23.625, 37.948], ['Ρέντης', 'Rentis', 23.668, 37.962],
-].map(([greek, latin, lon, lat]) => ({ greek, latin, x: toX(lon), z: toZ(lat) }));
+// The districts that the boards of the map (tools/signs.mjs) do not know, of a city that has got larger since: PLACE.districts.
+const DISTRICTS = (PLACE.districts || []).map(([greek, latin, lon, lat]) => ({ greek, latin, x: toX(lon), z: toZ(lat) })), ACROSS = PLACE.across || {};
 const SOON = [40, 380], CLOSE = [500, 2700], LINES = 3, ROUND = [1.7, 400], BEHIND = -0.1; // metres: from the board to where one turns off, and to the district. How many lines a board has room for. And no longer a way there than so many times the straight line, and so much. BEHIND: the cosine from which on it lies behind the driver, where a board would only puzzle
-// The board on Syngrou before the last way across to the other side: it goes under the avenue and round, too far for the rule above, but there is no other.
-const ACROSS = { '-2800 3248': 'Ν. Σμύρνη' };
 /** What else a board has to say: the districts for which one leaves the avenue to the right soon after it, by the shortest way. By where its post is, lines as in tools/signs.mjs. */
 export function ways(nav) {
   const out = {}, goals = DISTRICTS.map((d) => ({ ...d, to: nav.nearest(d.x, d.z, 250, (e) => e.main) }));
@@ -110,33 +112,129 @@ export function ways(nav) {
   }
   return out;
 }
-// Cinemas under the open sky: they play in summer only. The map does not say which ones these are.
-const OPEN_AIR = ['Σινέ Παρί', 'Ζέφυρος', 'ΒΟΞ', 'Παναθήναια', 'Cine Αθηναία', 'Σινέ Άνεσις (Θερινός)', 'Ελληνίς Cinemax', 'Όασις', 'Αλέκα', 'Cine Αργυρούπολη'];
+// Where one has to turn off to get to Piraeus, and no board of the map says so: whoever only follows the boards goes past there.
+const GUIDES = PLACE.guides || [], TURN = [35, 150], WARNED = 350, KERB = [45, 50, 40, 55, 35, 60, 30, 65, 25, 70, 20], HALF = 1.1, OFTEN = 3; // degrees; metres back from a turn on which a board of the map counts; metres from the turn to the board, the best first; half its width. OFTEN: from how many of the places one comes that way
+/** Boards of our own: [x, z in dm, the way of those who read it in thousandths of a radian, lines as in tools/signs.mjs]. At the right kerb, and at the left one where one turns left out of a one-way street. */
+export async function guides(nav) {
+  if (!GUIDES.length) return [];
+  const posts = [...pieces()].flatMap(([head, i, j]) => (head.traffic || []).map(([sx, sz, a, on]) => ({ x: X0 + i * CHUNK + sx / 50, z: Z0 + j * CHUNK + sz / 50, a: a / 1000, on }))), boards = posts.filter(({ on }) => on[0][0] === 10).map(({ x, z, a, on }) => ({ x, z, u: cos(a), v: sin(a), says: on[0][1].map((l) => l[1]) }));
+  for (const [X, Z, a, , panels = []] of BOARDS) boards.push({ x: X / 10, z: Z / 10, u: cos(a / 1000), v: sin(a / 1000), says: [], turns: panels.flatMap(([, lines]) => lines.map(([way, greek]) => `${way.toLowerCase()} ${greek}`)) });
+  const places = [...ROADS.spawns.map(([, x, z]) => [x, z]), ...DISTRICTS.map((d) => [d.x, d.z]), ...(PLACE.outskirts || []).map(([lon, lat]) => [toX(lon), toZ(lat)])], from = places.map(([x, z]) => nav.nearest(x, z, 300, (e) => e.main && e.cls <= 3)).filter(Boolean);
+  const real = [...BOARDS, ...GANTRIES].map(([x, z]) => ({ x: x / 10, z: z / 10 })), known = new Way(nav), turns = new Map(), beside = (e, x, z, by) => e.pts.some(([a, b]) => hypot(a - x, b - z) < e.len + by) && nav.nearest(x, z, by, (o) => o === e);
+  known.heed((await ROADS.bans()).BANS);
+  for (const [greek, latin, lon, lat, least, most] of GUIDES) for (const start of from) {
+    const [tx, tz] = [toX(lon), toZ(lat)], to = nav.nearest(tx, tz, 250, (e) => e.main && e.cls <= 3), [x, z, u, v] = nav.at(start.e, start.s, 1), way = (hypot(x - tx, z - tz) > least && known.route(start, atan2(v, u), to)) || [], legs = way.map((l, k) => ({ ...l, k })).filter((l) => l.e.len >= JUNCTION);
+    for (const [k, { e, dir, k: at }] of legs.entries()) {
+      const next = legs[k + 1], node = nav.nodes[dir > 0 ? e.b : e.a], far = hypot(node.x - tx, node.z - tz);
+      if (!next || way.slice(at + 1, next.k).reduce((m, l) => m + l.e.len, 0) > SOON[0] || e.cls > 3 || !nav.names[e.name][0] || next.e.cls > 3 || node.deg < 3 || far < least || far > most) continue;
+      const [, , p, q] = nav.at(e, e.len - 1, dir), [, , c, d] = nav.at(next.e, min(next.e.len / 2, 12), next.dir), turn = (atan2(p * d - q * c, p * c + q * d) * 180) / Math.PI;
+      if (abs(turn) < TURN[0] || abs(turn) > TURN[1]) continue;
+      let told = false;
+      for (let m = at, back = 0; m >= 0 && back < WARNED && !told; back += way[m--].e.len) told = boards.some((b) => (b.says.includes(greek) || b.turns?.includes(`${turn > 0 ? 'r' : 'l'} ${greek}`)) && beside(way[m].e, b.x, b.z, 22) && (([, , f, g]) => f * b.u + g * b.v > 0.7)(nav.at(way[m].e, way[m].e.len / 2, way[m].dir)));
+      if (told) continue;
+      const key = `${e.i} ${dir} ${greek}`, one = turns.get(key) || { e, dir, before: way.slice(0, at + 1).reverse(), line: [turn > 0 ? 'r' : 'l', greek, latin], often: 0 };
+      one.often++, turns.set(key, one);
+    }
+  }
+  const hash = new Hash(25), streets = nav.edges.filter((e) => e && e.cls <= 5), inside = (x, z) => [...hash.query(x - 1, z - 1, x + 1, z + 1)].some((h) => pointInRing(x, z, h.rings[0])), room = (x, z, e, s) => (!e.up || abs(liftAt(e, s)) < 0.3) && !inside(x, z) && !streets.some((o) => o !== e && (beside(o, x, z, 12)?.d ?? 99) < o.hw + 0.3);
+  for (const sheet of SHEETS) for (const f of fs.readdirSync(inPublic(`${sheet}/c`))) for (const h of houses(inPublic(`${sheet}/c/${f}`), ...f.split(/[_.]/).map(Number))) { const [x, z] = [0, 1].map((k) => h.rings[0].map((p) => p[k])); hash.insert(min(...x), min(...z), max(...x), max(...z), h); }
+  const out = [];
+  for (const { e, dir, before, line, often } of turns.values()) {
+    if (often < OFTEN) continue;
+    let found = null;
+    for (const side of e.one ? (line[0] === 'l' ? [-1, 1] : [1, -1]) : [1]) for (const d of found ? [] : KERB) {
+      let k = 0, back = d;
+      while (before[k + 1] && back > before[k].e.len - 3) back -= before[k++].e.len; // the street has crossed others since
+      const leg = before[k], s = leg.e.len - back, [x, z, u, v] = nav.at(leg.e, max(s, 0), leg.dir), [, , p, q] = nav.at(e, e.len - 1, dir), off = leg.e.hw + 0.35 + HALF;
+      if (back < 3 || s < 3 || u * p + v * q < 0.9 || (side < 0 && !leg.e.one)) continue;
+      const at = [x - v * off * side, z + u * off * side];
+      if ([...posts, ...real].some((o) => hypot(o.x - at[0], o.z - at[1]) < HALF + 2) || ![-HALF, 0, HALF].every((w) => room(at[0] - v * w, at[1] + u * w, leg.e, leg.dir > 0 ? s : leg.e.len - s))) continue;
+      found = [...at.map((q) => round(q * 10)), round(atan2(v, u) * 1000), [line]];
+      break;
+    }
+    if (found) out.push(found);
+    else console.log('no room for a board', line[1], nav.names[e.name][0], nav.at(e, e.len, dir).slice(0, 2).map(round).join());
+  }
+  return out;
+}
+// Where an avenue leaves the map: so many metres before that whoever drives there is told, on boards at the kerb. In the centre they stop a little before the edge.
+const TOLD = 110, NEAR = 260, STRAIGHT = 40; // NEAR: metres from there to the edge at most. STRAIGHT: degrees, what still is the same road behind a junction
+const SIDES = [CENTRE, SOUTH].filter(Boolean).map(({ x0, z0, nx, nz }) => [x0, z0, x0 + (nx - 1) * CELL, z0 + (nz - 1) * CELL]), mapped = (x, z, by = 0) => SIDES.some(([w, n, e, s]) => x >= w + by && x <= e - by && z >= n + by && z <= s - by);
+/** [x, z of the board in dm, the way of those who read it in thousandths of a radian]. One at the right kerb, and where nobody comes the other way one at the left too. */
+export function ends(nav) {
+  const out = new Map(), streets = nav.edges.filter((e) => e && e.cls <= 5);
+  /** Is there room for two legs, on the ground and in no other street? */
+  const fits = (e, s, x, z) => (!e.up || abs(liftAt(e, s)) < 0.3) && !streets.some((q) => q !== e && q.pts.some(([a, b]) => hypot(a - x, b - z) < q.len + 20) && (({ d } = {}) => d < q.hw + 0.4)(nav.nearest(x, z, 12, (o) => o === q) || {}));
+  /** Back along the road from d metres on a street, as whoever drives there came. */
+  const back = (e, dir, d, left, seen) => {
+    if (d >= left) {
+      for (const side of e.one ? [1, -1] : [1]) for (const more of [0, 12, -12, 24, -24, 36, -36, 48]) {
+        const s = d - left - more;
+        if (s < 0 || s > e.len) continue;
+        const [x, z, u, v] = nav.at(e, s, dir), at = [x - v * (e.hw + 0.9) * side, z + u * (e.hw + 0.9) * side];
+        if (!fits(e, dir > 0 ? s : e.len - s, ...at)) continue;
+        // where the road forks right after it, both ways out lead back to here
+        if (![...out.values()].some(([a, b]) => hypot(a / 10 - at[0], b / 10 - at[1]) < 6)) out.set(spot(...at), [...at.map((q) => round(q * 10)), round(atan2(v, u) * 1000)]);
+        break;
+      }
+      const s = d - left;
+      if (e.up && abs(liftAt(e, dir > 0 ? s : e.len - s)) >= 0.3) back(e, dir, d, left + 12, seen); // it ends up on a bridge, where no board stands: then they are told before they drive up
+      return;
+    }
+    const [, , u, v] = nav.at(e, 1, dir), node = dir > 0 ? e.a : e.b;
+    if (seen.has(node)) return;
+    seen.add(node);
+    for (const q of nav.edges) {
+      if (!q || q === e || q.cls > 2) continue;
+      for (const way of q.one ? [1] : [1, -1]) {
+        if ((way > 0 ? q.b : q.a) !== node) continue;
+        const [, , p, w] = nav.at(q, q.len - 1, way);
+        if ((abs(atan2(p * v - w * u, p * u + w * v)) * 180) / Math.PI < STRAIGHT) back(q, way, q.len, left - d, seen);
+      }
+    }
+  };
+  for (const e of nav.edges) {
+    if (!e || e.cls > 2) continue;
+    for (const dir of e.one ? [1] : [1, -1]) {
+      for (let d = 2; d <= e.len; d += 2) {
+        const [x, z] = nav.at(e, d - 2, dir), [p, q] = nav.at(e, d, dir);
+        if (mapped(x, z) && !mapped(p, q)) back(e, dir, d - 1, TOLD, new Set());
+      }
+      const [x, z] = nav.at(e, e.len, dir);
+      if (nav.nodes[dir > 0 ? e.b : e.a].deg < 2 && mapped(x, z) && !mapped(x, z, NEAR)) back(e, dir, e.len, TOLD, new Set());
+    }
+  }
+  return [...out.values()].filter(([x, z]) => mapped(x / 10, z / 10));
+}
 /** Every cinema of the map: [x, z in dm, name, 1 if it is an open-air one]. Many are among the shops too, and those stand at the right wall. */
 export function cinemas() {
   const shops = [];
   for (const [head, i, j] of pieces()) for (const [sx, sz, , , name] of head.shops || []) shops.push([X0 + i * CHUNK + sx / 50, Z0 + j * CHUNK + sz / 50, name]);
-  return ['map', 'south'].flatMap((sheet) => JSON.parse(fs.readFileSync(at(`public/${sheet}/places.json`), 'utf8')).landmarks.filter((l) => l[2] === 'cinema').map(([name, , , , x, z]) => {
+  return SHEETS.flatMap((sheet) => JSON.parse(fs.readFileSync(inPublic(`${sheet}/places.json`), 'utf8')).landmarks.filter((l) => l[2] === 'cinema').map(([name, , , , x, z]) => {
     const [px, pz] = shops.filter((s) => s[2] === name && hypot(s[0] - x / 10, s[1] - z / 10) < 25)[0] || [x / 10, z / 10];
-    return [round(px * 10), round(pz * 10), name, OPEN_AIR.includes(name) ? 1 : 0];
+    return [round(px * 10), round(pz * 10), name, PLACE.openAir.includes(name) ? 1 : 0];
   }));
 }
 /** What the pieces of the map say about themselves, and where they are. */
 function* pieces() {
-  for (const sheet of ['map', 'south']) for (const f of fs.readdirSync(at(`public/${sheet}/c`))) {
-    const b = fs.readFileSync(at(`public/${sheet}/c/${f}`));
-    yield [JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))), ...f.split('.')[0].split('_').map(Number)];
+  for (const sheet of SHEETS) for (const f of fs.readdirSync(inPublic(`${sheet}/c`))) {
+    const b = fs.readFileSync(inPublic(`${sheet}/c/${f}`));
+    const head = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))), [i, j] = f.split('.')[0].split('_').map(Number);
+    if (gone.size) head.traffic = head.traffic?.filter(([sx, sz, , on]) => on[0][0] !== 10 || !gone.has(spot(X0 + i * CHUNK + sx / 50, Z0 + j * CHUNK + sz / 50)));
+    yield [head, i, j];
   }
 }
 export const spot = (x, z) => `${round(x)} ${round(z)}`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const nav = everything(), rows = arrows(nav), { out, boards } = over(nav), films = cinemas(), more = ways(nav);
-  fs.writeFileSync(at('src/cities/athens/avenues-map.js'), `// Written by tools/avenues.mjs, which says what the numbers mean.
+  const nav = everything(), rows = arrows(nav), { out, boards } = over(nav), films = cinemas(), more = ways(nav), last = ends(nav), own = await guides(nav);
+  fs.writeFileSync(inCity('avenues-map.js'), `// Written by tools/avenues.mjs, which says what the numbers mean.
 export const ARROWS = ${JSON.stringify(rows)};
 export const OVER = ${JSON.stringify(out)};
 export const CINEMAS = ${JSON.stringify(films)};
 export const WAYS = ${JSON.stringify(more)};
+export const ENDS = ${JSON.stringify(last)};
+export const GUIDES = ${JSON.stringify(own)};
 `);
-  console.log(rows.reduce((s, r) => s + r[4].length * (r[5] ? 2 : 1), 0), 'arrows in', rows.length, 'rows;', Object.keys(out).length, 'of', boards, 'boards hang over the lanes;', films.length, 'cinemas;', Object.keys(more).length, 'boards name a district');
+  console.log(rows.reduce((s, r) => s + r[4].length * (r[5] ? 2 : 1), 0), 'arrows in', rows.length, 'rows;', Object.keys(out).length, 'of', boards, 'boards hang over the lanes;', films.length, 'cinemas;', Object.keys(more).length, 'boards name a district;', own.length, 'more of our own');
 }

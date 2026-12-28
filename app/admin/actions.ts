@@ -1,26 +1,36 @@
 'use server';
 // What the forms in /admin send. The work itself is in lib/, where Claude does the same (lib/mcp.ts): whoever adds an action here adds a tool for it there, in the same pull request, and lib/mcp.test.ts looks out for it.
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
-import { onward, requireAdmin, signIn, signOut } from '@/lib/admin';
+import { add as addTo, ask, drop as dropFrom, setRole as putRole, use } from '@/lib/accounts';
+import { headed, heading, known, me, onward, requireAdmin, requireReader, signIn, signOut, welcome } from '@/lib/admin';
 import { light, takeDown } from '@/lib/ads';
-import { shown } from '@/lib/cities';
-import { cityOf, putOut } from '@/lib/city';
+import { built, cityOf, putOut } from '@/lib/city';
+import { moment } from '@/lib/crowd';
 import { allow as allowPass, drop as dropPass } from '@/lib/codes';
 import { disconnect } from '@/lib/connect';
 import { forgive as takeBack } from '@/lib/moderate';
-import { GONE, ban as keepOut, breaks as setBreaks, change as changeCity, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, openCity, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, turnQuestion, type Told } from '@/lib/panel';
+import { DOORS, type Doors } from '@/lib/doors';
+import { GONE, ban as keepOut, breaks as setBreaks, change as changeCity, dropQuestion, eraseRide, giveCodes as makeCodes, headlines as readNews, invent as write, license as setLicences, openCity, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, speaks as setSpeakers, turnQuestion, type Told } from '@/lib/panel';
 import { voiced } from '@/lib/prompts';
 import { drop as dropAd, turnOn } from '@/lib/radio';
+import { UNGIVEN, give, restore } from '@/lib/saves';
+import { GIFTS, MODES, SECONDS, DAILY as MOST_REWARDS, type Mode, STANDS, TASTES, TUTORIALS } from '@/lib/settings';
+import { GUARDS } from '@/lib/shield';
 import { type Term, isTerm, until } from '@/lib/terms';
+import { hold as holdStretch, release as letGo } from '@/lib/tapes';
 import { correct } from '@/lib/thanks';
 import { dropUpdate as eraseUpdate, pinUpdate as holdUpdate, saveUpdate as keepUpdate } from '@/lib/updates';
+import { GIVES } from '@/src/game/bought.js';
 import { LIMIT as HEAVY } from '@/src/game/onair.js';
 import { LIMIT } from '@/src/world/posters.js';
 
 export type { Told };
 const text = (f: FormData, name: string, max = 300) => String(f.get(name) || '').replace(/\s+/g, ' ').trim().slice(0, max);
+/** The city that a form is about: every page says which one it means. */
+const town = (f: FormData) => { const id = cityOf(text(f, 'city')); return built().includes(id) ? id : cityOf(null); };
 /** What was uploaded, or nothing. One byte more than allowed is enough to be refused. */
 async function sent(f: FormData, name: string, most: number) {
   const file = f.get(name);
@@ -32,14 +42,43 @@ export async function enter(_: string | null, f: FormData) {
   if (error) return error;
   redirect(onward(f.get('to')));
 }
+/** Whoever has an account asks for a link, and then comes with it: from the letter they get to a page with one button, and that sends this. */
+export async function sendLink(_: Told, f: FormData): Promise<Told> {
+  await heading(f.get('to'));
+  return ask(text(f, 'email'), await known(), await headers(), after);
+}
+export async function openLink(_: string | null, f: FormData): Promise<string | null> {
+  const got = await use(text(f, 'token', 100));
+  if (!got) return 'Αυτός ο σύνδεσμος δεν ισχύει πια. Ανοίγει μία φορά και για λίγη ώρα.';
+  await welcome(got);
+  redirect(await headed());
+}
 export async function leave() {
   await signOut();
   redirect('/admin/login');
 }
-/** Ends what Claude, or another program, was let in for. */
-export async function unplug(f: FormData) {
+export async function addAccount(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
-  await disconnect(text(f, 'id', 40));
+  const told = await addTo(text(f, 'email'), text(f, 'role'), (await me())!);
+  revalidatePath('/admin/people');
+  return told;
+}
+export async function setRole(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const told = await putRole(text(f, 'id'), text(f, 'role'), (await me())!);
+  revalidatePath('/admin/people');
+  return told;
+}
+export async function dropAccount(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const told = await dropFrom(text(f, 'id'), (await me())!);
+  revalidatePath('/admin/people');
+  return told;
+}
+/** Ends what Claude, or another program, was let in for. The one thing that a reader may do here: what they let in themselves they can also put out. */
+export async function unplug(f: FormData) {
+  const who = await requireReader();
+  await disconnect(text(f, 'id', 40), who.role === 'admin' ? undefined : who.id);
   revalidatePath('/admin/claude');
 }
 
@@ -79,7 +118,7 @@ export async function drop(f: FormData) {
 }
 export async function invent(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
-  const { ok, error } = (await write({ n: +text(f, 'count'), theme: text(f, 'theme', 500), tourist: f.get('tourist') === 'on', city: await shown() }))!;
+  const { ok, error } = (await write({ n: +text(f, 'count'), theme: text(f, 'theme', 500), tourist: f.get('tourist') === 'on', city: town(f) }))!;
   revalidatePath('/admin/questions');
   return ok ? { ok } : { error };
 }
@@ -120,60 +159,150 @@ export async function ban(id: string, term: Term | null): Promise<Told> {
   if (!player(id) || !(term === null || isTerm(term))) return { error: GONE };
   return await keepOut(id, term ? until(term) : 0), null;
 }
+/** What they had before a new game is theirs again. */
+export async function bringBack(id: string): Promise<Told> {
+  await requireAdmin();
+  return player(id) && (await restore(id)) ? null : { error: GONE };
+}
+/** Things for the cab, for nothing. */
+export async function giveThings(id: string, things: string[]): Promise<Told> {
+  await requireAdmin();
+  if (!player(id) || !Array.isArray(things) || !things.length || !things.every((t) => GIVES.includes(t))) return { error: GONE };
+  const is = await give(id, things);
+  return typeof is === 'string' ? { error: UNGIVEN[is] } : null;
+}
 export async function expel(id: string): Promise<Told> {
   await requireAdmin();
   return putOut(String(id)).then(() => null, (e) => (console.warn('[admin] out:', (e as Error).message), { error: 'Η πόλη δεν απαντάει. Δοκιμάστε ξανά σε λίγο.' }));
 }
 export async function license(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
-  const told = await setLicences(Math.round(+text(f, 'licences')), await shown());
-  revalidatePath('/admin/city');
+  const told = await setLicences(Math.round(+text(f, 'licences')), town(f));
+  revalidatePath('/admin', 'layout');
   return told;
 }
 export async function opens(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
-  const told = await openCity(cityOf(text(f, 'city')), text(f, 'to') === 'on');
-  revalidatePath('/admin/city');
+  const to = text(f, 'to') as Doors, told = DOORS.includes(to) ? await openCity(cityOf(text(f, 'city')), to) : { error: 'Κάτι δεν πάει καλά με τη φόρμα.' };
+  revalidatePath('/admin', 'layout');
   return told;
 }
 export async function finer(f: FormData) {
   await requireAdmin();
   await changeCity({ fine: text(f, 'to') === 'on' });
-  revalidatePath('/admin/money');
+  revalidatePath('/admin/money/prices');
 }
 export async function wireless(f: FormData) {
   await requireAdmin();
   await changeCity({ radio: text(f, 'to') === 'on' });
-  revalidatePath('/admin/city');
+  revalidatePath('/admin', 'layout'); // the bar that listens to it is on every page
+}
+/** Who may speak on it in one city. */
+export async function speaks(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const to = text(f, 'to') as Mode, told = MODES.includes(to) ? await setSpeakers(to, town(f)) : { error: 'Κάτι δεν πάει καλά με τη φόρμα.' };
+  for (const page of ['', '/wireless', '/wireless/settings']) revalidatePath(`/admin${page}`);
+  return told;
 }
 export async function moderate(f: FormData) {
   await requireAdmin();
   await changeCity({ moderate: text(f, 'to') === 'on' });
-  revalidatePath('/admin/wireless');
+  revalidatePath('/admin/wireless/settings');
+}
+/** Whether the sound of it is kept for as long as the words. */
+export async function record(f: FormData) {
+  await requireAdmin();
+  await changeCity({ tape: text(f, 'to') === 'on' });
+  revalidatePath('/admin/wireless/settings');
+}
+/** Keeps a stretch of the wireless for longer than that. since, till: as somebody types them, in the time of Athens. */
+export async function hold(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const [since, till] = ['since', 'till'].map((name) => moment(text(f, name, 19)));
+  if (!since || !till) return { error: 'Γράψτε από πότε ως πότε.' };
+  const r = await holdStretch(town(f), since, till, text(f, 'why'));
+  revalidatePath('/admin/wireless/held');
+  return 'error' in r ? r : { ok: `Κρατήθηκε: ${r.lines === 1 ? '1 γραμμή' : `${r.lines} γραμμές`}, με ήχο ${r.taped}.` };
+}
+export async function release(f: FormData) {
+  await requireAdmin();
+  await letGo(text(f, 'id', 20));
+  revalidatePath('/admin/wireless/held');
 }
 /** Whether drivers who talk like cabbies are thanked. */
 export async function thank(f: FormData) {
   await requireAdmin();
   await changeCity({ thanks: text(f, 'to') === 'on' ? 'on' : 'off' });
+  revalidatePath('/admin/wireless/settings');
+}
+/** Whether the check also looks after children and after one whom several go for (lib/shield.ts): not at all, only on paper, or really. */
+export async function guard(f: FormData) {
+  await requireAdmin();
+  const to = GUARDS.find((g) => g === text(f, 'to'));
+  if (to) await changeCity({ guard: to });
+  revalidatePath('/admin/wireless/settings');
+}
+/** The same for one part of that alone: whoever goes on courting a driver who does not want it. */
+export async function courting(f: FormData) {
+  await requireAdmin();
+  const to = GUARDS.find((g) => g === text(f, 'to'));
+  if (to) await changeCity({ courting: to });
+  revalidatePath('/admin/wireless/settings');
+}
+/** Whether the wireless has a second channel: only while the first is full, always, or never. */
+export async function second(f: FormData) {
+  await requireAdmin();
+  const to = SECONDS.find((s) => s === text(f, 'to'));
+  if (to) await changeCity({ second: to });
   revalidatePath('/admin/wireless');
+}
+/** Whether players can bring three friends for a pass, and how many of these there are in a day. */
+export async function bring(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const friends = STANDS.find((s) => s === text(f, 'to')), rewards = Number(text(f, 'rewards'));
+  if (!friends || !Number.isInteger(rewards) || rewards < 0 || rewards > MOST_REWARDS) return { error: `Τα πάσα την ημέρα είναι από 0 ως ${MOST_REWARDS}.` };
+  await changeCity({ friends, rewards });
+  revalidatePath('/admin/players/friends');
+  return { ok: 'Αποθηκεύτηκε.' };
+}
+/** Whether the first passenger of those who are new says how things are done, for how many of them it is tried, and how many answers there are from these passengers in a day. */
+export async function greet(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const tutorial = TUTORIALS.find((s) => s === text(f, 'to')), share = Number(text(f, 'share')), answers = Number(text(f, 'answers'));
+  if (!tutorial || !Number.isInteger(share) || share < 1 || share > 100) return { error: 'Στη δοκιμή μπαίνουν από 1 ως 100 στους 100.' };
+  if (!text(f, 'answers') || !Number.isInteger(answers) || answers < 0 || answers > TASTES) return { error: `Οι απαντήσεις την ημέρα είναι από 0 ως ${TASTES}.` };
+  await changeCity({ tutorial, tutorialShare: share, tutorialAnswers: answers });
+  revalidatePath('/admin/players/first');
+  return { ok: 'Αποθηκεύτηκε.' };
+}
+/** How many passes for two hours one of the rare passengers leaves in a day (lib/gift.ts). */
+export async function leavePasses(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const gifts = Number(text(f, 'gifts') || NaN);
+  if (!Number.isInteger(gifts) || gifts < 0 || gifts > GIFTS) return { error: `Τα πάσα την ημέρα είναι από 0 ως ${GIFTS}.` };
+  await changeCity({ gifts });
+  revalidatePath('/admin/codes');
+  return { ok: 'Αποθηκεύτηκε.' };
 }
 /** What AI made of one line of theirs was wrong, or it was right after all. */
 export async function mark(f: FormData) {
   await requireAdmin();
   await correct(text(f, 'id', 36), text(f, 'to') === 'on');
-  revalidatePath('/admin/wireless');
+  revalidatePath('/admin/wireless/said');
 }
 /** A strike, given by AI. */
 export async function forgive(f: FormData) {
   await requireAdmin();
   await takeBack(text(f, 'id', 36));
-  revalidatePath('/admin/wireless');
+  for (const page of ['', '/said', '/strikes']) revalidatePath(`/admin/wireless${page}`);
 }
 
+/** For everybody, for one city, or there only for those who have driven already: «thessaloniki past». */
+const whom = (f: FormData) => { const [city, past] = text(f, 'city').split(' '); return f.has('city') ? { city: city ? cityOf(city) : null, past: past === 'past' } : {}; };
 /** to: on lets it go out, off keeps it as a draft. Without it only the words change. An empty time says nothing, also of one that has one already. */
 export async function saveUpdate(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
-  const to = text(f, 'to'), told = await keepUpdate({ id: text(f, 'id', 20) || undefined, title: text(f, 'title'), text: String(f.get('text') || '').slice(0, 5000), reload: f.get('reload') === 'on', ...(to && { out: to === 'on' }), at: to === 'off' ? undefined : text(f, 'at', 19) || undefined });
+  const to = text(f, 'to'), told = await keepUpdate({ id: text(f, 'id', 20) || undefined, title: text(f, 'title'), text: String(f.get('text') || '').slice(0, 5000), reload: f.get('reload') === 'on', ...whom(f), ...(to && { out: to === 'on' }), at: to === 'off' ? undefined : text(f, 'at', 19) || undefined });
   revalidatePath('/admin/updates');
   return 'error' in told ? told : { ok: told.ok };
 }
@@ -220,7 +349,7 @@ export async function unhang(f: FormData) {
 
 export async function radioAd(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
-  const told = await saveRadioAd({ id: text(f, 'id', 20) || undefined, name: text(f, 'name', 60), link: text(f, 'link', 300), gain: +text(f, 'gain', 24), sound: await sent(f, 'sound', HEAVY) });
+  const told = await saveRadioAd({ id: text(f, 'id', 20) || undefined, name: text(f, 'name', 60), link: text(f, 'link', 300), ...(f.has('city') && { city: text(f, 'city', 40) || null }), gain: +text(f, 'gain', 24), sound: await sent(f, 'sound', HEAVY) });
   revalidatePath('/admin/radio');
   return told;
 }

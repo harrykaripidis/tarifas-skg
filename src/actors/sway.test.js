@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pack, sway } from './sway.js';
+import { TURNS, pack, sway, wheels } from './sway.js';
 
 /** As the shader reads them. */
 const unpack = ([x, y]) => {
@@ -28,4 +28,26 @@ test('a car dips when it brakes, leans out of the bend, and comes to rest', () =
   assert.ok(Math.abs(rest.dip) < 0.001 && Math.abs(rest.roll) < 0.001);
   // something that only stands there, without a speed or a past
   assert.deepEqual([sway({ kind: 0, h: 1 }, 0.03)].map((b) => [b.dip, b.roll, b.steer].map(Math.abs)), [[0, 0, 0]]);
+});
+test('the wheels turn the way the car drives, and never by so much that they seem to turn the other way', () => {
+  // as the shader does it: two columns, and a place on the wheel
+  const [a, b, c, d] = TURNS.wheels.match(/mat2\((.+?)\) \* \(transformed\.xy/)[1].split(', '), top = (z) => { const v = { cs: Math.cos(z), sn: Math.sin(z), '-sn': -Math.sin(z) }; return { x: v[c], y: v[d], front: [v[a], v[b]] }; };
+  for (const v of [2, -2]) {
+    const car = { kind: 0, v }, z = wheels(car, 1 / 30);
+    assert.ok(Math.sign(top(z).x) === Math.sign(v) && top(z).y > 0.9, `the top of the wheel is at ${JSON.stringify(top(z))} with ${v} m/s`);
+    assert.ok(Math.sign(top(z).front[1]) === -Math.sign(v));
+  }
+  // no two of five spokes are further apart than 1.257: less than half of that at every speed
+  for (const v of [0, 1, 5, 14, 30, -3]) for (const dt of [1 / 120, 1 / 60, 1 / 30, 1 / 12]) {
+    const car = { kind: 0, v };
+    let at = wheels(car, dt);
+    for (let k = 0; k < 90; k++) {
+      const next = wheels(car, dt), go = Math.atan2(Math.sin(next - at), Math.cos(next - at));
+      assert.ok(Math.abs(go) < 0.6 && (v ? Math.sign(go) === Math.sign(v) : go === 0) && next >= 0 && next < 16 * 2 * Math.PI, `${go} at ${v} m/s`);
+      at = next;
+    }
+  }
+  // whole turns more: how blurred they are, none while one could still count the spokes, and sixteen for the finer cab
+  const turns = (v, fine) => { const car = { kind: 0, v, fine }; let z; for (let k = 0; k < 90; k++) z = Math.fround(wheels(car, 1 / 30)); return Math.floor(z / 6.2831853); };
+  assert.deepEqual([turns(0), turns(1), turns(20), turns(0, true), turns(20, true)], [0, 0, 14, 16, 30]);
 });

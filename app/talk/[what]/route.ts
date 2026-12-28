@@ -1,33 +1,39 @@
 // The part of the conversation that needs keys. The browser only ever sees /talk/*.
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { after } from 'next/server';
 import { z } from 'zod';
-import { maybeDb } from '@/lib/db';
-import { PLAYER, closed, cookie, count, crowded, dry, limited, ours, ranDry, seal, signed } from '@/lib/guard';
+import { maybeDb, rows } from '@/lib/db';
+import { HOSTED, PLAYER, closed, cookie, count, crowded, dry, limited, ours, ranDry, seal, signed } from '@/lib/guard';
+import { bind, first, friendly, greeting, waiting } from '@/lib/friends';
 import { key, secret } from '@/lib/keys';
 import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { link, shown } from '@/lib/codes';
+import { cityOf } from '@/lib/city';
 import { held } from '@/lib/hours';
 import { DEAR, PLAIN, REDUCED, wanted } from '@/lib/passes';
-import { seat, sells, soon, testing } from '@/lib/pay';
+import { place, seat, sells, soon, testing, wallet } from '@/lib/pay';
 import { Turn, city, heard, judged, line, replied, said } from '@/lib/play';
 import { settled } from '@/lib/settings';
+import { TRIES, trying } from '@/lib/trying';
+import { free } from '@/lib/tutorial';
+import { keep, named, take } from '@/lib/takes';
 import { CITIES } from '@/src/cities/all.js';
 import { decode } from '@/src/game/adpcm.js';
 import * as FINE from '@/src/game/fine.js';
 import { scribe } from '@/src/game/scribe.js';
-import { Again } from '@/lib/talk/again';
 import { answer, late } from '@/lib/talk/answer';
+import { ROLES, host } from '@/lib/talk/roles';
 import { DRY, services, type Quick } from '@/lib/talk/services';
 import { why } from '@/lib/why';
 
 export const maxDuration = 60;
 
-const SPOKEN = new Again();
 const used = new Map<string, number>(); // since the last time it was written down
-const HOUSE = services(key, (what, n) => void used.set(what, (used.get(what) || 0) + n));
+const spend = (what: string, n: number) => void used.set(what, (used.get(what) || 0) + n);
+const HOUSE = services(key, spend);
 const write = () => {
   const e = Object.fromEntries([...used].map(([k, n]) => ['used:' + k, n]));
   used.clear();
@@ -64,24 +70,31 @@ function lines(req: Request, work: (out: (m: object) => void, gone: AbortSignal)
   }), { headers: { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' } });
 }
 
-export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) {
+/** How many whole hours somebody has driven, on all their shifts together. */
+const driven = async (player: string) => (await rows<{ hours: number }>(sql`select floor(sum(seconds) / 3600.0)::int as hours from sessions where player_id = ${player}`))[0].hours;
+
+export async function GET(req: Request, { params }: RouteContext<'/talk/[what]'>) {
   if ((await params).what !== 'status') return json({ error: 'no such thing' }, 404);
   try {
     if (!secret() || !(await maybeDb())) return json(OFF);
-    const jar = await cookies(), S = own(jar), player = signed(jar.get(PLAYER)?.value, 'player'), paid = await held(player);
-    const { fine, radio } = await settled(), air = { ...(radio && { air: radio }), apart: true }; // no radio: not a word about it. apart: only pages that were opened on 24 December 2026 or before still read it
+    const jar = await cookies(), only = trying(req.headers), S = only === undefined ? own(jar) : null, player = only === undefined ? signed(jar.get(PLAYER)?.value, 'player') : null, paid = await held(player); // whoever only tries the first ride is nobody, whatever their cookie says
+    const code = friendly(new URL(req.url).searchParams.get('f') || ''), friends = await Promise.all([greeting(player, code, req.headers), player ? waiting(player) : false]).then(([sent, pass]) => ({ ...(sent && { sent }), ...(pass && { pass }) }), (e) => (console.warn('[talk] friends:', (e as Error).message), {}));
+    const { fine, radio, friends: brings } = await settled(), air = { ...(radio && { air: radio }), apart: true, ...(brings === 'on' && { brings: true }), ...(Object.keys(friends).length && { friends }) }; // no radio: not a word about it. brings: whether they can bring friends for a pass, and friends: what there is to say about that (lib/friends.ts). apart: only pages that were opened on 24 December 2026 or before still read it
     const pass = paid && { until: paid.until, free: paid.free, ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
     const wait = !paid && player ? await soon(player) : null; // until they get the month for less
+    const drove = player && wait === 0 ? await driven(player) : 0; // and why they do, in hours
     /** What is for sale. Whoever has a plain pass can still have the finer one; while an admin has it closed there is not a word about it. spent: they have said all that their pass is good for, which may be weeks before it is over. */
     const till = (open: boolean, spent = false) => open && sells() ? {
-      ...((!paid || spent) && { passes: wait === 0 ? REDUCED : PLAIN, cents: wanted({})?.cents, ...(wait && { soon: wait }) }), // cents: for pages that were opened before one could choose. soon: in so many seconds of driving there is something else here
-      ...(fine && !paid?.fine && { fine: { cents: DEAR.cents, hours: DEAR.hours, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }),
+      ...((!paid || spent) && { passes: wait === 0 ? REDUCED : PLAIN, cents: wanted({})?.cents, ...(wait && { soon: wait }), ...(drove && { drove }) }), // cents: for pages that were opened before one could choose. soon: in so many seconds of driving there is something else here
+      ...(fine && !paid?.fine && { fine: { cents: DEAR.cents, hours: DEAR.hours, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF, adds: FINE.ADDS } }),
+      ...(!paid && wallet() && { apple: true }),
     } : {};
     if (S) return json({ ...S.can(), ...air, own: true, paid: pass, ...till(true) });
     const why = await closed(paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money
     const sale = till((can.think && why !== 'dry') || testing(), why === 'you');
-    return json({ ...(why ? OFF : can), ...air, paid: pass, ...sale }); // whoever cannot talk drives all the same
+    const some = why === 'off' && can.think && can.hear ? only === undefined ? await free(player) : only && { left: HOSTED.turn[0] } : null; // without a pass, but new
+    return json({ ...(why ? OFF : can), ...air, paid: pass, ...sale, ...(some?.left && { taste: { left: some.left, hear: true, think: true, quick: can.quick } }) }); // whoever cannot talk drives all the same
   } catch (e) {
     console.warn('[talk] database:', why(e));
     return json(OFF, 503); // no answer: a page in the middle of a shift keeps what it has
@@ -107,6 +120,7 @@ async function bring(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
 /** Somebody is about to call the city (server/index.ts), which has to know who they are. Those with a pass get word of it that lets them in at once. */
 async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
   if (!secret()) return json({ error: 'closed' }, 503);
+  const friend = friendly(String((await req.json().catch(() => null))?.friend || '')); // of whoever has sent them
   let id = signed(jar.get(PLAYER)?.value, 'player'), paid: Awaited<ReturnType<typeof held>> = null;
   try {
     if (await maybeDb()) {
@@ -118,7 +132,8 @@ async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
     if (id) return json({ error: 'failed' }, 503); // they may have a pass: the page asks again. Somebody new has none, and gets in
   }
   if (!id) jar.set(PLAYER, seal((id = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
-  return json({ ...(paid && { paid: seat(id, paid) }) });
+  const early = !paid && (await (friend ? bind(id, friend, 'link', req.headers) : Promise.resolve()).then(() => first(id, req.headers)).catch((e) => void console.warn('[talk] friend:', why(e))));
+  return json({ ...(paid && { paid: seat(id, paid) }), ...(early && { first: place(id) }) });
 }
 const LONGEST = 2e6; // bytes, which is a minute. The page stops after 45 seconds
 /** What was said, from a browser that something keeps from ElevenLabs, or whose line is too slow for the size in which they take it: then it comes in a quarter of that (`fine`). It brings the one-time pass that it was given for this story (`ear`), so it has been counted, and we only pass it on. Nothing of it is kept. */
@@ -129,7 +144,7 @@ async function hear(req: Request) {
   try {
     if (await crowded(req.headers, 'hear')) return json({ error: 'enough' }, 429);
     const came = await req.arrayBuffer(), pcm = fine ? Int16Array.from(decode(came), (v) => v * 32768) : came;
-    return json({ text: await scribe(new Blob([pcm]), { token, english: how.has('english'), signal: AbortSignal.timeout(8000) }) });
+    return json({ text: await scribe(new Blob([pcm]), { token, city: CITIES[cityOf(how.get('city'))], english: how.has('english'), signal: AbortSignal.timeout(8000) }) });
   } catch (e) {
     console.warn('[talk] hear:', why(e));
     return json({ error: 'failed' }, 502);
@@ -142,19 +157,20 @@ export async function DELETE(req: Request, { params }: RouteContext<'/talk/[what
 }
 
 export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'>) {
-  const { what } = await params, jar = await cookies(), player = ours(req) && signed(jar.get(PLAYER)?.value, 'player');
-  if (what === 'keys' && ours(req)) return bring(req, jar);
-  if (what === 'join' && ours(req)) return join(req, jar);
+  const { what } = await params, jar = await cookies(), only = trying(req.headers), player = ours(req) && (only === undefined ? signed(jar.get(PLAYER)?.value, 'player') : only?.id);
+  if (what === 'keys' && ours(req) && !only) return bring(req, jar);
+  if (what === 'join' && ours(req) && !only) return join(req, jar);
   if (!player) return json({ error: 'not yours' }, 403);
   if (what === 'hear') return hear(req);
   if (!Object.hasOwn(ASK, what)) return json({ error: 'no such thing' }, 404);
   try {
     const raw = await req.text();
     if (raw.length > 60_000) return json({ error: 'too long' }, 413);
-    const mine = own(jar), S = mine || HOUSE, q = JSON.parse(raw), can = S.can();
+    const mine = only ? null : own(jar), S = mine || HOUSE, q = JSON.parse(raw), can = S.can();
     const parsed = ASK[what as keyof typeof ASK].safeParse(q);
     if (!parsed.success) return json({ error: 'not understood', at: parsed.error.issues[0].path.join('.') }, 400);
-    const tired = !mine && dry() && what !== 'judge' ? 'dry' : await limited(what as keyof typeof ASK, player, req.headers, mine ? { own: true } : { paid: await held(player) });
+    const paid = mine || only ? null : await held(player), some = only ? { most: TRIES, as: 'trying' as const } : mine || paid ? null : await free(player);
+    const tired = !mine && dry() && what !== 'judge' ? 'dry' : await limited(what as keyof typeof ASK, player, req.headers, mine ? { own: true } : { paid, taste: some?.most, as: some?.as });
     if (tired) return json({ error: 'enough', who: tired }, 429);
     /** Whose account is empty, if that is what went wrong. */
     const empty = async (why: string | undefined, account: 'claude' | 'voice') => {
@@ -174,34 +190,34 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
       }
     }
     if (what === 'judge') {
-      const { ride, talk, person, city: at } = parsed.data as z.infer<typeof Judge>, kept = await said(player, ride);
+      const { ride, talk, person, city: at } = parsed.data as z.infer<typeof Judge>, kept = only ? [] : await said(player, ride);
       const v = await S.judge(kept.length ? kept : talk, CITIES[at].talk.prompt, person);
-      after(() => Promise.all([judged(player, ride, v), write()]));
+      after(() => Promise.all([!only && judged(player, ride, v), write()]));
       return json(v);
     }
     if (what === 'speak') {
       const { who, english, text } = parsed.data as z.infer<typeof Speak>;
       if (!can.speak) return json({ error: 'no voice' }, 501);
       return lines(req, async (out, gone) => {
-        const name = `${who} ${english ? 'en' : 'el'} ${text}`, had = SPOKEN.get(name), sound: string[] = [];
-        if (had) return had.forEach((a) => out({ t: 'pcm', a }));
-        const voice = S.voice(who, english);
-        gone.addEventListener('abort', voice.close);
+        const id = named(who, english, text), had = await take(id), sound: string[] = [];
+        if (had) return spend('letters:again', text.length), had.forEach((a) => out({ t: 'pcm', a })); // for nothing
+        if (gone.aborted) return;
+        const voice = S.voice(who, english, { what: 'fixed' }); // if the driver starts to talk it reads on: it is paid for by then, and the next one can have it
         voice.onaudio = (a) => (sound.push(a), out({ t: 'pcm', a }));
         await voice.write(text);
         await voice.end();
         await Promise.race([voice.over, late(15_000)]);
         voice.close();
-        if (voice.whole) SPOKEN.put(name, sound);
+        if (voice.whole && !mine) await keep(id, sound, text.length); // what somebody has read with keys of their own is theirs
         const dried = await empty(voice.error, 'voice');
         if (dried) out({ t: 'enough', who: dried });
       });
     }
     const t = parsed.data as Turn;
     return lines(req, async (out, gone) => {
-      const voice = can.speak ? S.voice(t.who, t.english) : null, kept = heard(player, t).catch((e) => (console.warn('[talk] not kept:', why(e)), null)), news = await about(t.prompt).catch(() => undefined);
+      const voice = can.speak ? S.voice(t.who, t.english) : null, kept = only ? null : heard(player, t).catch((e) => (console.warn('[talk] not kept:', why(e)), null)), news = await about(t.prompt).catch(() => undefined), city = t.host && (await settled(t.city).catch(() => null)), air = city && city.radio && city.speak === 'open' ? 'open' : 'shut';
       let quick: Quick = {}, reply = '', failed = '';
-      await answer(S, { ...t, at: CITIES[t.city].talk.prompt, ride: t.scene, news }, (m) => {
+      await answer(S, { ...t, at: CITIES[t.city].talk.prompt, ...(t.host ? { guide: host(t.host, air) } : { role: ROLES[t.who] }), ride: t.scene, news }, (m) => {
         if (m.t === 'quick') quick = m as Quick;
         if (m.t === 'say') reply += m.text;
         if (m.t === 'words' && m.line) reply = m.line as string;

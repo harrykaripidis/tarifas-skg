@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { BLACK } from '../src/game/flow.js';
+import { BLACK, MOTO } from '../src/game/flow.js';
+import { ready } from '../src/game/ready.js';
 import { unpack } from '../src/game/wire.js';
 import { Part } from './quarter';
 import { Quarters, quarters, threads, together } from './quarters';
 import { type Driver, Streets, streets } from './traffic';
 
 const START = Date.UTC(2026, 0, 1, 19), json = <T>(o: T): T => JSON.parse(JSON.stringify(o));
-const nav = streets(), navs = [streets(), streets(), streets()]; // each quarter has a map of its own, as each thread has
+const nav = ready(streets()), navs = [streets(), streets(), streets()].map(ready); // each quarter has a map of its own, as each thread has
 const at = (x: number, z: number) => { const { x: a, z: b } = nav.nearest(x, z, 400, (e: { main: boolean; cls: number }) => e.main && e.cls < 4)!; return { x: a, z: b }; };
 const driver = (id: string, x: number, z: number): Driver => ({ id, ...at(x, z), h: 0, v: 0, here: true });
 const town = [[73, 40], [-610, -984], [150, 2050], [600, -300], [1160, -1387]].map(([x, z], i) => driver('abcde'[i], x, z));
@@ -32,30 +33,36 @@ function city(many: number, drivers: Driver[]) {
   return { s, all, said, pages, go, cars: () => all.flatMap((q, at) => (q.flow.cars as any[]).map((c) => Object.assign(c, { at }))) };
 }
 
-test('as many quarters as there are processors to spare, and one where there are only two', () => assert.deepEqual([1, 2, 3, 4, 6, 16].map((n) => quarters(n)), [1, 1, 1, 2, 4, 4]));
+test('as many quarters as there are processors to spare, and one where there are only two', () => {
+  assert.deepEqual([1, 2, 3, 4, 6, 8, 12, 16, 32].map((n) => quarters(n, true)), [1, 1, 1, 2, 4, 4, 6, 8, 8]);
+  assert.deepEqual([1, 2, 3, 4, 6, 8, 12, 16, 32].map((n) => quarters(n, false)), [1, 1, 1, 1, 1, 2, 3, 4, 4], 'a further city');
+});
 
 test('three quarters: every car is there once, goes over the borders without a jump and without waiting, and the pages notice nothing', { timeout: 180_000 }, async () => {
   const { s, all, go, cars, pages } = city(3, town), was = new Map<number, any>(), whose = new Map<number, number>(), waited = new Map<number, number>();
+  const many: number[] = [], alone: number[] = [], usual = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1]; // once in a hundred minutes a street jams, and for a while there are more
   let over = 0;
   await go(1); // the very first step is a long one
   await go(60, () => {
+    (s as any).thin = 1; // or on a slow machine the streets become emptier, and here not as much as with the one below
     const told = (s as any).cars as any[], now = cars();
     for (const all of [told, now]) assert.equal(new Set(all.map((c) => c.n)).size, all.length, 'somebody is there twice');
     for (const c of now) {
       const P = c.route[c.i], { e, dir } = P.lane ? P : P.from, w = was.get(c.n), t = (s as any).seen.get(c.n);
       assert.ok(((all[c.at].flow as any).part as Part).mine(e as never, dir) || c.boxes?.length, 'it is in the wrong quarter');
       if (w && whose.get(c.n) !== c.at) over++, assert.ok(Math.hypot(w.x - t.x, w.z - t.z) < Math.max(w.v, t.v, 1) * 0.45 + 2.5, `it has jumped from ${w.x}, ${w.z} to ${t.x}, ${t.z}`);
-      const n = c.v < 0.5 && c.why === 'junction border' ? (waited.get(c.n) || 0) + 1 : 0;
-      waited.set(c.n, n), whose.set(c.n, c.at), assert.ok(n < 50, 'nobody lets it over the border');
+      const n = c.v < 0.5 && !c.halt && c.why === 'junction border' ? (waited.get(c.n) || 0) + 1 : 0; // a bus at its stop keeps the reason that it had before
+      waited.set(c.n, n), whose.set(c.n, c.at), assert.ok(n < 50, `nobody lets it over the border at ${s.borders.map(Math.round)}: ${JSON.stringify({ x: c.x, z: c.z, s: c.s, len: c.len, kind: c.kind, turn: !P.lane, street: P.len, boxes: c.boxes?.map(([b]: [number]) => b), node: c.route[c.i + (P.lane ? 1 : 0)]?.node, quarter: c.at })}`); // seen once, on 27 December, and not again in 140 tries
     }
-    was.clear();
+    many.push(now.length), was.clear();
     for (const { n, x, z, v } of told) was.set(n, { x, z, v });
   });
   assert.ok(over > 20, `${over} went over a border`);
   assert.ok(all.every((q) => q.flow.cars.length > 40) && all.reduce((n, q) => n + q.flow.guests.length, 0) > 60, all.map((q) => `${q.flow.cars.length} and ${q.flow.guests.length} guests`).join(', '));
   const one = new Streets(nav);
-  for (let k = 1; k <= 300; k++) one.tick(START + k * 100, town);
-  assert.ok(Math.abs(s.state.cars / one.flow.cars.length - 1) < 0.15, `${s.state.cars} cars, and ${one.flow.cars.length} where one drives them all`);
+  (one as any).spare = () => {};
+  for (let k = 1; k <= 300; k++) one.tick(START + k * 100, town), alone.push(one.flow.cars.length);
+  assert.ok(Math.abs(usual(many) / usual(alone) - 1) < 0.15, `${usual(many)} cars, and ${usual(alone)} where one drives them all`);
   for (const [i, p] of pages.entries()) assert.ok([...p.cars.values()].filter((c) => Math.hypot(c.x - town[i].x, c.z - town[i].z) < 250).length > 15);
 });
 
@@ -97,14 +104,14 @@ test('whoever runs into a car stops it, whichever quarter it is in', async () =>
   const { s, go, cars } = city(3, town);
   await go(10);
   for (const at of [0, 1, 2]) {
-    const near = () => town.map((d) => ({ d, c: cars().find((c) => c.at === at && c.v > 3 && Math.hypot(c.x - d.x, c.z - d.z) < 90) })).find((o) => o.c); // one that is further from everybody may be taken away in the meantime
+    const near = () => town.map((d) => ({ d, c: cars().find((c) => c.at === at && c.kind !== MOTO && c.v > 3 && Math.hypot(c.x - d.x, c.z - d.z) < 90) })).find((o) => o.c); // one that is further from everybody may be taken away in the meantime
     for (let k = 0; k < 60 && !near(); k++) await go(0.5);
     const d = near()!, { x, z } = d.d;
     Object.assign(s.pages.get(d.d.id)!, { x: d.c.x + 3, z: d.c.z });
     const seen = (s as any).seen.get(d.c.n), { v } = d.c;
     s.hit(d.d.id, seen.id);
     await go(1.5);
-    const c = cars().find((c) => c.n === d.c.n);
+    const c = [...cars(), ...(s as any).come.flat()].find((c) => c.n === d.c.n); // one that goes over a border just now is with neither of the two
     assert.ok(c.struck > 0 && c.v < Math.max(1, v - 10), `${at}: ${c.struck}, from ${v} to ${c.v}`); // 9 m/s less in a second
     Object.assign(d.d, { x, z });
   }
@@ -139,9 +146,10 @@ test('the black saloon follows across a border, and the page hears of it all the
   s.borders = [first ? 1e5 : -1e5], said.splice(0);
   for (let k = 0; k < 60 && !cars().some((c) => c.look === BLACK && c.at !== first); k++) await drive(0.5); // it goes as soon as it is out of the junction
   assert.deepEqual(black().map((c) => c.at), [1 - first]);
-  black()[0].hops += 5; // as if it had come into other streets
+  const [c] = black(), { hops } = c;
+  c.hops = (hops ?? 0) + 5; // as if it had come into other streets. Not counted yet, if you have only just turned: and 5 more than nothing is no number
   await go(0.5);
-  assert.ok(said.length && said.every(([, m]) => m.car === id && !m.gone), JSON.stringify(said));
+  assert.ok(said.length && said.every(([, m]) => m.car === id && !m.gone), JSON.stringify({ said, hops: `${hops}, ${c.hops}`, here: cars().includes(c), known: all.map((q) => (q as any).pages.get('a')?.tail?.said) }));
   // it is still the same after a change of city, and goes when it is told to
   const was = json(await s.save()), one = new Streets(nav);
   one.load(was);

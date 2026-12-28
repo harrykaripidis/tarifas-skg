@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const on = {}, kept = {}, asked = [];
 let young = true;
 const hear = (is, f, { signal } = {}) => { (on[is] ??= new Set()).add(f); signal?.addEventListener('abort', () => on[is].delete(f)); };
-const tell = (is, e = {}) => { e.isTrusted ??= true; for (const f of [...(on[is] || [])]) f(e); };
+const tell = (is, e = {}) => { e.isTrusted ??= true; for (const f of [...(on[is] || [])]) if (!e.over) f(e); };
 const screen = (e) => ((document.fullscreenElement = e), tell('fullscreenchange'));
 Object.assign(globalThis, {
   document: { fullscreenEnabled: true, fullscreenElement: null, hidden: false, body: { classList: { add() {} } }, addEventListener: hear, exitFullscreen: async () => screen(null), documentElement: { requestFullscreen: async (o) => { asked.push(o); if (!young) throw new TypeError('no gesture'); screen({}); } } },
@@ -39,6 +39,25 @@ test('Esc closes what is open first, and only then the screen, whoever hears of 
   assert.equal(whole(), true);
   await press('Escape');
   assert.equal(whole(), false);
+});
+test('Esc that is held down counts once, though in full screen Chrome says each time that it is new', async () => {
+  await fresh();
+  let heard = 0, at = 1000;
+  const menu = (e) => e.key === 'Escape' && (heard++, e.preventDefault());
+  hear('keydown', menu);
+  const esc = async (more) => { const e = { defaultPrevented: false, timeStamp: at, preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() { this.over = true; }, ...more }; await press('Escape', e); };
+  const up = () => tell('keyup', { key: 'Escape' });
+  await fill();
+  await esc(), (at += 500);
+  for (let i = 0; i < 9; i++) await esc(), (at += 30);
+  assert.deepEqual([heard, whole()], [1, true]);
+  up(), (at += 60), await esc();
+  assert.equal(heard, 2, 'two short ones are two');
+  at += 900, await esc();
+  assert.equal(heard, 3, 'nobody has heard how the one before ended');
+  up(), (at += 60), await esc(), await esc({ repeat: true });
+  assert.equal(heard, 4);
+  up(), on.keydown.delete(menu);
 });
 test('a controller goes back with Esc too, but never gives up the screen, and cannot ask for it', async () => {
   await fresh();

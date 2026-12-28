@@ -3,12 +3,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inSight, posts } from '../../tools/posts.mjs';
 import { X0, Z0, CHUNK } from '../../tools/geo.mjs';
+import { FOLDERS, inPublic, lit, sheet, whole } from '../../tools/whole.mjs';
 import { Flow } from './flow.js';
 import { Nav, lightState } from './nav.js';
+import { lightKey } from './turns.js';
+import { GROUND } from '#ground';
 
-/** Streets from a few lines: nodes [x, z, group of lights], edges [from, to, class, one-way, half width]. */
-const town = (nodes, edges) => new Nav().read({
-  names: [['', '']], boundary: [],
+/** Streets from a few lines: nodes [x, z, group of lights], edges [from, to, class, one-way, half width], swap: see nav.js. */
+const town = (nodes, edges, swap) => new Nav().read({
+  names: [['', '']], boundary: [], swap,
   nodes: nodes.map(([x, z, cl]) => (cl ? [x * 10, z * 10, cl, 0] : [x * 10, z * 10])),
   edges: edges.map(([a, b, cls = 3, one = 0, hw = 4]) => [a, b, cls, 0, one, hw * 10, 50, 1, 0, [nodes[a], nodes[b]].flatMap(([x, z]) => [x * 10, z * 10]), 15, 0, 0]),
 });
@@ -20,6 +23,23 @@ test('at a crossroads everybody waits before the zebra, and the two streets take
   assert.deepEqual(where(nav), ['1-0> 89.6', '2-0> 89.6', '3-0> 89.6']); // not in the street that only leads away
   assert.deepEqual(nav.stops.map((s) => s.ph), [0, 0, 1]);
   for (let t = 0; t < 46; t++) assert.ok(lightState(1, 0, t) === 2 || lightState(1, 1, t) === 2, 'both open');
+});
+test('two streets that cross each other take turns, though they point the same way', () => {
+  // one turns to the north over the way of the other, which goes on to the west: as at the port of Piraeus
+  const nav = town([[0, 0, 1], [100, 0], [-100, 6], [0, -100], [-100, -12]], [[1, 0, 3, 1], [2, 0, 3, 1], [0, 3, 3, 1], [0, 4, 3, 1]]), [over, turns] = nav.stops, west = nav.edges[3];
+  assert.deepEqual([over.ph, turns.ph], [1, 0]);
+  for (let t = 0; t < 46; t++) assert.ok(nav.signal(over.e, 1, t) === 2 || nav.signal(turns.e, 1, t) === 2, 'both open'), assert.ok(nav.signal(over.e, 1, t) !== 0 || nav.signal(west, -1, t) !== 2, 'and nobody on foot walks into those who come across');
+  // where people go over a road with cars both ways, both have to have red at the same time
+  assert.deepEqual(town([[0, 0, 1], [-100, 0], [100, 0], [0, -100]], [[1, 0], [2, 0], [0, 3, 3, 1]]).stops.map((s) => s.ph), [0, 0]);
+});
+test('by hand one of two streets side by side gets the other green, and people on foot mind it too', () => {
+  // two avenues come from the east and go on into the same one, which has cars towards them: nobody can tell their lights apart, so nothing happens by itself
+  const nodes = [[0, 0, 1], [100, -12], [100, 12], [-100, 0], [0, 100]], edges = [[1, 0, 1], [2, 0, 1], [0, 3, 1], [4, 0]], nav = town(nodes, edges);
+  assert.deepEqual(nav.stops.map((s) => s.ph), [0, 0, 0, 1]);
+  const other = town(nodes, edges, [[1, 1]]), [north, south, west] = other.edges, all = Array.from({ length: 46 }, (_, t) => t);
+  assert.deepEqual([north, south].map((e) => e.stop[1].ph), [0, 1]);
+  assert.ok(all.every((t) => other.signal(north, 1, t) === 2 || other.signal(south, 1, t) === 2), 'they take turns');
+  assert.ok(all.some((t) => nav.walk(nav.edges[2], -1, t)) && all.every((t) => !other.walk(west, -1, t) || other.signal(south, 1, t) === 2), 'nobody walks into those who come across');
 });
 test('an avenue with a strip down the middle: nobody waits in between', () => {
   const nav = town([[0, -7, 1], [0, 7, 1], [-100, -7], [100, -7], [-100, 7], [100, 7], [0, -90], [0, 90]], [[3, 0, 1, 1], [0, 2, 1, 1], [4, 1, 1, 1], [1, 5, 1, 1], [6, 0], [0, 1], [1, 7]]);
@@ -63,24 +83,40 @@ test('a light stands on the pavement, and the first in the line can see one', ()
   assert.ok(mine.some((p) => inSight(p.x + 10.4 + 2.54, p.z - 2 + 0.37, 2.3)), 'in sight');
 });
 
-const MAP = new URL('../../public/map/', import.meta.url), read = (f) => JSON.parse(readFileSync(new URL(f, MAP), 'utf8'));
-const nav = new Nav().read(read('graph.json'), null);
-test('nobody in Athens waits for a light that is not there', { skip: !nav.nodes.some((n) => n.cl && n.deg === 2) && 'the map is from before tools/lights.mjs: npm run map' }, () => {
-  const lights = new Map();
-  for (const f of readdirSync(new URL('c/', MAP))) {
-    const b = readFileSync(new URL('c/' + f, MAP)), n = b.readUInt32LE(0), h = JSON.parse(b.subarray(4, 4 + n)), [i, j] = f.match(/\d+/g).map(Number);
+/** What the posts of the city show: group of lights and which green, as lightKey() -> where they stand and where they look. */
+const shown = (files) => {
+  const lights = new Map(), add = (cl, ph, l) => { const key = lightKey(cl, ph); (lights.get(key) ?? lights.set(key, []).get(key)).push(l); };
+  for (const [x, z, a, cl, ph, , , , more] of GROUND.posts || []) for (const l of more ? [ph, more] : [ph]) add(cl, l, { x: x / 50, z: z / 50, a: a / 1000 });
+  const own = new Set(GROUND.posts?.map((p) => p[3])); // as in src/world/chunk.worker.js
+  for (const [f, path] of files) {
+    const b = readFileSync(path), n = b.readUInt32LE(0), h = JSON.parse(b.subarray(4, 4 + n)), [i, j] = f.split(/[_.]/).map(Number);
     if (!h.s.signals) continue;
     const at = b.byteOffset + 4 + n + h.s.signals[1], S = new Int16Array(b.buffer.slice(at, at + h.s.signals[2] * 2));
     for (let k = 0; k < S.length; k += 5) {
-      const key = S[k + 3] * 4 + (S[k + 4] & 3);
-      if (!lights.has(key)) lights.set(key, []);
-      lights.get(key).push({ x: X0 + i * CHUNK + S[k] / 50, z: Z0 + j * CHUNK + S[k + 1] / 50, a: S[k + 2] / 1000 });
+      if (!own.has(S[k + 3])) add(S[k + 3], S[k + 4] & 3, { x: X0 + i * CHUNK + S[k] / 50, z: Z0 + j * CHUNK + S[k + 1] / 50, a: S[k + 2] / 1000 });
     }
   }
-  const without = nav.stops.filter((s) => {
-    const [x, z, dx, dz] = nav.at(s.e, s.s, s.dir);
-    return !lights.get(s.cl * 4 + s.ph)?.some((l) => Math.hypot(l.x - x, l.z - z) < 50 && turned(l.a, Math.atan2(-dz, -dx)) < 0.8);
-  });
+  return lights;
+};
+/** The places where somebody waits for a light that nobody has put up. */
+const without = (nav, stops, lights) => stops.filter((s) => {
+  const [x, z, dx, dz] = nav.at(s.e, s.s, s.dir);
+  return (s.lights || [s.ph]).some((ph) => !lights.get(lightKey(s.cl, ph))?.some((l) => Math.hypot(l.x - x, l.z - z) < 50 && turned(l.a, Math.atan2(-dz, -dx)) < 0.8));
+}).map((s) => [nav.nodes[s.node].x, nav.nodes[s.node].z]);
+const pieces = (folder) => readdirSync(inPublic(`${folder}/c`)).map((f) => [f, inPublic(`${folder}/c/${f}`)]);
+
+const centre = sheet('map'), nav = new Nav().read(centre.graph, null);
+test('nobody in the centre waits for a light that is not there', { skip: !nav.nodes.some((n) => n.cl && n.deg === 2) && 'the map is from before tools/lights.mjs: npm run map' }, () => {
   assert.ok(nav.stops.length > 2000);
-  assert.deepEqual(without.map((s) => [nav.nodes[s.node].x, nav.nodes[s.node].z]), []);
+  assert.deepEqual(without(nav, nav.stops, shown(pieces('map'))), []);
+});
+const all = whole(), city = new Nav().read(all.graph, all.places), seen = shown(new Map(FOLDERS.toReversed().flatMap(pieces))); // of two pieces for the same place the one that people see
+test('lights that nobody can see do not count, neither past the edge of the map nor down in an underpass', () => {
+  assert.deepEqual([...new Set(city.stops.map((s) => s.cl)).difference(lit())], [], 'node tools/relight.mjs, for each city');
+  assert.ok(city.stops.length > 4000 && without(city, city.stops, seen).length < 5, `${without(city, city.stops, seen)}`);
+});
+test('where a light has its green with others now, its posts say so', () => {
+  const where = new Set(city.stops.filter((s) => s.swapped).map((s) => s.cl)), moved = city.stops.filter((s) => where.has(s.cl)); // and those of the others there still say what they did
+  assert.ok(moved.length, 'see untangle in nav.js');
+  assert.deepEqual(without(city, moved, seen), [], 'node tools/relight.mjs, for each city');
 });

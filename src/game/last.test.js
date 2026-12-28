@@ -6,7 +6,7 @@ import * as THREE from 'three';
 globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } };
-const { ENOUGH, STOP } = await import('./bumps.js'), { Fares } = await import('./fares.js'), { Last, revive } = await import('./last.js'), { Refusal } = await import('./refuse.js'), { Talk } = await import('./talk.js'), { Tape } = await import('./tape.js'), { Answers } = await import('./answers.js');
+const { ENOUGH, STOP } = await import('./bumps.js'), { Fares } = await import('./fares.js'), { Last, recall, revive } = await import('./last.js'), { Refusal } = await import('./refuse.js'), { Talk } = await import('./talk.js'), { Tape } = await import('./tape.js'), { Answers } = await import('./answers.js');
 
 const UNPAID = 'Ο πελάτης κατέβηκε χωρίς να πληρώσει';
 /** A page with a cab that stands somewhere, and nobody in it yet. */
@@ -25,8 +25,8 @@ function page() {
   f.talk = Object.assign(Object.create(Talk.prototype), { f, g: f.g, can: {}, tales: [], state: 'idle', mic: { open: none }, leave: none, stop: none, update: none, weigh: () => null, streets: async () => {} });
   Object.defineProperties(f.talk, { on: { value: false }, busy: { value: false } });
   f.answers = new Answers(f), f.refusal = new Refusal(f);
-  f.workshop = { board() {}, update() {}, waits() {}, arrive() {}, end() {} };
-  f.treat = f.smell = f.admire = { update() {} };
+  f.host = { board() {} }, f.workshop = { board() {}, update() {}, waits() {}, arrive() {}, end() {} };
+  f.treat = f.smell = f.sugar = f.admire = { update() {} };
   const go = (secs, v = 0) => {
     for (let i = 0; i < secs * 10 && f.state === 'ride'; i++) (car.v = v), (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), f.riding(0.1, v);
   };
@@ -59,17 +59,42 @@ test('while they wait for the answer it stays there too', () => {
   p.f.arrow();
   assert.deepEqual(p.jobs, [undefined, 3]);
 });
-test('a passenger who has had enough still gets out when the page was loaded again, and pays nothing', () => {
+test('a passenger who has had enough still gets out when the page was loaded again, pays nothing and leaves one star', () => {
   const p = ride();
-  p.go(1, 10), p.f.quit(ENOUGH[0], 'had enough', UNPAID, STOP);
+  p.go(1, 10), p.f.quit(ENOUGH[0], 'had enough', UNPAID, STOP, true);
   assert.equal(p.f.state, 'ride', 'the cab still moves');
   const more = again(p);
   more.go(1);
-  assert.deepEqual([more.f.state, more.f.ride, more.ends, more.f.money, more.said, more.toasts], ['leaving', null, ['left'], 10, [ENOUGH[0][0]], [UNPAID]]);
+  assert.deepEqual([more.f.state, more.f.ride, more.ends, more.f.money, more.f.stars, more.said, more.toasts], ['leaving', null, ['left'], 10, [1], [ENOUGH[0][0]], [UNPAID]]);
   assert.equal(more.notes.at(-1), 'had enough');
 });
 test('anybody else rides on', () => {
   const more = again(ride());
   more.go(3, 10), more.go(3);
   assert.deepEqual([more.f.state, more.ends], ['ride', []]);
+});
+
+test('how long they have driven is counted from page to page, until they begin from nothing', () => {
+  const { kept } = localStorage, on = globalThis.addEventListener, doc = globalThis.document;
+  Object.assign(globalThis, { addEventListener() {}, document: { addEventListener() {} } });
+  localStorage.removeItem = (k) => delete localStorage.kept[k];
+  const drive = (driven) => { const l = new Last({ record: { driven }, fares: { t: 0 } }); return l.keep(), l; }, earned = (done) => (localStorage.kept.tarifas = JSON.stringify({ money: 5 * done, done }));
+  try {
+    localStorage.kept = {};
+    earned(2);
+    assert.equal(recall().secs, 840); // from before anybody counted
+    drive(100.4);
+    assert.equal(recall().secs, 940);
+    const l = drive(60);
+    assert.equal(recall().secs, 1000);
+    earned(40);
+    assert.equal(recall().secs, 6000); // a save from another browser, over a short one
+    earned(2);
+    l.clear();
+    earned(0), (l.g.record.driven = 200), l.keep(), earned(1);
+    assert.equal(recall().secs, 200);
+  } finally {
+    localStorage.kept = kept;
+    Object.assign(globalThis, { addEventListener: on, document: doc });
+  }
 });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, test } from 'node:test';
+import { fresh } from './fresh';
 
 // a database of its own, in memory
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
@@ -8,8 +9,7 @@ const { db } = await import('./db'), { airings, crowd, hearings, openings, playe
 const HOUR = 3600_000, now = Date.now(), at = (hours: number, ms = 0) => new Date(now - hours * HOUR + ms), who = Array.from({ length: 6 }, () => randomUUID());
 
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
 });
 /** An advert that went out so many times, every quarter of an hour, the last time so many hours ago. Says when each was. */
 async function advert(id: string, times: number, ago: number, { link = 'https://a.gr', byHand = false } = {}) {

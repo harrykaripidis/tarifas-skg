@@ -1,6 +1,7 @@
 // The other cars, one and the same for everybody. They drive as in src/game/flow.js, and every driver is told about those nearby.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { CITY } from '#here';
+import { blame } from '../src/game/blame.js';
 import { hourAt, skyAt } from '../src/game/clock.js';
 import { apart, toBits } from '../src/game/decks.js';
 import { Round, Trail } from '../src/game/errands.js';
@@ -8,7 +9,10 @@ import { BOTH, Flow, USUAL } from '../src/game/flow.js';
 import { Nav } from '../src/game/nav.js';
 import { both, SHEETS } from '../src/game/sheets.js';
 import { Squares } from '../src/game/squares.js';
+import type { Fault, Step } from './city';
 import { names, unload } from './handover';
+import type { Thing } from './reports';
+import { Walls } from '../src/game/walls.js';
 import { DECK, LIT, pack, REACH } from '../src/game/wire.js';
 
 /** Somebody at the wheel, or about to be. here: their cab stands in the street, and is in the way. horn: they are honking. */
@@ -27,16 +31,19 @@ const TOUCH = 12; // metres: nobody runs into a car whose end is further away
 const CROSSING = 700; // milliseconds that we believe in somebody on a zebra without hearing of them again
 const HONK = 300; // milliseconds that a horn is passed on
 // Milliseconds that a tick may take on average, with everything that is told about it. Above that there are fewer cars for everybody, and below the second number slowly more again.
-const FULL = 78, EASY = 72, FEWEST = 0.45;
+// Above OVER it is late at most of its steps, as when others on the same host want the processors all at once: then three times as quickly.
+const OVER = 92, FULL = 78, EASY = 72, FEWEST = 0.45;
 /** How full the streets may be from now on, if a tick has cost so much on average. */
-export const thinner = (thin: number, cost: number) => (cost > FULL ? Math.max(FEWEST, thin - 0.001) : cost < EASY ? Math.min(1, thin + 0.001) : thin);
+export const thinner = (thin: number, cost: number) => (cost > FULL ? Math.max(FEWEST, thin - (cost > OVER ? 0.003 : 0.001)) : cost < EASY ? Math.min(1, thin + 0.001) : thin);
+const SEEN = { check: 45, closed: 32 }, AROUND = 40; // metres from which one sees that the police stop people, or that a street is closed, and within which other cars are the same queue
 const RUSH = 60; // tries at once to put a car around somebody who has just got here, four ticks long: more would keep the others waiting
 
 export function streets() {
   const read = (f: string, of: string) => JSON.parse(readFileSync(new URL(`../public/${CITY.files}${of}/${f}.json`, import.meta.url), 'utf8'));
   // the whole of it: somebody is always somewhere
   const { graph, places, stops } = both(...SHEETS.map((of) => ({ graph: read('graph', of), places: read('places', of), stops: read('stops', of) })) as Parameters<typeof both>);
-  return new Nav().read(graph, places).serve(stops);
+  const walls = new URL(`../public/${CITY.files}pieces/walls.bin`, import.meta.url); // cut when the site is built
+  return Object.assign(new Nav().read(graph, places).serve(stops), existsSync(walls) && { walls: new Walls(readFileSync(walls)) });
 }
 
 /** The numbers that the pages know the cars by. */
@@ -110,6 +117,13 @@ export const closed = (nav: Nav, x: number, z: number) => {
   const hit = nav.nearest(x, z, 60, (e: { main: boolean; name: number }) => e.main && e.name);
   return !!hit && nav.shut.off(hit.e, 120);
 };
+/** The alcohol checks and the closed streets that one sees from a place: see reports.ts. */
+export const there = (nav: Nav, x: number, z: number): Thing[] => [
+  ...[...nav.checks.lines.values()].filter((c) => Math.hypot(c.x - x, c.z - z) < SEEN.check).map((c) => ({ id: `check ${c.id}`, what: 'check' as const, x: Math.round(c.x), z: Math.round(c.z), until: c.to })),
+  ...nav.shut.on.filter((o) => Math.hypot(o.mid.x - x, o.mid.z - z) < o.len / 2 + SEEN.closed && nav.nearest(x, z, SEEN.closed, (e: object) => o.edges.has(e))).map((o) => ({ id: `closed ${o.id}`, what: 'closed' as const, x: Math.round(o.mid.x), z: Math.round(o.mid.z), until: o.open })),
+];
+/** How many of these cars stand still around a place. */
+export const standing = (cars: Car[], x: number, z: number) => cars.reduce((n, c) => n + +(c.v < 1 && Math.abs(c.x - x) < AROUND && Math.abs(c.z - z) < AROUND), 0);
 /** Those of them, as a page tells it, who are crossing the road there. */
 export const crossing = (p: { x: number; z: number }, at: unknown[]): Walker[] => at.slice(0, 8).filter((w): w is number[] => Array.isArray(w) && w.length === 4 && w.every(Number.isFinite) && Math.hypot(w[0] - p.x, w[1] - p.z) < 90).map(([x, z, h, v]) => ({ x, z, h, v, on: true }));
 /** Is this car close enough for somebody to have run into it? */
@@ -133,6 +147,10 @@ export class Streets {
     this.flow.onHonk = (c: Car) => (c.honk = this.last);
   }
 
+  /** Whose fault it is that two cabs have run into each other. */
+  blame(a: Step[], b: Step[]): Fault {
+    return blame(this.nav, a, b);
+  }
   /** The street that a cab is in, for /admin. */
   street(x: number, z: number): string {
     return this.nav.called(x, z);
@@ -238,6 +256,12 @@ export class Streets {
 
   closed(x: number, z: number) {
     return closed(this.nav, x, z);
+  }
+  there(x: number, z: number) {
+    return there(this.nav, x, z);
+  }
+  standing(x: number, z: number) {
+    return standing(this.flow.cars as Car[], x, z);
   }
   /** How many cars there are, and how full the streets are. */
   get state() {

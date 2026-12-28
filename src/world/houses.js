@@ -33,14 +33,20 @@ export const kept = (b) => (b.kept ??= !!b.shops?.some((p) => b.rings[0].some((a
 const bustle = (b) => b.rings[0].reduce((m, q) => Math.max(m, q[3] || 0), 0);
 /** Whether the map knows a shop within 45 m of a house, as far as its own piece of the map can tell. */
 const near = (b) => !!b.shops?.some((p) => b.rings[0].some((a, i) => beside(p, a, b.rings[0][(i + 1) % b.rings[0].length]) < 45));
-/** Flats down to the ground, where no street before the house is more than a quiet one and the map knows no shop in it: windows, a hedge or an open ground floor. One in ten keeps its
+/** Flats down to the ground. Where the map comes with what is sold at each front (b.told: trade.js), that decides: they are where nothing is, and a public building then has windows and no shops. Where it does not come,
+    where no street before the house is more than a quiet one and the map knows no shop in it: windows, a hedge or an open ground floor. One in ten keeps its
     shops, for the grocer's round the corner. In the centre a street with a few shops, or with none but more cars, has such houses too, among others that have one. Nobody asks for the port,
     where stores and workshops belong, nor for Εξάρχεια and Πλάκα, whose shutters and shops for tourists are their looks; and Κουκάκι has a café or a laundry in every side street. */
+const LOOKS = (b) => b.q === PORT || b.q === EXARCHIA || b.q === PLAKA;
 export const homely = (b, south) => {
-  if (b.style !== 0 || b.levels < 2 || b.quiet || b.q === PORT || b.q === EXARCHIA || b.q === PLAKA || kept(b)) return false;
+  if (b.told && b.style === 5) return !b.quiet && !kept(b) && !bustle(b);
+  if (b.style !== 0 || b.levels < 2 || b.quiet || LOOKS(b) || kept(b)) return false;
   const busy = bustle(b);
+  if (b.told) return !busy && rnd(b.seed, 97) > (b.q === KOUKAKI ? 0.3 : 0);
   return busy < (south ? 1 : 2) && rnd(b.seed, 97) > (!busy ? 0.1 : near(b) ? 0.45 : 0.15) + (b.q === KOUKAKI ? 0.3 : 0);
 };
+/** The same for one side of a house whose shops are round the corner. A: where that wall begins, with how much is sold before it. */
+export const aloof = (b, A) => !!b.told && !A[3] && b.levels > 1 && (b.style === 5 || (b.style === 0 && !LOOKS(b)));
 /** Old houses nobody lives in: windows bricked up, bushes on the cornice. */
 export const forsaken = (b) => b.style === 1 && ((b.seed & 255) * 37 + 11) % 100 < 9 && !kept(b);
 /** Houses behind scaffolding. */
@@ -60,7 +66,7 @@ export function flats(b, i, w) {
 
 /** One floor's balcony, flat by flat; at an office or a hotel there are only plants. S: the wall, see facadeProps. */
 export function lived(P, S, f, y, homes) {
-  const { b, i, bay, at, N3, R3, D, awnings, awnLayer, awnCol, fine } = S, home = b.style < 2, yr = y + 0.17, top = y + b.fh - 0.06;
+  const { b, i, bay, at, N3, R3, D, awnings, awnLayer, awnCol, sure, fine } = S, home = b.style < 2, yr = y + 0.17, top = y + b.fh - 0.06;
   for (const [k0, k1] of homes) {
     const u0 = Math.max(k0 * bay, S.u0) + 0.02, u1 = Math.min(k1 * bay, S.u1) - 0.02, l = u1 - u0, h = (q) => rnd(b.seed + i * 131, f * 64 + k0, 400 + q);
     /** Something flat and upright: its middle, how far out, how high, and which part of its picture. */
@@ -86,7 +92,7 @@ export function lived(P, S, f, y, homes) {
     }
     if (awnings && !lamp) {
       // rolled up, half out, all the way, or let down to the rail against the low sun
-      const a = h(1), col = h(2) < 0.8 ? awnCol : CLOTHS[Math.floor(h(3) * CLOTHS.length)], r = l / 2.4, full = a < 0.3, half = a < 0.44, down = a < 0.62;
+      const a = h(1), col = h(2) < 0.8 || sure ? awnCol : CLOTHS[Math.floor(h(3) * CLOTHS.length)], r = l / 2.4, full = a < 0.3, half = a < 0.44, down = a < 0.62;
       if (full || half) {
         const out = (full ? D + 0.12 : D * 0.6) + 0.2 * h(4), drop = (full ? 0.6 : 0.3) + 0.5 * h(5), s = Math.hypot(out, drop), an = [(N3[0] * drop) / s, out / s, (N3[2] * drop) / s];
         P.quad(at(u0, out, top - drop), at(u1, out, top - drop), at(u1, 0.02, top), at(u0, 0.02, top), an, awnLayer, col, r, 1);

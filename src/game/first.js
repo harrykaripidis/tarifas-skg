@@ -21,4 +21,8 @@ export class First {
     if (at === 'here') return `Σταματήστε εδώ${lt ? `, με το ${lt}` : touch ? '' : ', με το S'}. Θα έρθει ο πελάτης`;
     return at ? `Κάποιος κάνει νόημα ${at}. Σταματήστε κοντά του` : 'Ψάξτε κάποιον που σηκώνει το χέρι';
   }
+  /** And what it says after the first fare, until the second passenger is there (`second` in fares.js). at: as above. where: to the nearest one, if nobody is in sight. */
+  next(at, where) {
+    return at ? `Ο επόμενος πελάτης κάνει νόημα ${at}. Σταματήστε κοντά του` : where ? `Επόμενος πελάτης: ${where}` : 'Ψάξτε τον επόμενο πελάτη. Σηκώνει το χέρι';
+  }
 }

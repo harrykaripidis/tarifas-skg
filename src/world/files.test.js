@@ -25,6 +25,9 @@ after(() => (server.closeAllConnections(), server.close()));
 test('a connection that goes silent counts as broken', async () => {
   await assert.rejects(whole(at('silent'), {}, 150), /silent for 0.15 s/);
 });
+test('a file beside the code can be asked for by its URL', async () => {
+  assert.equal(await (await whole(new URL(at('slow')))).text(), 'xxxxxx');
+});
 test('a slow one does not, as long as something comes', async () => {
   assert.equal(await (await whole(at('slow'), {}, 150)).text(), 'xxxxxx');
 });
@@ -34,6 +37,23 @@ test('then the other way to the server is taken, by all that comes after', async
   assert.deepEqual([arriving.way, arriving.turns], [1 - way, turns + 1]); // three files on one connection are one that is broken
   assert.equal(await (await whole(at('slow'), {}, 150)).text(), 'xxxxxx');
   assert.equal(arriving.turns, turns + 1);
+});
+test('at www the third way is the name without it, and only for our files', async () => {
+  const { fetch, location } = globalThis, went = [];
+  globalThis.location = { origin: 'https://www.taxi.gr' };
+  globalThis.fetch = (url, { credentials, signal }) => (went.push([url, credentials]), url.startsWith('https://taxi.gr/') ? Promise.resolve(new Response('here')) : new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason))));
+  try {
+    const { arriving, whole } = await import('../files.js?www');
+    for (const path of ['/map/c/1_1.bin?v=2', 'https://www.taxi.gr/_next/static/a.avif']) await assert.rejects(whole(path, {}, 50), /silent/);
+    assert.equal(await (await whole('/map/c/1_1.bin?v=2', {}, 50)).text(), 'here');
+    assert.equal(await (await whole('https://www.taxi.gr/_next/static/a.avif', {}, 50)).text(), 'here');
+    await assert.rejects(whole('/talk', {}, 50), /silent/);
+    assert.deepEqual(went.map((w) => w[0]), ['/map/c/1_1.bin?v=2', 'https://www.taxi.gr/_next/static/a.avif', 'https://taxi.gr/map/c/1_1.bin?v=2', 'https://taxi.gr/_next/static/a.avif', '/talk']);
+    assert.deepEqual(went.map((w) => w[1]), [undefined, 'omit', 'omit', 'omit', 'omit']);
+    assert.equal(arriving.way, 0); // and round again
+  } finally {
+    Object.assign(globalThis, { fetch, location });
+  }
 });
 test('nor does one that has to wait for the others', async () => {
   const [, last] = await Promise.all([whole(at('slow'), {}, 150), whole(at('last'), {}, 150)]);

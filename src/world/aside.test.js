@@ -1,7 +1,7 @@
 // No house of the map stands on the road, where the traffic would come out of its walls and a cab could not get through. Has the map been made anew? Then run `node tools/aside.mjs` again, and `node tools/halfup.mjs` after it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aside, astray, through } from '../../tools/aside.mjs';
+import { aside, astray, back, through } from '../../tools/aside.mjs';
 import { Hash } from '../../tools/geo.mjs';
 import { Town } from '../../tools/halfup.mjs';
 
@@ -17,7 +17,7 @@ test('where both halves of the map have a piece, the tools look at the one that 
 /** Streets of these points, each two metres and a half to the side of its middle. */
 const map = (...streets) => {
   const hash = new Hash(20);
-  streets.forEach((pts, i) => { const e = { i, cls: 4, hw: 2.5, len: 60, cum: [0, 60], pts }; pts.slice(1).forEach(([bx, bz], k) => { const [ax, az] = pts[k]; hash.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), { e, k: k + 1 }); }); });
+  streets.forEach((pts, i) => { const e = { i, cls: 4, hw: 2.5, fwd: [1.2], bwd: [1.2], len: 60, cum: [0, 60], pts }; pts.slice(1).forEach(([bx, bz], k) => { const [ax, az] = pts[k]; hash.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), { e, k: k + 1 }); }); });
   return { hash };
 };
 const house = (x, z, w, d) => [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
@@ -26,4 +26,13 @@ test('one that does goes back to the pavement on the side where most of it is, o
   assert.ok(through(alone, one).size && Math.abs(dx) < 1e-9 && Math.abs(dz - 6.5) < 1e-9, `${dx} ${dz}`); // half the road and a metre
   assert.equal(aside(map([[0, 0], [60, 0]], [[0, 14], [60, 14]]), one)[1], -12.5);
   assert.equal(aside(map([[0, 0], [60, 0]], [[0, 14], [60, 14]], [[0, -14], [60, -14]]), one), null, 'and nowhere if there is one on both sides');
+});
+test('one that only reaches into a lane goes back as far as it has to, and never onto the next street or the tracks behind it', () => {
+  const one = house(20, 1.6, 10, 12), alone = map([[0, 0], [60, 0]]), [{ e }] = [...alone.hash.query(30, 0, 30, 0)], at = [e, [25, 0, 1, 0]], held = new Hash(12);
+  const [dx, dz] = back(alone, one, at, 1);
+  assert.ok(!through(alone, one).size && Math.abs(dx) < 1e-9 && dz >= 1.9 && dz < 2.2, `${dx} ${dz}`); // a metre of pavement
+  const two = map([[0, 0], [60, 0]], [[0, 17], [60, 17]]), near = [...two.hash.query(30, 0, 30, 0)][0].e;
+  assert.deepEqual(back(two, one, [near, at[1]], 1)?.map((v) => Math.abs(v)), [0, 1], 'less, with a street behind it');
+  for (let x = 0; x < 60; x += 1) held.insert(x, 14, x, 14, [x, 14]);
+  assert.equal(back(alone, one, at, 1, held), null, 'tracks');
 });

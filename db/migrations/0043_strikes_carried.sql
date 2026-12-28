@@ -1,0 +1,1 @@
+ALTER TABLE "talks" ADD COLUMN "carried" text[] DEFAULT '{}' NOT NULL;

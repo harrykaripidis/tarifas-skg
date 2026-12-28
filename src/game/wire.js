@@ -2,11 +2,14 @@
 import { LENS } from './lens.js';
 
 export const SOUND = 1, CARS = 2; // the first byte of everything from the city that is not words
+export const RULES = 2; // which rules of the wireless a page shows (page() in wireless.js). With another number everybody is asked again. The page says it to the city when somebody has it on
+export const TAPED = 2; // from these on they say that it is recorded: whoever has agreed to older ones is not (server/city.ts)
 export const BASE = 'Κέντρο'; // who speaks on the wireless when it is an admin, from /admin: in place of the number of a cab, and what the drivers read
 export const LIT = { brake: 1, left: 2, right: 4, horn: 8 }; // and in the four bits above them which road it is on, where one runs over another (decks.js)
 export const DECK = 4;
 const FINE = 80; // steps in a metre: 16 bits reach 409 m to either side
 export const REACH = 400;
+export const CABS = 170; // the highest number of a cab: that many can drive in a city at once (LAST in lib/settings.ts), each has its sign for the roof and its place among what is drawn
 const TURN = 65536 / (2 * Math.PI);
 // A page from before there were buses knows five kinds, and stops for good at any other. So the first byte always holds one of those, and what it really is
 // goes where such a page does not look: above the ten bits of the look. In the same way a page of today shows a van for whatever comes after it.

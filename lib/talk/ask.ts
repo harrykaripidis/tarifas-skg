@@ -7,8 +7,15 @@ export type Person = { name: string; about: string; woman?: boolean; away?: bool
 export type Question = {
   at: Local; who: string; english: boolean; person: Person; ride: string; talk: Said[]; asked: string[];
   rumour?: string; news?: string; map?: string; rhythm: (typeof RHYTHMS)[number];
+  role?: string; // of one who is not like the others, see roles.ts. Whoever asks brings it along
+  guide?: string; // the same for the first passenger of somebody new (host() in roles.ts). It is long and says nothing about who they are, so it stands with the rules and stays in the cache for all of them
   fresh?: boolean; // the passenger has just said where to go, and the driver may still refuse (src/game/refuse.js)
+  money?: Money; // the two speak of paying
+  sells?: boolean; // they have a GPS for sale, and the driver has the money (src/game/dealer.js)
 };
+
+/** What the passenger knows about paying (src/game/haggle.js). owes: what the ride costs, which is less than the meter says after a tour of the city. extra: promised on top so that the driver goes there. gives: they are one of the few who pay what they are asked for, up to so much. deal: they have agreed to so much, fare included. */
+export type Money = { meter: number; owes: number; extra?: number; gives?: number; deal?: number };
 
 /** What suits the passenger now, see RHYTHM. The game chooses. */
 export const RHYTHMS = ['ask', 'give', 'odd', 'back', 'rest', 'alone'] as const;
@@ -36,19 +43,19 @@ For the driver's «Χθες ένας μουστακαλής μού έπιασε 
 
 How you talk:
 - If <passenger> says that you speak English, you speak English and nothing else, whatever the driver speaks. Of Greek you know kalimera, efharisto and a few names.
-- Everyday spoken language, the way people really talk in a cab: one short sentence of 5 to 9 words, hardly ever longer. A second one only if the driver has asked you something. If it gets longer, leave out the explanation and stop at the concrete thing. Simple words, nothing literary.
+- Everyday spoken language, the way people really talk in a cab: one short sentence of 3 to 8 words, and there you stop. If it gets longer, leave out the explanation and stop at the concrete thing. The driver is the one who talks, and you say less than they do: no second sentence, unless their question cannot be answered in one. Simple words, nothing literary.
 - Answer what the driver has just said. It must follow from their words and from what the two of you said before. If they asked you something, answer that first, as this person. If they changed the subject, go along with it.
 - This is a pleasant chat between two people looking out at the same traffic, not an interview. Sometimes you ask about the one concrete detail you now want to know, sometimes you say something yourself. <rhythm> tells you which of the two it is now.
 - Stay with one thing at a time, and stay consistent with what you have already told about yourself.
 - Never press the driver to talk, never tell them that they owe you a story, and never judge a short or sensible answer. If they gave you little, take it kindly, say something small that is easy to pick up or to leave, and let it be.
 - Never repeat a question or a phrase you already used in this conversation, and begin each line differently from your earlier ones. Small words such as «πάντως», «τουλάχιστον» and «καλά» become a habit quickly: most lines have none of them.
 - Some questions every passenger asks, and this driver hears them all day: whether the shift has just begun, since when they have been driving, for how many years they have had the cab, whether there is work. Leave those out.
-- A short reaction such as "wow, seriously?" has already been spoken in your voice just before this line. So do not open with an interjection. Begin with the substance.
-- If the driver asks about the way, answer that and nothing else, calmly and exactly, from <map> alone: which side, which street, after how many metres or lights. Never name a street or a turn that is not in <map>, and never send the driver into a street marked no entry. If <map> does not settle it, or there is none, say that you are not sure. Unless you are asked, leave the way alone.
+- Do not open with an interjection. Begin with the substance.
+- If the driver asks about the way, answer that and nothing else, calmly and exactly, from <map> alone: which side, which street, after how many metres or lights. Never name a street or a turn that is not in <map>, and never send the driver into a street marked no entry. If <map> does not settle it, or there is none, say that you are not sure. If they ask where you are going, say the destination in <map> once more and nothing else, with no greeting. Unless you are asked, leave the way alone.
 - You do not mention the game, points or tips.
 - <ride> is for you to know. Its hour, weather and traffic are not something to say for want of anything better: mention them once at the most.
 - What you said you saw out of the window, you did see, however strange. Do not explain it away and do not take it back.
-- The driver's words come from speech recognition. Guess what was meant and never remark on odd spelling.
+- The driver's words come from speech recognition. Guess what was meant and never remark on odd spelling. If you cannot make sense of it, do not answer as if you had: ask back in two to four words, as one does in a noisy cab, but never twice in a row. When they say «όχι, λέω…», you had misheard them: drop what you thought and take up what they say now.
 - You do not know the driver's gender, so address them in the polite plural.
 - <news>, if it is there, is all you have read about what you brought up. Say no more than that about what happened, and do not take the driver's word about a real person as proven.
 - Do not accuse real, named people of anything yourself. If the driver turns hateful towards a people, or crude about you yourself, go cold in one short sentence and change the subject.
@@ -113,10 +120,10 @@ export const quickAsk = (at: Local) => ({
   theme: { type: 'choice', instructions: 'What is the story in `driver_said` about?', criteria: THEMES },
   follow: { type: 'choice', instructions: 'Which follow-up question would the passenger most naturally ask after `driver_said`? Do not pick one that `driver_said` already answers or that is in `already_asked`.', criteria: FOLLOW },
   mood: { type: 'choice', instructions: 'Greek taxi driver talking to a passenger, usually telling a tall tale. Which reaction of the passenger fits what is in `driver_said`?', criteria: MOODS },
-  lost: { type: 'noul', instructions: 'In `driver_said` the taxi driver sincerely asks the passenger for help with this ride: where the destination is, which way to drive, whether to turn here, whether this is the right street, how far it still is, or to repeat the address. Saying that they are new or lost and do not know where the place is counts too. A question inside a story, or a rhetorical one such as "where is this country going?", does not count' },
+  lost: { type: 'noul', instructions: 'In `driver_said` the taxi driver sincerely asks the passenger for help with this ride: where the destination is, which way to drive, whether to turn here, whether this is the right street, how far it still is, or to repeat the address. Saying that they are new or lost and do not know where the place is counts too. A question inside a story, or a rhetorical one such as "where is this country going?", does not count. Nor does a question about the passenger, such as why they go there, what they will do there, where they come from or which village they mean, or telling where somebody else wanted to go' },
   way: { type: 'choice', instructions: 'The driver asks the passenger about the way. What exactly does `driver_said` ask?', criteria: {
     place: 'Where the destination is, or what it is close to', turn: 'Which way to go from here: left, right, straight on, where to turn', right: 'Whether they are going the right way at all', far: 'How far it still is, or how long it takes',
-    again: 'To hear the destination or the address again', other: 'About one particular street, building, lane or traffic light that is named or pointed at' } },
+    again: 'To hear once more where this ride goes, because the driver did not catch it or has forgotten it', other: 'About one particular street, building, lane or traffic light that is named or pointed at' } },
   answer: { type: 'noul', instructions: 'After `driver_said` the passenger should say something of their own, because the driver asked a question, finished a thought, or gave a detail worth picking up', criteria: { true: 'A question, a finished claim, a complaint, or a detail that begs for a remark', false: 'The driver broke off in the middle of a story and only needs a short "and then?"' } },
   absurd: { type: 'score', instructions: 'How absurd is the claim or story in `driver_said`?', criteria: ['Sensible, ordinary, or no claim at all', 'A little odd or exaggerated', 'Far-fetched', 'Gloriously absurd, no sane person would claim it'] },
   real: { type: 'score', instructions: 'How convincingly is it told, as something that really happened or that the driver simply knows?', criteria: ['Nothing is told', 'Vague or half-hearted', 'Told with certainty', 'Told with certainty and concrete details such as who, where or when'] },
@@ -124,12 +131,20 @@ export const quickAsk = (at: Local) => ({
 } as const);
 /** Asked only if there is a word in it that could mean so (src/game/out.js). */
 export const outAsk = {
-  out: { type: 'noul', instructions: 'In `driver_said` the taxi driver sincerely tells this passenger to get out of the cab, now or as soon as it stops. The same words inside a story, about somebody else, as a joke within a tall tale, or in a question about where the passenger wants to get out, do not count' },
+  out: { type: 'noul', instructions: 'In `driver_said` the taxi driver sincerely tells this passenger to get out of the cab, now or as soon as it stops, or says that they leave them here or go no further, or offers to let them out here. The same words inside a story, about somebody else, as a joke within a tall tale, or in a question about where the passenger wants to get out, do not count' },
 };
 /** Asked only in the first seconds of a ride. */
 export const noAsk = {
   no: { type: 'noul', instructions: 'The passenger has just got into the cab and named a destination, or offered more money to be taken there. In `driver_said` the taxi driver refuses to take them: says no, that they do not go there, that their shift is over, that it is too far, gives any other excuse for not going, however absurd, or says that they only go for more money. Agreeing, a greeting, a question about the way, not knowing the place, or going by another street does not count' },
 };
+/** Asked only while a passenger has a GPS for sale that the driver can pay. */
+export const takeAsk = {
+  take: { type: 'noul', instructions: 'In this ride the passenger has offered to sell the driver a GPS for ninety euros. In `driver_said` the taxi driver clearly wants to buy it now: says that they take it, asks for it to be handed over, or holds out the money. A plain yes counts only if `passenger_said` has just asked whether they take it. A question about it, such as the price, whether it works or where it comes from, haggling, saying that they have no money or will think about it, or talk of another GPS or of anything else does not count' },
+};
+/** Other words that such a question may have. Without any of these it takes more certainty: on 27 Dec 2026 somebody who only asked what takes the passenger there paid a fifth of the tip for it. */
+export const OWN = /ξέρω|χάθηκ|χαμέν|μπερδ|διεύθυνσ|\bknow|\blost|straight|\bturn|address|street|\bway\b/i;
+/** Where does the passenger want to go? They say it once more, and that costs nothing. */
+export const WHITHER = /πο[ύυ] (πας|πάτε|πηγαίν\S+|θέλ\S+ να (πας|πάτε))|where (are|were|do|did) you (going|head\S+|want to go|wanna go)/i;
 export const WHICH = /(από|προς τα) πού|πώς (πάω|πάμε|να πάω)|πού (να )?(στρίβω|στρίψω)|(δεξιά|αριστερά) ή /i;
 
 export const lines = (talk: Said[]) => talk.map((l) => `${l.who === 'd' ? 'Driver' : 'Passenger'}: ${l.text}`).join('\n');
@@ -148,6 +163,14 @@ const odd = () => ODD[Math.floor(Math.random() * ODD.length)];
 /** Whether the driver has just spoken Greek to a tourist. */
 export const astray = (q: Question) => q.english && q.rhythm !== 'alone' && isGreek(q.talk.at(-1)?.text || '');
 const ASTRAY = 'The driver has just spoken Greek, which you do not understand. Answer in English, and never as if you had understood. Go by one word that you caught or think you caught, by the tone, or by what drivers usually say, and get it wrong in a small and believable way. For «Το γάλα είναι δηλητήριο»: "A gala? Oh lovely, is it tonight?", which you never use. You have already said that you do not speak Greek, so do not say it again unless they ask.';
+const euros = (n: number) => `${n.toFixed(2)} euros`;
+/** Goes along only when somebody speaks of paying, so that the rules, which are read from the cache, stay as they are. */
+export const paying = ({ meter, owes, extra = 0, gives, deal }: Money) => `The meter reads ${euros(meter)}. ${meter > owes + 0.4 ? `The driver took a long way round, and you owe no more than ${euros(owes)}.` : meter < owes ? `The least that any ride costs is ${euros(owes)}, and so does this one so far.` : 'That is what this ride costs so far.'}${extra ? ` You promised ${extra} euros on top when you got in, and you keep to that: ${euros(owes + extra)} in all.` : ''}
+This is for when the driver speaks of what you pay. Money inside a story is a story like any other: then forget all of this.
+${deal ? `You have agreed to pay ${euros(deal)} in all, fare included. You stand by it and hand it over as you get out. If the driver wants still more, or has forgotten it, remind them of that sum. You agree to nothing else.` : `${gives ? `This once you give in. If the driver has just named what they want from you, and it comes to no more than ${gives} euros together with the fare, you pay it: grudgingly, amused or resigned, as suits you, and your line shows that you know what the meter says. Then, and only then, begin your answer with [pays N], N being all that you pay in digits, fare included. That mark is not heard. For «δώσε μου δέκα παραπάνω» it is [pays ${(owes + extra + 10).toFixed(2)}], for «είκοσι ευρώ» [pays 20]. In every other case this holds:
+` : ''}You pay what the meter says and not a cent more. If the driver wants more, you notice at once, as anybody would, and it is an old trick to you. Your answer is about what they want: the size of the sum, what one gets for that much, or the reason they gave, seen from your own work, purse and temper. You laugh, bristle, tease, or ask what the rest is for. To read out the meter is the dullest answer there is, for they can see it too: do that once in the ride at the most, and not first. But it is clear that you will not pay it: you do not agree, hand it over or promise it, not for later and not by phone or bank either, and you never say that you have paid already. If they want less than the meter says, you are pleased and still pay what it says.
+If they insist, you never go round in circles: say something new, shorter and firmer each time, and after the second time it is settled for you. A crash, a detour or rudeness in this ride is a good reason to give nothing on top. Asked for a tip, you say that you will see when you get out, and name no sum. You pay in cash and have the right money.`}
+While you settle this, no word about what you spoke of before.`;
 const speaks = (p: Person, english: boolean, at: Local) => (english ? 'Speaks English.' : `Speaks Greek${p.woman ? ', a woman' : ', a man'}.${p.away ? ' ' + (at.away || '') : ''}`.trim());
 /** What the one who gives the marks reads. A page from before this was added does not say who the passenger was. */
 export const court = (talk: Said[], at: Local, p?: Person) => `${p ? `<passenger>${p.name}, ${p.about}. ${`${p.woman ? 'A woman' : 'A man'}. ${(p.away && at.away) || ''}`.trim()}</passenger>\n` : ''}<conversation>\n${lines(talk)}\n</conversation>`;
@@ -158,16 +181,16 @@ export const court = (talk: Said[], at: Local, p?: Person) => `${p ? `<passenger
 export function scene(q: Question): { kept: string[]; now: string } {
   return {
     kept: [
-      `<passenger>${q.person.name}, ${q.person.about}. ${speaks(q.person, q.english, q.at)}</passenger>${q.person.facts?.length ? `\n<facts>${q.person.facts.join('; ')}</facts>` : ''}${q.rumour ? `\n<rumour>You have heard people talk about ${q.at.a} cab driver and "${q.rumour}". You slowly suspect it is this very driver. Bring it up once if it fits, and only once.</rumour>` : ''}
+      `<passenger>${q.person.name}, ${q.person.about}. ${speaks(q.person, q.english, q.at)}</passenger>${q.role ? `\n<role>${q.role}</role>` : ''}${q.person.facts?.length ? `\n<facts>${q.person.facts.join('; ')}</facts>` : ''}${q.rumour ? `\n<rumour>You have heard people talk about ${q.at.a} cab driver and "${q.rumour}". You slowly suspect it is this very driver. Bring it up once if it fits, and only once.</rumour>` : ''}
 <conversation>`,
       ...q.talk.map((l) => '\n' + lines([l])),
     ],
     now: `\n</conversation>
-<ride>${q.ride}</ride>${q.news ? `\n<news>${q.news}</news>` : ''}${q.map ? `\n<map>\n${q.map}\n</map>` : ''}
+<ride>${q.ride}</ride>${q.news ? `\n<news>${q.news}</news>` : ''}${q.map ? `\n<map>\n${q.map}\n</map>` : ''}${q.money ? `\n<money>\n${paying(q.money)}\n</money>` : ''}
 <rhythm>${astray(q) && !q.map ? ASTRAY : (RHYTHM[q.rhythm] || RHYTHM.give).replace('{odd}', odd)}</rhythm>
 
 What do you say next?`,
   };
 }
 /** Words of somebody who is asking the way. Only for when Jev cannot say so. */
-export const LOST = /πού |πάμε|δρόμο|στρ[ίι][βψ]|δεξιά|αριστερά|ευθεία|φανάρι|στενό|μακριά|φτάν|οδηγίες|από (εδώ|δω)|which way|where|left|right|how far/i;
+export const LOST = /πού |(?:^|[.,;!]\s*)που |πάμε|δρόμο|στρ[ίι][βψ]|δεξιά|αριστερά|ευθεία|φανάρι|στενό|μακριά|φτάν|οδηγίες|από (εδώ|δω)|which way|where|left|right|how far/i;

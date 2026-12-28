@@ -4,10 +4,11 @@ import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { cityOf, reserve } from '@/lib/city';
 import { maybeDb } from '@/lib/db';
-import { PLAYER, cookie, crowded, dry, ours, seal, signed } from '@/lib/guard';
+import { bind, friendly } from '@/lib/friends';
+import { PLAYER, cookie, count, crowded, dry, ours, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
-import { DEAL, reduced, wanted } from '@/lib/passes';
-import { checkout, claim, hear, sells, soon, testing } from '@/lib/pay';
+import { look, moving } from '@/lib/moves';
+import { checkout, claim, gets, hear, sells, testing } from '@/lib/pay';
 import { settled } from '@/lib/settings';
 import { why } from '@/lib/why';
 
@@ -38,19 +39,22 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
     if (!player) jar.set(PLAYER, seal((player = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
     if (what === 'start') {
       if (!sells() || (dry() && !testing())) return json({ error: 'closed' }, 503); // nor for passengers who cannot talk
-      const { here, city, ...asked } = z.object({ city: z.string().optional().catch(undefined).transform(cityOf), fine: z.literal(true).optional(), hours: z.number().optional(), cents: z.number().optional(), here: z.literal(true).optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = reduced(asked) ? (await soon(player)) === 0 && DEAL : wanted(asked);
+      const { here, city, ...asked } = z.object({ city: z.string().optional().catch(undefined).transform(cityOf), fine: z.literal(true).optional(), hours: z.number().optional(), cents: z.number().optional(), here: z.literal(true).optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = await gets(player, asked);
       if (!pass || (pass.fine && !(await settled()).fine)) return json({ error: 'gone' }, 410);
       if (await crowded(req.headers, 'till')) return json({ error: 'enough' }, 429); // each is a page at Stripe, and a place kept in the city
       const room = await reserve(player, city);
       if (!room) return json({ error: room === false ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them
-      return json(await checkout(player, pass, here)); // here: on a page of ours. A page from before that knew none says nothing of it
+      return json(await checkout(player, pass, here, city)); // here: on a page of ours. A page from before that knew none says nothing of it
     }
     if (what === 'back') {
       const q = z.object({ id: z.string().max(300) }).safeParse(await req.json());
       if (!q.success) return json({ is: 'unknown' });
       if (await crowded(req.headers, 'code', 0)) return json({ error: 'enough' }, 429); // somebody is guessing
-      const is = await claim(q.data.id, player);
+      const friend = friendly(q.data.id), bound = friend && (await bind(player, friend, 'typed', req.headers)); // five signs are of somebody who has sent them, and one field takes both
+      const move = moving(q.data.id) && (await look(q.data.id, player)).is; // and six what somebody has on another device: that takes a page of its own, because of what it replaces
+      const is = bound ? (bound === 'ok' ? 'friend' : bound) : move ? (move === 'unknown' ? move : 'move') : await claim(q.data.id, player);
       if (is === 'unknown') await crowded(req.headers, 'code');
+      if (is === 'often') await count({ 'pass:often': 1 });
       return json({ is });
     }
     return json({ error: 'no such thing' }, 404);

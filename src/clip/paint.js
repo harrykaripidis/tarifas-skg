@@ -1,13 +1,14 @@
 // What lies over the pictures of a film: the words, the address of the game, the map with the way, the receipt and the yellow card at the end. Everything is painted once and then only laid on top.
 // Sizes are those of a picture 1080 across. What must be read stays clear of what TikTok puts there: 130 at the top, 370 at the bottom, 140 on the right.
-import { euro } from '../ui/bits.js';
-import { Route } from './route.js';
+import { SWAP } from '../game/remarks.js';
+import { GAME, euro } from '../ui/bits.js';
+import { PAPER, Route } from './route.js';
 
-const TEXT = 'Commissioner, "Helvetica Neue", Arial, sans-serif', PRINT = 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace';
+const TEXT = 'Commissioner, "Helvetica Neue", Arial, sans-serif', PRINT = GAME + 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace';
 const INK = '#1b1a17', CAB = '#f2b008', BLUE = '#123f94', SHADE = 'rgba(18,18,22,.78)';
 
 /** The letters of the game have to be there before anything is written with them. */
-export const letters = () => Promise.all([['400 126px Oi', 'Ταρίφας'], ['900 62px Commissioner', 'Ωa'], ['700 42px Commissioner', 'Ωa'], ['500 32px Commissioner', 'Ωa']].map(([font, of]) => document.fonts.load(font, of).catch(() => {})));
+export const letters = () => Promise.all([['400 126px Oi', 'Ταρίφας'], ['900 62px Commissioner', 'Ωa'], ['700 42px Commissioner', 'Ωa'], ['500 32px Commissioner', 'Ωa'], ['400 31px "Game euro"', '€']].map(([font, of]) => document.fonts.load(font, of).catch(() => {})));
 
 /** Words in lines of about the same length, no wider than `most`. */
 function wrap(g, text, most) {
@@ -25,18 +26,20 @@ export class Paint {
     this.paper = this.receipt(paper);
     this.card = this.sheet(1080, 1920, (g) => this.last(g));
   }
-  /** A page of its own, drawn in the sizes of a wide picture. */
-  sheet(w, h, draw) {
-    const { k } = this, c = Object.assign(document.createElement('canvas'), { width: Math.ceil(w * k), height: Math.ceil(h * k) }), g = c.getContext('2d');
+  /** A page of its own, drawn in the sizes of a wide picture. how: for its canvas. */
+  sheet(w, h, draw, how) {
+    const { k } = this, c = Object.assign(document.createElement('canvas'), { width: Math.ceil(w * k), height: Math.ceil(h * k) }), g = c.getContext('2d', how);
     g.scale(k, k);
     g.textBaseline = 'alphabetic';
     draw(g);
     return c;
   }
-  /** The map: only once its streets are here. route: see route.js. */
+  /** The map: only once its streets are here. route: see route.js. It is drawn without the graphics card, as the game's own is on computers (WITHOUT in hud.js): a card under Linux gave back an empty sheet, and
+      the pen ran over the passenger's face (27 Dec 2026). bare: nothing is on it all the same. */
   unfold(route, nav, sea) {
     this.route = route;
-    this.map = this.sheet(1080, 1920, (g) => route.map(g, nav, sea));
+    this.map = this.sheet(1080, 1920, (g) => route.map(g, nav, sea), { willReadFrequently: true });
+    this.bare = !this.map.getContext('2d').getImageData(0, 0, 1, 1).data[3];
   }
   put(g, sheet, x, y) {
     g.drawImage(sheet, Math.round(x * this.k), Math.round(y * this.k));
@@ -77,7 +80,7 @@ export class Paint {
     });
   }
   receipt(r) {
-    const rows = [['Κούρσα', euro(r.fare)], r.tip && ['Τιπ', euro(r.tip)], r.extra && ['Παζάρι', euro(r.extra)], r.story?.sum && [`Ιστορίες ×${r.story.times.toFixed(1).replace('.', ',')}`, euro(r.story.sum)], r.cut && ['Ρωτήσατε', '−' + euro(r.cut)], r.bumps && ['Τρακαρίσματα', '−' + euro(r.bumps)], r.half && ['Το βέλος', '−' + euro(r.half)]].filter(Boolean);
+    const rows = [['Κούρσα', euro(r.fare)], r.tip && ['Τιπ', euro(r.tip)], r.proper && ['Χωρίς πεζοδρόμια', euro(r.proper)], r.extra && ['Παζάρι', euro(r.extra)], r.story?.sum && [`Ιστορίες ×${r.story.times.toFixed(1).replace('.', ',')}`, euro(r.story.sum)], r.cut && ['Ρωτήσατε', '−' + euro(r.cut)], r.bumps && ['Τρακαρίσματα', '−' + euro(r.bumps)], r.half && ['Το βέλος', '−' + euro(r.half)], r.swap && [SWAP.what, '−' + euro(r.swap)]].filter(Boolean);
     const says = r.story?.el ? [r.story.el, r.story.remark] : [r.remark], W = 640, L = 44;
     let high = 0;
     const draw = (g) => {
@@ -91,7 +94,9 @@ export class Paint {
       rule((y += 30));
       y += 4;
       for (const r of rows) row(r, (y += 48));
-      g.font = `700 38px ${PRINT}`, row(['ΣΥΝΟΛΟ', euro(r.fare + r.tip + (r.extra || 0) + (r.story?.sum || 0) - r.cut - (r.bumps || 0) - r.half)], (y += 58));
+      g.font = `700 38px ${PRINT}`, row(['ΣΥΝΟΛΟ', euro(r.fare + r.tip + (r.proper || 0) + (r.extra || 0) + (r.story?.sum || 0) - r.cut - (r.bumps || 0) - r.half - (r.swap || 0))], (y += 58));
+      g.font = `400 31px ${PRINT}`;
+      if (r.swap) for (const seen of SWAP.seen) row(seen, (y += 44));
       g.fillStyle = '#a87400', (g.font = `400 46px ${TEXT}`), middle('★'.repeat(Math.floor(r.stars)) + (r.stars % 1 ? '½' : ''), (y += 68));
       rule((y += 32));
       g.fillStyle = INK, (g.textAlign = 'left');
@@ -121,6 +126,7 @@ export class Paint {
   over(g, t, film) {
     if (t >= film.end) return g.drawImage(this.card, 0, 0, this.w, this.h);
     if (film.map !== null && t >= film.map) {
+      (g.fillStyle = PAPER), g.fillRect(0, 0, this.w, this.h); // whatever becomes of the map, the way is never drawn over the street
       g.drawImage(this.map, 0, 0, this.w, this.h);
       g.save(), g.scale(this.k, this.k);
       this.route.line(g, Route.at(t, film));

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { treeKinds } from './props.js';
 
 const winter = treeKinds(true, true);
-const NAMES = ['bitter orange', 'mulberry', 'pine', 'cypress', 'palm', 'plane', 'oleander', 'laurel', 'Washington palm', 'mulberry in winter', 'plane in winter'];
-const kinds = [...treeKinds(true), winter[1], winter[5]];
+const NAMES = ['bitter orange', 'mulberry', 'pine', 'cypress', 'palm', 'plane', 'oleander', 'laurel', 'Washington palm', 'mulberry in winter', 'plane in winter', 'privet'];
+const kinds = [...treeKinds(true), winter[1], winter[5], treeKinds(true, false, true)[8]];
 
 /** What the shader makes of a near crown at its furthest: the triangles that are still there, each as a line of text. */
 function movedAway({ index, attributes: { aFar, aFarN, color, uv } }) {
@@ -59,7 +59,7 @@ test('no crown rises, sinks or grows as the cab comes closer', () => {
 });
 
 test('there are thousands of far ones, so they stay light', () => {
-  assert.deepEqual(kinds.map((t) => t.far.index.count / 3).map((n, k) => n <= [96, 70, 52, 48, 264, 92, 34, 80, 48, 70, 92][k]), Array(11).fill(true));
+  assert.deepEqual(kinds.map((t) => t.far.index.count / 3).map((n, k) => n <= [96, 70, 52, 48, 264, 92, 34, 80, 48, 70, 92, 80][k]), Array(12).fill(true));
   for (const t of kinds) assert.equal(t.wood === undefined, [t.near.index.count, t.far.index.count].every(Number) && !t.wood);
 });
 
@@ -67,4 +67,15 @@ test('in winter mulberries and planes are lighter than in summer, and all others
   const heavy = (t) => t.near.index.count + t.far.index.count;
   for (const k of [1, 5]) assert.ok(heavy(winter[k]) < heavy(kinds[k]) * 0.75, NAMES[k]);
   for (const k of [0, 2, 3, 4, 6, 7, 8]) assert.deepEqual(winter[k].near.attributes.color.array, kinds[k].near.attributes.color.array, NAMES[k]);
+});
+
+test('from afar a trunk stands where the round one stood, is as tall, and takes less than half of the triangles', () => {
+  for (const t of kinds) {
+    assert.equal(!t.pole, !t.wood);
+    if (!t.wood) continue;
+    const [a, b] = [t.wood, t.pole].map((g) => (g.computeBoundingBox(), g.boundingBox)), of = (g) => g.attributes.position.count / 3;
+    assert.ok(of(t.pole) < of(t.wood) * 0.5);
+    for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(a.max[k] - b.max[k]) + Math.abs(a.min[k] - b.min[k]) < (t === kinds[0] || k !== 'y' ? 1.4 : 0.1), k);
+    assert.deepEqual(Object.keys(t.pole.attributes).sort(), Object.keys(t.wood.attributes).sort());
+  }
 });

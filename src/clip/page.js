@@ -125,7 +125,7 @@ export async function page(set, clip, { note, paper }) {
     busy(false);
     if (shut || work.told) return;
     work.told = true;
-    note('clip', { of: clip.lines ? 'talk' : 'ride', ms: made.ms, first: work.first, sound: Math.round(performance.now() - from), secs: +film.secs.toFixed(1), pictures: made.pictures, size: `${made.config.width}x${made.config.height}`, fine: made.fine, each: made.each, waited: made.waited, rests: work.rests, mb: +(work.file.size / 1e6).toFixed(1), codec: made.config.codec });
+    note('clip', { of: clip.lines ? 'talk' : 'ride', ms: made.ms, first: work.first, sound: Math.round(performance.now() - from), secs: +film.secs.toFixed(1), pictures: made.pictures, size: `${made.config.width}x${made.config.height}`, fine: made.fine, each: made.each, waited: made.waited, rests: work.rests, mb: +(work.file.size / 1e6).toFixed(1), codec: made.config.codec, ...(made.bare && { bare: true }) });
   } catch (e) {
     broken(e);
   }

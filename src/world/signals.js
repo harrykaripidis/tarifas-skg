@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE } from './rings.js';
 import { U } from './materials.js';
 import { lightState } from '../game/nav.js';
+import { AHEAD, LEFT, lightKey, ofKey, RIGHT } from '../game/turns.js';
 
 const ON = [new THREE.Color(0.08, 5, 1.5), new THREE.Color(6, 2.4, 0.05), new THREE.Color(7, 0.1, 0.04)];
 const OFF = [new THREE.Color(0.002, 0.012, 0.006), new THREE.Color(0.016, 0.009, 0.001), new THREE.Color(0.02, 0.002, 0.001)];
 const MOST = 360; // drawn at once: only round Omonoia there are ever more within reach
+const FEW = 60; // heads with an arrow
+const TURNED = { [LEFT]: new THREE.Matrix4().makeRotationX(Math.PI / 2), [AHEAD]: new THREE.Matrix4(), [RIGHT]: new THREE.Matrix4().makeRotationX(-Math.PI / 2) };
 
 /** Traffic lights near the player. */
 export class Signals {
@@ -22,13 +25,14 @@ export class Signals {
     this.post = mesh(g.post, mats.metal);
     this.mast = mesh(g.mast, mats.metal);
     this.arm = mesh(g.arm, mats.metal);
-    this.head = mesh(g.head, mats.gloss, MOST * 2);
-    // lens order in the geometry: red, amber, green
-    this.lens = g.lens.map((geo) => {
-      const m = mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff }), MOST * 2);
-      m.setColorAt(0, ON[0]);
-      return m;
-    });
+    this.head = mesh(g.head, mats.lamps, MOST * 2);
+    this.head.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 6).fill(1), 3);
+    // three for each head, and all of them one call: red, amber, green
+    this.lens = mesh(g.lens, new THREE.MeshBasicMaterial({ color: 0xffffff }), MOST * 6);
+    this.lens.setColorAt(0, ON[0]);
+    this.lensAt = g.lensAt;
+    this.arrow = mesh(g.arrow, this.lens.material, FEW * 3); // in their place, where a light is only for those who go one way
+    this.arrow.setColorAt(0, ON[0]);
     for (const m of [this.post, this.mast, this.arm]) casts(m, CLOSE | MIDDLE);
     casts(this.head, CLOSE);
     this.key = '';
@@ -39,30 +43,35 @@ export class Signals {
     this.full = all.length > MOST;
     this.at = [x, z];
     if (this.full) all.sort((a, b) => Math.hypot(a[0] - x, a[2] - z) - Math.hypot(b[0] - x, b[2] - z)).length = MOST;
-    const m = new THREE.Matrix4(), long = new THREE.Matrix4(), kinds = new Map();
+    const m = new THREE.Matrix4(), long = new THREE.Matrix4(), one = new THREE.Matrix4(), kinds = new Map(), drawn = [this.post, this.mast, this.arm, this.head, this.lens, this.arrow];
     const add = (mesh, m) => mesh.setMatrixAt(mesh.count++, m);
-    for (const q of [this.post, this.mast, this.arm, this.head, ...this.lens]) q.count = 0;
+    for (const q of drawn) q.count = 0;
     this.shows = []; // which of the kinds below every head shows
     this.heads = []; // and where it hangs: x, y, z, which way it looks, and the ground under it
-    const head = (kind) => {
-      for (const q of [this.head, ...this.lens]) add(q, m);
+    this.lamps = []; // and which are its own: discs or arrows, and the number of the first
+    const head = (cl, ph, way) => {
+      const key = lightKey(cl, ph), kind = kinds.get(key) ?? (kinds.set(key, kinds.size), kinds.size - 1);
+      const turned = this.arrow.count < FEW * 3 && TURNED[way], lens = turned ? this.arrow : this.lens;
+      add(this.head, m);
+      this.lamps.push([lens, lens.count]);
+      if (turned) one.multiplyMatrices(m, turned); else one.copy(m);
+      for (const y of this.lensAt) add(lens, one.setPosition(m.elements[12], m.elements[13] + y, m.elements[14]));
       this.shows.push(kind);
       this.heads.push([m.elements[12], m.elements[13], m.elements[14], facing, foot]);
     };
     let facing = 0, foot = 0;
-    for (const [px, y, pz, a, cl, ph, bare, arm] of all) {
-      const key = cl * 4 + ph, kind = kinds.get(key) ?? (kinds.set(key, kinds.size), kinds.size - 1);
+    for (const [px, y, pz, a, cl, ph, bare, arm, way, ph2 = ph, way2 = way] of all) { // the last two: what the one at the end of the arm shows
       m.makeRotationY(-a).setPosition(px, y, pz);
       (facing = a), (foot = y);
       if (!bare) add(arm ? this.mast : this.post, m);
-      head(kind);
+      head(cl, ph, way);
       if (!arm) continue;
       add(this.arm, long.copy(m).scale(new THREE.Vector3(1, 1, arm)));
       m.setPosition(px - Math.sin(a) * (arm - 0.1), y + this.lift, pz + Math.cos(a) * (arm - 0.1));
-      head(kind);
+      head(cl, ph2, way2);
     }
-    for (const q of [this.post, this.mast, this.arm, this.head, ...this.lens]) q.instanceMatrix.needsUpdate = true;
-    this.kinds = [...kinds.keys()].map((k) => [k >> 2, k & 3]);
+    for (const q of drawn) q.instanceMatrix.needsUpdate = true;
+    this.kinds = [...kinds.keys()].map(ofKey);
     this.last = null;
   }
   /** Tells of every light within r metres that looks towards (x, z): place, ground, and 0 green, 1 amber, 2 red. */
@@ -77,14 +86,14 @@ export class Signals {
     const key = [...this.city.signals.keys()].join();
     if (key !== this.key || (this.full && Math.hypot(x - this.at[0], z - this.at[1]) > 30)) (this.key = key), this.build(x, z);
     if (!this.kinds?.length) return;
-    for (const q of this.lens) q.material.color.setScalar(0.4 + 0.6 * U.night.value); // as bright as at night they would be white by day
+    this.lens.material.color.setScalar(0.4 + 0.6 * U.night.value); // as bright as at night they would be white by day
     const now = (this.now = this.kinds.map(([cl, ph]) => lightState(cl, ph, time))), said = now.join('');
     if (said === this.last) return;
     this.last = said;
-    for (let k = 0; k < 3; k++) {
-      const st = 2 - k; // lens 0 is red (state 2)
-      this.shows.forEach((kind, i) => this.lens[k].setColorAt(i, now[kind] === st ? ON[st] : OFF[st]));
-      this.lens[k].instanceColor.needsUpdate = true;
-    }
+    this.shows.forEach((kind, i) => {
+      const [lens, first] = this.lamps[i];
+      for (let st = 0; st < 3; st++) lens.setColorAt(first + 2 - st, now[kind] === st ? ON[st] : OFF[st]); // the first is red (state 2)
+    });
+    this.lens.instanceColor.needsUpdate = this.arrow.instanceColor.needsUpdate = true;
   }
 }

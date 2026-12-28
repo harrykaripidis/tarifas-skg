@@ -1,6 +1,7 @@
 // Paying on a page of ours, with a stand-in for the page and one for Stripe.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CITY } from '#here';
 
 const part = () => ({ textContent: '', offsetHeight: 0, children: {}, append() {}, remove() {}, addEventListener(is, f) { this[is] = f; }, querySelector(s) { return (this.children[s] ??= part()); } });
 const gone = [];
@@ -9,6 +10,8 @@ Object.assign(globalThis, {
   document: { createElement: part, body: { classList: { add() {} } }, head: { append: (e) => head(e), appendChild: (e) => e } }, matchMedia: () => ({ matches: false }), addEventListener() {},
   location: Object.assign(new URL('http://localhost/?q=phone'), { assign: (to) => gone.push(to) }), ResizeObserver: class { constructor(f) { tall = f; } observe() {} disconnect() {} }, window: { Stripe: (key) => form(key) },
 });
+const wait = globalThis.setTimeout;
+globalThis.setTimeout = (f, ms, ...more) => { const t = wait(f, ms, ...more); return ms > 5000 ? t.unref() : t; }; // some pages here are left open, and nobody has to wait until they find that the form is slow
 const { till } = await import('./till.js'), { buy } = await import('./pay.js');
 
 /** One visit to the till. start: what the server says to the first question, back: and what it says of the payment. broken: Stripe has no form for us. */
@@ -42,7 +45,7 @@ test('where Stripe is neither let through nor refused, they go to its page after
 test('whoever pays gets the pass on the same page, and the button leads back', async () => {
   const v = visit({ back: 'ok' });
   await soon();
-  assert.deepEqual([v.up, v.key, v.asked[0][1]], [true, 'pk_test_x', { city: 'athens', hours: 4, cents: 180, here: true }]);
+  assert.deepEqual([v.up, v.key, v.asked[0][1]], [true, 'pk_test_x', { city: CITY.id, hours: 4, cents: 180, here: true }]);
   stands(v), loads(v);
   v.complete(), v.complete();
   await soon();

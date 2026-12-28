@@ -1,15 +1,39 @@
+import { randomUUID } from 'node:crypto';
+import { cookies } from 'next/headers';
 import { maybeDb } from '@/lib/db';
-import { html, shown, when } from '@/lib/updates';
+import { PLAYER, cookie, crowded, ours, seal, signed } from '@/lib/guard';
+import { secret } from '@/lib/keys';
+import { html, like, liked, shown, when } from '@/lib/updates';
+import { why } from '@/lib/why';
 
 const MOST = 8; // the page /nea has all of them
+const says = (v: unknown, status = 200) => Response.json(v, { status, headers: { 'cache-control': 'no-store' } });
+const who = async () => signed((await cookies()).get(PLAYER)?.value, 'player');
 
 /** What is new in the game, for the page about it in the menu (src/ui/menu.js). */
-export async function GET(req: Request) {
-  void req.headers; // at every request: the answer changes
+export async function GET() {
   try {
-    if (await maybeDb()) return Response.json((await shown(MOST)).map((u) => ({ title: u.title, day: when(u), pinned: u.pinned, html: html(u.text) })), { headers: { 'cache-control': 'public, max-age=0, s-maxage=20, stale-while-revalidate=40' } });
+    const player = await who(); // so it is asked at every request
+    if (!(await maybeDb())) return says(null);
+    const [list, likes] = await Promise.all([shown(MOST), liked(player)]);
+    return says(list.map((u) => ({ id: u.id, title: u.title, day: when(u), pinned: u.pinned, html: html(u.text), likes: 0, mine: false, ...likes.get(u.id) })));
   } catch (e) {
-    console.warn('[updates]', (e as Error).message);
+    console.warn('[updates]', why(e));
+    return says(null);
   }
-  return Response.json(null, { headers: { 'cache-control': 'no-store' } });
+}
+/** «Μου αρέσει», and no longer: { id, on }. Whoever has never played gets their number here. */
+export async function POST(req: Request) {
+  if (!ours(req)) return says({ error: 'not yours' }, 403);
+  try {
+    if (!secret() || !(await maybeDb())) return says({ error: 'off' }, 503);
+    const { id, on } = await req.json(), player = await who();
+    if (await crowded(req.headers, 'like')) return says({ error: 'enough' }, 429);
+    const me = player || randomUUID(), is = await like(String(id), me, on === true);
+    if (is && !player) (await cookies()).set(PLAYER, seal(me, 'player'), { ...cookie, maxAge: 365 * 86400 });
+    return is ? says(is) : says({ error: 'gone' }, 404);
+  } catch (e) {
+    console.warn('[updates] like:', why(e));
+    return says({ error: 'failed' }, 400);
+  }
 }

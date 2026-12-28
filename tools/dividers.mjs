@@ -1,30 +1,21 @@
 // The guard rails down the middle of the wide avenues of the south. There the two directions are two one-way streets, side by side, and the map lays one sheet of asphalt under both
 // where they are close together: anybody could turn round on Συγγρού. The real one has a rail from one junction to the next, so one goes on to where a street crosses.
 // This finds the line between the two sides and where it has to stay open, for the map as it is:  node tools/dividers.mjs
-//   src/cities/athens/dividers.js    the rails, by piece of the map. public/map and public/south stay as they are, or everybody would download them again
+//   src/cities/<id>/dividers.js the rails, by piece of the map. The map itself stays as it is, or everybody would download it again
 //   src/cities/<id>/narrow.js streets where the sides overlap in the map, so that the cars by the rail keep off it: for the page and the city server
 import fs from 'node:fs';
-import { CITY } from '#here';
 import { CHUNK, Hash, X0, Z0, fromSteps } from './geo.mjs';
 import { fileURLToPath } from 'node:url';
 import { liftAt, onStreet } from '../src/game/decks.js';
 import { Nav } from '../src/game/nav.js';
-import { both } from '../src/game/sheets.js';
+import { PLACE } from './cities/index.mjs';
+import { rails } from './delta-signs.mjs';
+import { inCity, whole } from './whole.mjs';
 
-const HEDGE = 16;
-/** Which avenues, by what the map calls them, and what stands there: red and white with palms (1), plain steel (0), or a hedge, where OpenStreetMap has one nearly all the way. */
-const AVENUES = [
-  { name: /^Ανδρέα Συγγρού$/, kind: 1 },
-  { name: /^(Λεωφόρος |Ακτή |Παλαιά |Παλαιά Λεωφόρος )?Ποσειδώνος$/, kind: 0 },
-  { name: /^Βουλιαγμένης$/, kind: 0 },
-  { name: /^Πειραιώς$/, kind: 0 },
-  { name: /^Αλίμου$/, kind: HEDGE },
-  { name: /^Αμφιθέας$/, kind: HEDGE },
-  { name: /^Ελευθερίας$/, kind: HEDGE },
-];
 const STEP = 2, APART = 46; // metres: from one place that we look at to the next, and between the middles of the two sides at most
 const MERGED = -3.6; // metres between the kerbs: where they overlap more than this, the two sides are about to be one street
 const WIDE = 0.35; // half the island, metres
+const SPARE = 0.1; // metres that a side can lose without its lanes moving over
 const TURN = 2.2, WALK = 4.6; // metres that stay open beside a street that crosses, and along the avenue where people cross
 const TRAM = 2.1; // metres from the middle of its tracks
 const LONG = 60; // metres: the longest piece of it
@@ -32,20 +23,17 @@ const SHORT = 9, OFF = 0.07; // metres: no rail is shorter, and how far a straig
 const BLIND = 8; // steps
 const LEVEL = 2; // metres up or down: another street that far away passes over or under
 
-const at = (f) => new URL(`../${f}`, import.meta.url), read = (s, f) => JSON.parse(fs.readFileSync(at(`public/${s}/${f}.json`), 'utf8'));
-const sheet = (s) => Object.fromEntries(['graph', 'places', 'stops'].map((f) => [f, read(s, f)]));
-
 /** The line between the sides of each avenue: runs of [x, z, metres above the ground], and how far it reaches into the asphalt of which street. */
 export function dividers(nav) {
   const runs = [], into = new Map(), tracks = new Hash(20);
-  for (const { pts } of [...nav.tram.lines, ...nav.tram.south.lines]) {
+  for (const { pts } of [...(nav.tram?.lines ?? []), ...(nav.tram?.south?.lines ?? [])]) {
     const p = [...pts];
     fromSteps(p); // whole centimetres, a place every few metres
     for (let k = 0; k < p.length; k += 2) tracks.insert(p[k] / 100, p[k + 1] / 100, p[k] / 100, p[k + 1] / 100, [p[k] / 100, p[k + 1] / 100]);
   }
   const opening = openings(nav);
-  for (const { name, kind } of AVENUES) {
-    const side = (e) => e.one && e.main && e.cls <= 2 && name.test(nav.names[e.name]?.[0] || ''), all = nav.edges.filter(side), done = [];
+  for (const { name, kind, ramps, fits, bare } of PLACE.divided) {
+    const side = (e) => e.one && (ramps ? e.cls === 0 && e.walk === 0.3 : e.main && e.cls <= 2) && name.test(nav.names[e.name]?.[0] || ''), all = nav.edges.filter(side), done = [];
     /** The other side beside x, z, to the left of who drives along dx, dz. */
     const across = (x, z, dx, dz) => {
       let best = null, d = APART;
@@ -87,7 +75,7 @@ export function dividers(nav) {
       };
       for (const p of line) {
         const [x, z, up] = p?.at || [], last = run.at(-1);
-        if (!p || opening(x, z) || !free(nav, p.sides, x, z, p.dx, p.dz, up, tracks) || done.some((q) => Math.hypot(q[0] - x, q[1] - z) < 2.5 * STEP && Math.abs(q[2] - up) < LEVEL)) { finish(); continue; }
+        if (!p || (fits && WIDE - p.room > (fits === true ? SPARE : fits)) || bare?.(x, z) || opening(x, z) || !free(nav, p.sides, x, z, p.dx, p.dz, up, tracks) || done.some((q) => Math.abs(q[0] - x) < 2.5 * STEP && Math.hypot(q[0] - x, q[1] - z) < 2.5 * STEP && Math.abs(q[2] - up) < LEVEL)) { finish(); continue; }
         if (last && Math.hypot(last[0] - x, last[1] - z) > 3 * STEP) finish();
         run.push(p.at);
         for (const e of p.sides) into.set(e.i, Math.max(into.get(e.i) || 0, WIDE - p.room));
@@ -95,6 +83,7 @@ export function dividers(nav) {
       finish();
     }
   }
+  runs.push(...rails(nav)); // and behind the noses where Συγγρού meets the coast road
   return { runs, into };
 }
 /** The sides of an avenue from one end to the other: streets that go on in one another. */
@@ -164,10 +153,10 @@ function thin(run) {
   cut(0, run.length - 1);
   return [...keep].sort((a, b) => a - b).map((k) => run[k]);
 }
-export const everything = () => { const w = both(sheet('map'), sheet('south')); return new Nav().read(w.graph, w.places); };
+export const everything = () => { const w = whole(); return new Nav().read(w.graph, w.places); };
 
 const M = 100; // stored units per metre
-/** As the page reads them: by piece of the map, [kind + 2 if it runs over a bridge or down a ramp + 4 if it begins here + 8 if it ends here + 16 for a hedge, x, z(, up), x, z(, up) ...] in cm from the corner of the piece. */
+/** As the page reads them: by piece of the map, [kind + 2 if it runs over a bridge or down a ramp + 4 if it begins here + 8 if it ends here + 16 for a hedge + 32 for a wall + 64 for a yellow kerb under it, x, z(, up), x, z(, up) ...] in cm from the corner of the piece. */
 export function pieces(runs) {
   const out = {};
   for (const { kind, pts } of runs) {
@@ -194,8 +183,8 @@ export function pieces(runs) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { runs, into } = dividers(everything()), far = (p) => p.reduce((s, q, k) => s + (k ? Math.hypot(q[0] - p[k - 1][0], q[1] - p[k - 1][1]) : 0), 0);
-  const narrow = [...into].filter(([, m]) => m > 0.1).sort((a, b) => a[0] - b[0]).map(([i, m]) => [i, Math.round(m * M)]);
-  fs.writeFileSync(at('src/cities/athens/dividers.js'), `// Written by tools/dividers.mjs: the guard rails between the two directions of the wide avenues, by piece of the map. How to read them: src/world/median.js\nexport const RAILS = ${JSON.stringify(pieces(runs))};\n`);
-  fs.writeFileSync(at(`src/cities/${CITY.id}/narrow.js`), `// Written by tools/dividers.mjs: one-way streets that a guard rail takes room from, on the left: [which, how many cm]\nexport const NARROW = ${JSON.stringify(narrow)};\n`);
+  const narrow = [...into].filter(([, m]) => m > SPARE).sort((a, b) => a[0] - b[0]).map(([i, m]) => [i, Math.round(m * M)]);
+  fs.writeFileSync(inCity('dividers.js'), `// Written by tools/dividers.mjs: the guard rails between the two directions of the wide avenues, by piece of the map. How to read them: src/world/median.js\nexport const RAILS = ${JSON.stringify(pieces(runs))};\n`);
+  fs.writeFileSync(inCity('narrow.js'), `// Written by tools/dividers.mjs: one-way streets that a guard rail takes room from, on the left: [which, how many cm]\nexport const NARROW = ${JSON.stringify(narrow)};\n`);
   console.log(runs.length, 'rails,', Math.round(runs.reduce((s, r) => s + far(r.pts), 0)), 'metres;', narrow.length, 'streets are narrower for them');
 }

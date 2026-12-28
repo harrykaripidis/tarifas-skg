@@ -5,6 +5,8 @@ import { X0, Z0, CHUNK } from '../../tools/geo.mjs';
 import { beside, church, forsaken, lived, PICTURES, scaffold, within } from './houses.js';
 import { LampLight } from './lamplight.js';
 import { housePictures } from './pictures.js';
+import { aside } from './seen.js';
+import { SEEN } from '../cities/athens/street-facts.js';
 
 const text = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 // the worker without a page: its files come from the disk, and its canvas swallows everything
@@ -116,7 +118,10 @@ test('every picture a machine is asked to draw is there: the first ones for all,
   assert.equal(housePictures(null, false).length, PICTURES.advert - from + 1);
 });
 
-test('arcades, scaffolds and open ground floors stop no car: what is solid is the same on every machine, and nothing has a hole in its numbers', async () => {
+const trees = (r) => r.trees.reduce((n, m) => n + m.length / 16, 0);
+/** What is solid, in threes: x, z and how far round it. */
+const posts = (solid) => Array.from({ length: solid.length / 3 }, (_, k) => solid.slice(k * 3, k * 3 + 3).join());
+test('arcades, scaffolds and open ground floors stop no car: what is solid is the same on every machine but for the trees in front yards, which small ones do not have, and nothing has a hole in its numbers', async () => {
   let more = 0;
   for (const [i, j] of PIECES) {
     const out = [];
@@ -133,7 +138,9 @@ test('arcades, scaffolds and open ground floors stop no car: what is solid is th
       out.push([base.r, detail.r]);
     }
     const [[a, c], [b, d]] = out;
-    assert.deepEqual(a.solid, b.solid), assert.deepEqual(c.solid, d.solid);
+    const small = posts(a.solid), extra = posts(b.solid).filter((p) => !small.includes(p));
+    assert.deepEqual(posts(b.solid).filter((p) => small.includes(p)), small), assert.deepEqual(c.solid, d.solid);
+    assert.ok(extra.length <= trees(b) - trees(a) && extra.every((p) => p.endsWith(`,${Math.fround(0.22)}`)), `${i}_${j}: ${extra}`);
     more += b.bld.idx.length - a.bld.idx.length;
   }
   assert.ok(more > 0); // there was something to compare
@@ -154,19 +161,38 @@ test('a church builds upwards only: no arm, dome or tower hangs out over the str
   assert.deepEqual(built, { hall: true, cross: true, chapel: true, wedge: false, shed: false });
 });
 
-test('the lamps, cars and traffic lights that one sees from afar are those that stand there from close by', async () => {
+test('the lamps, cars, bins and traffic lights that one sees from afar are those that stand there from close by', async () => {
+  let stood = 0;
   for (const [i, j] of [[13, 27], [18, 26], [18, 17]]) {
-    const { base: { afar }, detail } = await piece(i, j), { boxes, count: [cars, cabins, scooters, posts, heads], ids, lights } = afar;
+    const { base: { afar }, detail } = await piece(i, j), { boxes, count: [cars, cabins, scooters, posts, heads, bins], ids, lights } = afar;
     const near = [...LampLight.ofChunk(detail.lamps, [], 0, 0), ...Array.from({ length: detail.brackets.length / 16 }, (_, k) => [...detail.brackets.subarray(k * 16 + 12, k * 16 + 15)]).flat()], n = detail.lamps.length / 16;
     assert.equal(lights.length / 7, n + detail.brackets.length / 16);
     for (let k = 0; k < n; k++) for (let q = 0; q < 7; q++) assert.ok(Math.abs(lights[k * 7 + q] - near[k * 7 + q]) < 0.1, `post ${k}: ${q}`);
     for (let k = n, q = n * 7; k < lights.length / 7; k++, q += 3) assert.ok(Math.abs(Math.hypot(lights[k * 7] - near[q], lights[k * 7 + 2] - near[q + 2]) - 1.75) < 0.01);
     assert.deepEqual(afar.signals, detail.signals);
-    assert.equal(boxes.length / 16, cars + cabins + scooters + posts + heads);
+    assert.equal(boxes.length / 16, cars + cabins + scooters + posts + heads + bins);
     assert.ok(boxes.every(Number.isFinite));
     assert.equal(scooters, detail.scooters.length / 16);
     const parked = detail.cars.flatMap(({ m, v }) => Array.from(v, (id, k) => [m[k * 16 + 12], m[k * 16 + 14], id]));
     assert.equal(parked.length, cars);
     for (let k = 0; k < cars; k++) assert.ok(parked.some(([x, z, id]) => id === ids[k] && Math.hypot(x - boxes[k * 16 + 12], z - boxes[k * 16 + 14]) < 0.15));
+    for (let k = boxes.length / 16 - bins; k < boxes.length / 16; k++) { // solid, and those of photographs may stand on the pavement
+      const x = X0 + i * CHUNK + boxes[k * 16 + 12], z = Z0 + j * CHUNK + boxes[k * 16 + 14];
+      assert.ok(Array.from({ length: detail.spots.length / 3 }, (_, q) => detail.spots.slice(q * 3, q * 3 + 3)).some(([X, Z, g]) => g > 0.6 && Math.hypot(X - x, Z - z) < 0.1));
+    }
+    stood += bins;
   }
+  assert.ok(stood > 10);
+});
+
+test('what photographs say of a house reaches its walls, and no other house and no roof', async () => {
+  const [i, j] = [14, 24], { m } = await piece(i, j), facts = new Map(SEEN[`${i}_${j}`]), codes = new Set([...facts.values()].map((c) => aside(c).join())), got = new Set();
+  for (let v = 0; v < m.pos.length / 3; v++) {
+    const [, style, flag] = m.info.slice(v * 4, v * 4 + 4), extra = [style & ~7, flag & ~7].join();
+    assert.ok((style & 7) < 8 && (flag & 7) < 5);
+    if (extra !== '0,0') assert.ok(codes.has(extra), extra), got.add(extra);
+  }
+  assert.deepEqual([...got].sort(), [...codes].filter((c) => c !== '0,0').sort());
+  const plain = (await piece(24, 32)).m;
+  for (let v = 0; v < plain.pos.length / 3; v++) assert.ok(plain.info[v * 4 + 1] < 8 && plain.info[v * 4 + 2] < 8);
 });

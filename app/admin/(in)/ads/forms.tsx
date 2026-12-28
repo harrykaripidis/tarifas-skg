@@ -2,6 +2,7 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { ALL, H, LIMIT, POSTERS, W, spread } from '@/src/world/posters.js';
 import { advertise, hang, share, type Told } from '../../actions';
+import { useEdits } from '../only';
 
 const TYPES = ['image/png', 'image/jpeg', 'image/webp'], HEAVY = 20e6;
 const Says = ({ told }: { told: Told }) => <p className={'note' + (told?.error ? ' bad' : '')} role="status">{told?.error || told?.ok}</p>;
@@ -13,11 +14,11 @@ export function Drawn({ id, name }: { id: string; name: string }) {
   return <canvas className="panel" ref={c} width={W} height={H} role="img" aria-label={name} />;
 }
 export function Switch({ id, name, on }: { id: string; name: string; on: boolean }) {
-  const [told, act, busy] = useActionState(hang, null);
+  const edits = useEdits(), [told, act, busy] = useActionState(hang, null);
   return (
     <form action={act}>
       <input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={on ? 'off' : 'on'} />
-      <div className="top"><h3>{name}</h3><button className="switch" role="switch" aria-checked={on} aria-label={`Παίζει: ${name}`} disabled={busy} /></div>
+      <div className="top"><h3>{name}</h3><button className="switch" role="switch" aria-checked={on} aria-label={`Παίζει: ${name}`} disabled={!edits || busy} /></div>
       {told?.error && <Says told={told} />}
     </form>
   );
@@ -32,22 +33,22 @@ function round(at: [string, number][], whole: number): Record<string, number> {
 }
 /** Who hangs at how many of the shelters. Every field says what is so: a number somebody has set, or what the others leave for this one. The numbers are counted here by the rule the street goes by, while one types. */
 export function Shares({ ads }: { ads: { id: string; name: string; share: number | null }[] }) {
-  const [told, act, busy] = useActionState(share, null), [now, set] = useState<Record<string, string>>(Object.fromEntries(ads.flatMap((a) => (a.share ? [[a.id, String(a.share)]] : [])))); // only those that are set
+  const edits = useEdits(), [told, act, busy] = useActionState(share, null), [now, set] = useState<Record<string, string>>(Object.fromEntries(ads.flatMap((a) => (a.share ? [[a.id, String(a.share)]] : [])))); // only those that are set
   const parts = Object.fromEntries(Object.entries(now).flatMap(([id, n]) => (+n > 0 ? [[id, +n]] : []))), sum = Object.values(parts).reduce((a, b) => a + b, 0), free = ads.filter((a) => !(a.id in now)), much = sum > 100;
   const at: Record<string, number> = spread(ads.map((a) => a.id), parts), rest = round(free.map((a) => [a.id, at[a.id]]), much ? 0 : 100 - sum), stops = round(Object.entries(at), ALL);
   const loose = (id: string) => set(({ [id]: _, ...others }) => others);
   return (
     <form className="form shares" onSubmit={(e) => { e.preventDefault(); const f = new FormData(); for (const a of ads) f.set(`share ${a.id}`, now[a.id] || ''); startTransition(() => act(f)); }}>
       <h2>Μοιρασιά στάσεων</h2>
-      <p className="soft">Γράψτε ποσοστό σε όποια θέλετε. Όσες είναι στο «αυτόματα» μοιράζονται ό,τι μένει, μία σε κάθε όψη της στάσης: δύο όψεις μετράνε εδώ για μία στάση.</p>
+      <p className="soft">{edits && 'Γράψτε ποσοστό σε όποια θέλετε. '}Όσες είναι στο «αυτόματα» μοιράζονται ό,τι μένει, μία σε κάθε όψη της στάσης: δύο όψεις μετράνε εδώ για μία στάση.</p>
       <ul>
         {ads.map((a) => {
           const own = a.id in now;
           return (
             <li key={a.id}>
               <label htmlFor={`share-${a.id}`}>{a.name}</label>
-              <label className="auto"><input type="checkbox" checked={!own} onChange={() => (own ? loose(a.id) : set({ ...now, [a.id]: String(rest[a.id] || 1) }))} aria-label={`Αυτόματα: ${a.name}`} /> αυτόματα</label>
-              <span className={own ? 'pct' : 'pct soft'}><input id={`share-${a.id}`} type="number" min={own ? 1 : 0} max={100} step={1} inputMode="numeric" value={own ? now[a.id] : rest[a.id]} onFocus={(e) => e.target.select()} onChange={(e) => set({ ...now, [a.id]: e.target.value })} onBlur={() => now[a.id] === '' && loose(a.id)} /> %</span>
+              <label className="auto"><input type="checkbox" checked={!own} disabled={!edits} onChange={() => (own ? loose(a.id) : set({ ...now, [a.id]: String(rest[a.id] || 1) }))} aria-label={`Αυτόματα: ${a.name}`} /> αυτόματα</label>
+              <span className={own ? 'pct' : 'pct soft'}><input id={`share-${a.id}`} type="number" min={own ? 1 : 0} max={100} step={1} inputMode="numeric" disabled={!edits} value={own ? now[a.id] : rest[a.id]} onFocus={(e) => e.target.select()} onChange={(e) => set({ ...now, [a.id]: e.target.value })} onBlur={() => now[a.id] === '' && loose(a.id)} /> %</span>
               <span className={own ? '' : 'soft'}>{much ? '' : `${stops[a.id]} ${stops[a.id] === 1 ? 'στάση' : 'στάσεις'}`}</span>
             </li>
           );
@@ -56,7 +57,7 @@ export function Shares({ ads }: { ads: { id: string; name: string; share: number
       <p className={'total' + (much ? ' bad' : '')}>{much ? `Όσα έχετε γράψει κάνουν ${sum}%. Το πολύ 100%.`
         : free.length || sum === 100 ? `Σύνολο: 100%, ${ALL} στάσεις.${sum && free.length ? (sum < 100 ? ` Έχετε ορίσει ${sum}%, και ${100 - sum}% μένει για ${free.length === 1 ? 'τη μία' : `τις ${free.length}`} στο «αυτόματα».` : ' Για όσες είναι στο «αυτόματα» δεν μένει καμία.') : ''}`
         : `Έχετε ορίσει ${sum}% και καμία δεν είναι στο «αυτόματα», οπότε και οι ${ALL} στάσεις μοιράζονται με αυτή την αναλογία.`}</p>
-      <button className="go" disabled={busy || much}>{busy ? 'Αποθηκεύεται…' : 'Αποθήκευση'}</button>
+      {edits && <button className="go" disabled={busy || much}>{busy ? 'Αποθηκεύεται…' : 'Αποθήκευση'}</button>}
       <Says told={told} />
     </form>
   );

@@ -46,7 +46,7 @@ export class Sheets {
   }
   shut() {
     const { e, from } = this;
-    this.e = null;
+    this.e = this.kind = null;
     this.goes = false;
     this.veil.remove();
     this.under.inert = false;

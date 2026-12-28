@@ -2,10 +2,10 @@
 // and only when there is nothing else to do; it is the right hand's work, like the freddo. What it does to the passengers is in game/souvlaki.js. Fetched by own.js for those who have one.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { whole } from '../files.js';
 import { bought, BITES } from '../game/bought.js';
+import { between, Eater } from './eater.js';
 import { compiled, lerp, mesh, sm, stuff, V } from './kit.js';
-import { frame, Loose } from './loose.js';
+import { frame } from './loose.js';
 
 const FIRST = [5, 9], AGAIN = [38, 65], TWO = 2; // seconds until the first time and from one to the next, and how many bites in one go
 const STAND = [0.5, 0.557, 0.004]; // on the tunnel, ahead of the coffee
@@ -13,11 +13,7 @@ const HELD = 0.058; // how high up the paper the hand holds it
 const LONG = 0.172, LOW = 0.021, WIDE = 0.0365; // of a whole one: the bread, and its radius at the foot and at the top
 const N = 30, PAPER = 11, BREAD = 9; // corners round it, and rows of the paper and of the bread
 const FACE = -1.25; // the side that is towards the driver while it is in the hand, round its axis from +x
-const TAU = Math.PI * 2, between = ([a, b]) => a + Math.random() * (b - a);
-// What tools/souvlaki.py prints: where each sound begins in the file, and how long it is
-const FILE = new URL('./souvlaki.mp3', import.meta.url);
-export const SOUNDS = { bite: [[0, 0.7], [0.85, 0.6], [1.6, 0.55]], paper: [[2.3, 1], [3.45, 1]] };
-const LOUD = 0.6; // under a passenger who speaks
+const TAU = Math.PI * 2;
 
 const noise = (a, b) => { const s = Math.sin(a * 91.7 + b * 47.3) * 43758.5; return s - Math.floor(s); };
 const radius = (y) => LOW + (WIDE - LOW) * Math.min(1, Math.max(0, y) / LONG) ** 0.8;
@@ -95,27 +91,21 @@ export function wrapped() {
   return all;
 }
 
-export class Pita extends Loose {
-  /** right: the fingers of the right hand, which it shares with the cross and the coffee. */
+export class Pita extends Eater {
   constructor(game, view, right) {
-    super(game, 1, null, right);
-    Object.assign(this, { view, pita: null, level: bought.bites / BITES, wait: between(FIRST), left: bought.bites, bitten: 0 });
+    super(game, view, right);
+    Object.assign(this, { pita: null, level: bought.bites / BITES, wait: between(FIRST), left: bought.bites, bitten: 0 });
     const up = V(0, 0.76, 0.65), on = V(0, 0.65, -0.76); // how the freddo lies in the palm; this one is thinner
     this.has = frame(V(0.013, 0, 0).addScaledVector(on, 0.002).addScaledVector(up, -HELD), up, on);
   }
   async make() {
-    const { cabin } = this.g, pita = wrapped();
+    const { cabin } = this.g, pita = wrapped(), all = new THREE.Group().add(pita);
     pita.userData.shape(this.level);
     pita.visible = false;
     pita.traverse((o) => (o.userData.loose = true));
-    cabin.scene.add(pita), cabin.hideRear.push(pita);
+    cabin.scene.add(all), cabin.hideRear.push(all); // the mirror does without, and shows it again after that: so whether it is there is said of what is in it
     await compiled(this.view, cabin, [pita]);
     this.pita = pita;
-  }
-  calm() {
-    const { car, fares, hud, cabin, street } = this.g;
-    return this.fingers.twin.ready && !cabin.rightBusy && !street?.police?.holds && !street?.shows && this.steady(1.2) && this.free()
-      && Math.abs(car.steer) < 0.12 && Math.abs(car.lateral) < 1.3 && Math.abs(car.accel) < 3 && !hud.wr && !fares.talk.busy && !fares.asking && !fares.turning;
   }
   plan() {
     const S = (this.steps = []), add = (secs, to, bend, does) => S.push({ secs, to, bend, does });
@@ -153,19 +143,6 @@ export class Pita extends Loose {
     bought.bite();
     this.sound('bite');
   }
-  /** Fetched when the hand sets off, which leaves it two seconds. If that fails, the next time asks again. */
-  fetch() {
-    const { ctx } = this.g.sound;
-    if (ctx) this.file ??= whole(FILE).then((b) => b.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((b) => (this.clip = b)).catch(() => void (this.file = null));
-  }
-  sound(of) {
-    const { sound } = this.g, A = sound.ctx, S = SOUNDS[of];
-    if (!this.clip || sound.listening) return;
-    const s = Object.assign(A.createBufferSource(), { buffer: this.clip }), last = (this.heard ??= {});
-    last[of] = ((last[of] ?? -1) + 1 + Math.floor(Math.random() * (S.length - 1))) % S.length;
-    s.connect(new GainNode(A, { gain: LOUD })).connect(sound.out);
-    s.start(0, ...S[last[of]]);
-  }
   /** After the cabin has set itself up for this picture. */
   update(dt, playing) {
     const { pita } = this, { bites, smells } = bought;
@@ -185,9 +162,5 @@ export class Pita extends Loose {
     if (this.taken) this.seen(this.palm.clone().multiply(this.has)).decompose(pita.position, pita.quaternion, pita.scale);
     else pita.position.set(...STAND), pita.quaternion.identity();
     if (this.t >= this.end) this.back(), (this.taken = false), (this.wait = between(AGAIN));
-  }
-  start() {
-    this.fetch();
-    this.begin();
   }
 }

@@ -8,6 +8,7 @@ const LETTERS = 'ABEZHIKMNOPTYX'; // the fourteen that Greek and Latin share, wr
 const GLYPHS = [...'0123456789', ...LETTERS, 'GR'];
 const { cars, cabs: CABS } = CITY.plates, HERE = cars.split(' '); // src/cities/<id>/city.js
 export const PRIVATE = 0, CAB = 1, POLICE = 2, MANY = 1024;
+export const FORCE = 255, ABOVE = (FORCE - 0.5).toFixed(1); // what a police car has in place of a licence, above every number of a cab (CABS in game/wire.js), and from where on it is one, for the shaders
 
 /** The number of a car, from anything that is always the same about it. */
 export const plate = (what, sort = PRIVATE) => (Math.imul((Math.floor(what) | 0) ^ 0x5bd1e995, 0x9e3779b1) >>> 22) + MANY * sort;
@@ -20,6 +21,12 @@ export function read(no) {
   const sort = Math.floor(no / MANY), h = mix(no), figures = String(1000 + (h >>> 8) % 9000);
   if (sort === POLICE) return `EA-${1 + (h >>> 5) % 4}${figures}`;
   return `${sort === CAB ? 'TA' + CABS[h % CABS.length] : HERE[h % HERE.length] + LETTERS[(h >>> 5) % 14]}-${figures}`;
+}
+
+/** What a motorbike carries: its plate is nearly square, with the letters above and three figures below. */
+export function readBike(no) {
+  const h = mix(no);
+  return `${HERE[h % HERE.length]}${LETTERS[(h >>> 5) % 14]} ${100 + (h >>> 8) % 900}`;
 }
 
 /** The row of letters, in a canvas: from y on, so many pixels high, all across. */
@@ -40,10 +47,17 @@ export function letters(x, y, high) {
 /** For the vertex shader: takes the number out of the paint. */
 export const UNMOUNT = 'float plateNo = floor(iPaint.x * .5); vPaint = vec3(iPaint.x - 2. * plateNo, iPaint.yz);';
 const at = (c) => GLYPHS.indexOf(c);
+/** A list of small whole numbers for a shader, as a function: as many of so many bits as fit go into one number, and comparing tells which one it is. An array would be shorter, but some drivers copy it for every pixel
+    when the place in it has to be worked out first. That may be what took the graphics from iPhones before iOS 27 (level.js): nobody had one to try it on. */
+export function table(name, list, bits) {
+  const each = Math.floor(32 / bits), words = [];
+  list.forEach((n, i) => (words[Math.floor(i / each)] = (words[Math.floor(i / each)] || 0) + n * 2 ** ((i % each) * bits)));
+  return `int ${name}(int i){ uint w = ${words.map((w, k) => (k < words.length - 1 ? `i < ${(k + 1) * each} ? ` : '') + w + 'u').join(' : ')}; return int(w >> uint(i % ${each} * ${bits}) & ${2 ** bits - 1}u); }`;
+}
 /** plateOf(map, rows, no, q, dx, dy): the colour of a plate at q, metres from its middle; dx and dy: how that changes from pixel to pixel. rows: of the picture, the letters are the lowest.
     ink: 1 where the letters are white on black, 0 the other way round. */
 export const PLATE_GLSL = /* glsl */ `
-  const int HERE[${HERE.length * 2}] = int[](${HERE.flatMap((p) => [...p].map(at)).join(', ')}), CABS[${CABS.length}] = int[](${[...CABS].map(at).join(', ')});
+  ${table('hereAt', HERE.flatMap((p) => [...p].map(at)), 5)} ${table('cabAt', [...CABS].map(at), 5)}
   float glyph(sampler2D map, float rows, int c, vec2 u, vec2 dx, vec2 dy){
     if (abs(u.x - .5) > .5 || abs(u.y - .5) > .5) return 0.;
     vec2 k = vec2(${(1 / GLYPHS.length).toFixed(6)}, 1. / rows);
@@ -52,8 +66,8 @@ export const PLATE_GLSL = /* glsl */ `
   int mark(uint h, int sort, int k){
     int n = 1000 + int((h >> 8u) % 9000u);
     if (sort == ${POLICE}) { if (k < 2) return k == 0 ? ${at('E')} : ${at('A')}; if (k == 2) return 1 + int((h >> 5u) % 4u); }
-    else if (k < 2) return sort == ${CAB} ? (k == 0 ? ${at('T')} : ${at('A')}) : HERE[int(h % ${HERE.length}u) * 2 + k];
-    else if (k == 2) return sort == ${CAB} ? CABS[int(h % ${CABS.length}u)] : 10 + int((h >> 5u) % 14u);
+    else if (k < 2) return sort == ${CAB} ? (k == 0 ? ${at('T')} : ${at('A')}) : hereAt(int(h % ${HERE.length}u) * 2 + k);
+    else if (k == 2) return sort == ${CAB} ? cabAt(int(h % ${CABS.length}u)) : 10 + int((h >> 5u) % 14u);
     return k == 3 ? n / 1000 : k == 4 ? n / 100 % 10 : k == 5 ? n / 10 % 10 : n % 10;
   }
   vec3 plateOf(sampler2D map, float rows, float no, vec2 q, vec2 dx, vec2 dy){
@@ -63,9 +77,9 @@ export const PLATE_GLSL = /* glsl */ `
     float w = max(length(dx), length(dy));
     if (max(abs(q.x) - .2565, abs(q.y) - .0525) > 0.) return vec3(.05); // the rim: a yellow one could not be seen on a yellow cab
     if (q.x < -.222) {
-      // the strip: twelve stars, which from here are a ring, and the country
+      // the strip: twelve stars, which from here are a ring, and the country. The further away, the fainter the ring: as a yellow spot on blue it looked like the flag of Ukraine
       c = vec3(.01, .06, .4);
-      float ring = 1. - smoothstep(.0025, .0025 + w, abs(length(q - vec2(-.241, .022)) - .0105));
+      float ring = (1. - smoothstep(.0018, .0018 + w, abs(length(q - vec2(-.241, .022)) - .0105))) * .0024 / (.0036 + w);
       const vec2 G = vec2(.032, .03);
       return mix(mix(c, vec3(.75, .55, .02), ring), vec3(.8), glyph(map, rows, ${at('GR')}, (q - vec2(-.241, -.026)) / G + .5, dx / G, dy / G));
     }
@@ -79,4 +93,25 @@ export const PLATE_GLSL = /* glsl */ `
       if (x >= 0. && x < 7.) ink = glyph(map, rows, mark(h, sort, int(x)), vec2(fract(x), q.y / S.y + .5), dx / S, dy / S);
     }
     return mix(c, vec3(.015), smoothstep(.15, .75, ink));
+  }`;
+/** bikePlateOf: the same for a motorbike's. Needs PLATE_GLSL before it. */
+export const BIKE_PLATE_GLSL = /* glsl */ `
+  vec3 bikePlateOf(sampler2D map, float rows, float no, vec2 q, vec2 dx, vec2 dy){
+    uint h = uint(int(no + .5) + 1) * 0x9e3779b1u; h = (h ^ (h >> 15u)) * 0x85ebca6bu;
+    float w = max(length(dx), length(dy));
+    if (max(abs(q.x) - .0965, abs(q.y) - .0765) > 0.) return vec3(.05);
+    if (q.x < -.068) {
+      float ring = 1. - smoothstep(.0025, .0025 + w, abs(length(q - vec2(-.082, .05)) - .0085));
+      const vec2 G = vec2(.026, .026);
+      return mix(mix(vec3(.01, .06, .4), vec3(.75, .55, .02), ring), vec3(.8), glyph(map, rows, ${at('GR')}, (q - vec2(-.082, -.05)) / G + .5, dx / G, dy / G));
+    }
+    const vec2 S = vec2(.046, .062);
+    bool up = q.y > 0.;
+    float x = (q.x - .0145) / S.x + 1.5, ink = 0.;
+    if (x >= 0. && x < 3.) {
+      int k = int(x), n = 100 + int((h >> 8u) % 900u);
+      int c = up ? (k < 2 ? hereAt(int(h % ${HERE.length}u) * 2 + k) : 10 + int((h >> 5u) % 14u)) : k == 0 ? n / 100 : k == 1 ? n / 10 % 10 : n % 10;
+      ink = glyph(map, rows, c, vec2(fract(x), (q.y - (up ? .036 : -.036)) / S.y + .5), dx / S, dy / S);
+    }
+    return mix(vec3(.74), vec3(.015), smoothstep(.15, .75, ink));
   }`;

@@ -1,6 +1,7 @@
 // The cars on their way from one city server to the next. A car holds on to pieces of road, streets, cabs and other cars: here these are written
 // by name, and over there it gets whatever has that name. Everything else about it goes along as it is, so a new field in src/game/flow.js needs nothing here.
 const HERE = 1; // metres: a car that would come out further away than this stands on a street that has changed since, and stays behind
+const ASIDE = 3; // unless it is only to the side: then its lane has moved, and it drives over to it
 
 const plain = (v: unknown) => v === null || typeof v !== 'object';
 const name = (v: any): unknown =>
@@ -34,8 +35,12 @@ export function unload(flow: any, cars: any[], cabs: Map<string, object>) {
     const route = was.route.map(find), c = flow.make(route[0], 0, { kind: was.kind });
     for (const k in was) if (plain(was[k])) c[k] = was[k];
     c.route = route;
+    c.softly = find(was.softly ?? null); // where it is depends on it
     flow.pose(c);
-    if (Math.hypot(c.x - was.x, c.z - was.z) < HERE) here.set(c.n, c);
+    const dx = was.x - c.x, dz = was.z - c.z, on = dx * Math.cos(c.h) + dz * Math.sin(c.h), side = dz * Math.cos(c.h) - dx * Math.sin(c.h);
+    if (Math.abs(on) > HERE || Math.abs(side) > ASIDE) continue;
+    if (Math.abs(side) > 0.1) (c.side += side), flow.pose(c);
+    here.set(c.n, c);
   } catch {} // its street is not there any more
   // then what they have to do with each other
   for (const was of cars) {

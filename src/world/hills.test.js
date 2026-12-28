@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import * as THREE from 'three';
 import { CELL, CENTRE, SOUTH } from '../../tools/geo.mjs';
-import { BRIM, ENDS, HALF, NET, brim, brimmed, ended, fold, place, settle, unfold } from './hills-shape.js';
+import { BRIM, ENDS, HALF, NET, brim, brimmed, ended, fold, place, settle, squares, unfold } from './hills-shape.js';
 
 const { points, sides } = unfold(Uint8Array.from(readFileSync(new URL('../cities/athens/hills/shape.bin', import.meta.url))).buffer), corners = (t, k) => [0, 1, 2].map((e) => [0, 1, 2].map((q) => points[t[k + e] * 3 + q]));
 
@@ -30,6 +31,24 @@ test('Parnitha, Penteli, Hymettus and Aigaleo are where they are, and phones can
   const top = (x, z, r) => { let most = 0; for (let k = 0; k < points.length; k += 3) if (Math.hypot(points[k] - x, points[k + 2] - z) < r) most = Math.max(most, points[k + 1]); return most; };
   for (const [name, x, z, high] of [['Parnitha', -1500, -22000, 1413], ['Penteli', 14500, -12500, 1109], ['Hymettus', 7000, 3500, 1026], ['Aigaleo', -9500, -4500, 468]]) { const h = top(x, z, 6000); assert.ok(h > high * 0.93 && h < high * 1.03, `${name}: ${h}`); }
   assert.ok(Math.max(...sides.map((t) => t.length / 3)) < 11000 && sides.reduce((n, t) => n + t.length / 3, 0) < 26000);
+});
+
+test('by squares they are the same triangles, and whoever looks one way upright draws less than half of them', () => {
+  const all = squares(points, sides), of = (lists) => lists.flatMap((t) => Array.from({ length: t.length / 3 }, (_, k) => t.slice(k * 3, k * 3 + 3).join())).sort(), total = of(sides).length;
+  assert.deepEqual(of(all), of(sides));
+  assert.ok(all.length <= 25);
+  const v = new THREE.Vector3(), camera = new THREE.PerspectiveCamera(56, 0.46, 0.35, 40000), sight = new THREE.Frustum(), balls = all.map((t) => {
+    const box = new THREE.Box3();
+    for (const i of t) box.expandByPoint(v.fromArray(points, i * 3));
+    return box.getBoundingSphere(new THREE.Sphere());
+  });
+  let sum = 0;
+  for (let k = 0; k < 16; k++) {
+    camera.position.set(1000, 60, -500), camera.lookAt(1000 + Math.cos((k / 8) * Math.PI), 60, -500 + Math.sin((k / 8) * Math.PI)), camera.updateMatrixWorld();
+    sight.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    sum += all.reduce((n, t, i) => n + (sight.intersectsSphere(balls[i]) ? t.length / 3 : 0), 0);
+  }
+  assert.ok(sum / 16 < total * 0.45, `${Math.round(sum / 16)} of ${total}`);
 });
 
 test('they lie under the ground that the city has of its own, and come out right where it ends', () => {
@@ -68,6 +87,6 @@ test('where a street leaves the city there is flat ground for it, seen from abov
 
 test('the map ends right behind the last houses of Nikaia, and half a kilometre outside the others', () => {
   const { x0, z0 } = CENTRE;
-  for (const [x, z] of [[0, 0], [-8600, 800], [-8600, SOUTH.z0 - 5], [x0 - 5, 300], [x0 - BRIM + 5, 0], [0, z0 - BRIM + 5], [0, 14300], [-11000, 5000]]) assert.ok(!ended(x, z), `${x}, ${z}`);
-  for (const [x, z] of [[-8600, SOUTH.z0 - 15], [-8780, -364], [x0 - BRIM - 5, 0], [0, z0 - BRIM - 5], [-11400, 5000]]) assert.ok(ended(x, z), `${x}, ${z}`);
+  for (const [x, z] of [[0, 0], [-8600, 800], [-8600, SOUTH.z0 - 5], [x0 - 5, 300], [x0 - BRIM + 5, 0], [0, z0 - BRIM + 5], [0, 14300], [-11900, 5000]]) assert.ok(!ended(x, z), `${x}, ${z}`);
+  for (const [x, z] of [[-8600, SOUTH.z0 - 15], [-8780, -364], [x0 - BRIM - 5, 0], [0, z0 - BRIM - 5], [-12100, 5000]]) assert.ok(ended(x, z), `${x}, ${z}`);
 });

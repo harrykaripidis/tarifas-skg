@@ -1,10 +1,13 @@
 // Tells our own server how a shift goes: how long, which rides, what was said. See app/play. The game never waits for it, except
 // that nobody can talk before the shift has been written down (`ready`), and nothing goes wrong here if it fails.
+// The notes on how it went, and on the machine, are not taken once somebody has switched them off: see allow.js.
 import { CITY } from '#here';
-import { CALM, FILM, killed, LEVEL, OPEN } from '../level.js';
-import { APP, came } from '../ui/where.js';
+import { allowed, onAllow } from '../allow.js';
+import { killed, LEVEL, OPEN } from '../level.js';
+import { APP, arrived, came, friend } from '../ui/where.js';
+import { deeds } from './deeds.js';
+import { uuid } from '../uuid.js';
 
-const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16));
 const send = async (what, data) => {
   const r = await fetch('play/' + what, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
   if (!r.ok) throw new Error(what + ' ' + r.status);
@@ -17,7 +20,30 @@ const write = (what) => {
     what ? sessionStorage.setItem(OPEN, JSON.stringify(what)) : sessionStorage.removeItem(OPEN);
   } catch {}
 };
+const SAME = 'tarifas-shift';
+/** The shift that the page before this one has left to it: { visit, session, secs: how long that had been open, at }. */
+const before = (() => {
+  try {
+    const was = JSON.parse(sessionStorage.getItem(SAME));
+    sessionStorage.removeItem(SAME);
+    return Date.now() - was.at < 120e3 ? was : null;
+  } catch {
+    return null;
+  }
+})();
+const LEFT = 'tarifas-left';
+/** The page of the game that was here in the same tab before this one, if it went in the ordinary way: { city, secs: how long it had been open, ago: seconds since it went }. */
+const prior = (() => {
+  try {
+    const { at, ...was } = JSON.parse(sessionStorage.getItem(LEFT));
+    sessionStorage.removeItem(LEFT);
+    return { ...was, ago: Math.round((Date.now() - at) / 100) / 10 };
+  } catch {
+    return null;
+  }
+})();
 const EVERY = 30e3; // ms between two reports
+const FIRST = 60, STEPS = 6; // seconds that are looked at more closely, and how many of the last looks are kept
 const ROUTINE = new Set(['trail', 'used', 'speed']); // notes that come by the clock: nothing has happened
 const MOST = 3000, BATCH = 500, LETTERS = 14e3; // notes in a shift; notes and letters in a report
 /** On an iPhone or iPad: what it says about its iOS, and whether its Safari, which draws for every browser there, is one from before 26. Some of them say less than they are, so it is asked what it can do, too. On 25 Dec 2026 older iPhones
@@ -39,7 +65,7 @@ export class Record {
     this.secs = this.km = this.at = 0;
     this.thinned = {}; // of these seconds, those on a lower level of detail than the shift began with
     this.input = performance.now(); // when somebody last touched anything
-    this.visit = uuid(); // this one time that the page is open
+    this.visit = before?.visit ?? uuid(); // this one time that the page is open, with all its pages if they choose other graphics
     this.log = []; // what happened and has not been sent yet
     this.uses = {};
     this.trail = [];
@@ -48,9 +74,10 @@ export class Record {
     this.hitAt = -9;
     this.total = 0;
     this.since = Date.now();
+    onAllow((yes) => yes || this.clear());
     const by = came();
-    quiet(send('open', by));
-    this.note('open', { build: process.env.BUILD, ...browser(), ...(CALM && { calm: true }), ...(FILM && { film: true }), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }), ...(by.left && { left: by.app }) });
+    if (!before) quiet(send('open', by));
+    this.note('open', { build: process.env.BUILD, ...browser(), ...(by.sent && { sent: true }), ...(by.via && { via: by.via }), ...(by.friend && { friend: true }), ...(by.left && { left: by.app }), ...(prior && { prior }) });
     if (killed) this.note('killed', killed);
     this.alive();
     addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('?')[0].split('/').pop() || ''}:${e.lineno}:${e.colno}`));
@@ -69,13 +96,32 @@ export class Record {
       this.beat(true);
       if (this.ride) this.end(this.ride, 'left', null, true);
       this.mark(null);
+      try {
+        sessionStorage.setItem(LEFT, JSON.stringify({ city: CITY.id, secs: Math.round(performance.now() / 1000), at: Date.now() }));
+      } catch {}
     });
   }
   /** Still here, and how full: see killed in level.js. Whoever is killed cannot say any more what it was. */
   alive() {
     if (document.hidden) return;
     const { stage, rides } = this.look?.() ?? {};
-    this.mark({ since: this.since, build: process.env.BUILD, level: LEVEL, stage, rides, ...this.full?.() });
+    this.mark({ since: this.since, build: process.env.BUILD, city: CITY.id, level: LEVEL, stage, rides, ...(this.films && { film: true }), ...this.full?.(), ...(this.steps && { steps: this.steps, ...this.loads?.(), ...(prior && { prior }) }) });
+  }
+  /** Every two seconds of the first minute: what is on its way, and how the graphics card fills. Most pages that a phone closes are closed then, on 26 Dec 2026 on one in seven
+      iPhones in Thessaloniki, and they cannot send anything any more: the next page tells it. False once the minute is over. */
+  step() {
+    const at = Math.round(performance.now() / 1000), on = at < FIRST;
+    if (on) {
+      const { stage } = this.look?.() ?? {}, { geometries, textures, shaders, squares } = this.full?.() ?? {};
+      this.steps = [...(this.steps || []), [at, stage, geometries, textures, shaders, squares]].slice(-STEPS);
+    } else this.steps = null;
+    this.alive();
+    return on;
+  }
+  /** Whether the film of a ride is being drawn, which has been too much for some phones (FILMS in level.js). */
+  filming(on) {
+    this.films = on;
+    if (this.marked) this.alive();
   }
   mark(what) {
     this.marked = what;
@@ -83,18 +129,34 @@ export class Record {
   }
 
   // ---- notes for whoever tunes the game. lib/log.ts says what each one means. Never what somebody said: that has its own place.
+  clear() {
+    this.log = [];
+    this.trail = [];
+    this.uses = {};
+  }
   /** Something happened. */
   note(what, more = null) {
-    if (this.notes++ < MOST) this.log.push([Math.round(performance.now() / 100) / 10, what, more]);
+    deeds.note(what, more);
+    if (allowed() && this.notes++ < MOST) this.log.push([Math.round(this.now * 10) / 10, what, more]);
     if (ROUTINE.has(what)) return;
     this.last = more?.is ? `${what} ${more.is}` : what; // how far they were with paying
     if (this.marked) this.mark(this.marked); // only the time is new: in the middle of something is no moment to ask the game how it is
   }
+  /** Seconds since the page was opened. */
+  get now() {
+    return (before?.secs ?? 0) + performance.now() / 1000;
+  }
+  /** The page is about to start over because they have chosen other graphics: to us that is still the same visit and the same shift. On 26 Dec 2026 half of all shifts on computers were people trying one level after the other. */
+  goesOn() {
+    try {
+      sessionStorage.setItem(SAME, JSON.stringify({ visit: this.visit, session: this.session ?? before?.session, tutorial: this.session ? this.tutorial : before?.tutorial, secs: this.now, at: Date.now() }));
+    } catch {}
+  }
   /** Something went wrong. */
   fault(where, e) {
     const why = String(e?.message || e);
-    if (where !== 'page') console.warn(`[${where}]`, why);
     if (this.known.has(why)) return this.use('again: ' + why.slice(0, 60)); // sixty times a second is still one thing
+    if (where !== 'page') console.warn(`[${where}]`, why);
     this.known.add(why);
     if (this.known.size <= 40) this.note('fault', { where, why: why.slice(0, 200) });
   }
@@ -103,38 +165,49 @@ export class Record {
     this.level = to;
     this.note('thin', { to, scale: Math.round(scale * 100) / 100 });
   }
+  /** They stand in the queue without a pass. True if they get the passes as a choice there (lib/pick.ts), and false also if nobody answers. */
+  async picks() {
+    return (await send('queue', {}).catch(() => ({}))).pick === 'on';
+  }
   /** A button or key, counted. */
   use(id) {
-    this.uses[id] = (this.uses[id] || 0) + 1;
+    deeds.use(id);
+    if (allowed()) this.uses[id] = (this.uses[id] || 0) + 1;
   }
   /** A bump, once however long it scrapes. */
   hit({ force, kind, way, was, them }, car, input) {
-    const now = this.total + this.secs;
+    const now = this.driven;
     if (force < 1.6 || now - this.hitAt < 3) return;
     this.hitAt = now;
-    const kmh = (v) => Math.round(Math.abs(v) * 3.6), round = (a) => Math.round((Math.atan2(Math.sin(a), Math.cos(a)) * 18) / Math.PI) * 10;
+    const kmh = (v) => Math.round(Math.abs(v) * 3.6), round = (a) => Math.round((Math.atan2(Math.sin(a), Math.cos(a)) * 18) / Math.PI) * 10, road = car.nav?.under(car, 12, (e) => e.main);
+    const [, , ex, ez] = road ? car.nav.at(road.e, road.s, 1) : [], off = ex === undefined ? 0 : Math.asin(Math.max(-1, Math.min(1, (ex * Math.sin(car.h) - ez * Math.cos(car.h)) * Math.sign(ex * Math.cos(car.h) + ez * Math.sin(car.h) || 1))));
     this.note('hit', {
+      ...(Number.isFinite(car.x) && { on: [Math.round(car.x), Math.round(car.z), ...(road ? [Math.round((off * 180) / Math.PI)] : [])] }),
       kind, force: +force.toFixed(1), kmh: kmh(car.v),
-      ...(way && { was: kmh(was), at: round(Math.atan2(way[1], way[0]) - car.h), foot: input.brake > 0.2 ? 'brake' : input.gas > 0.2 ? 'gas' : '', wheel: Math.round(input.steer * 10) / 10 }),
-      ...(them && { them: [kmh(them.v || 0), round((them.h || 0) - car.h)] }),
+      ...(way && { was: kmh(was), at: round(Math.atan2(way[1], way[0]) - car.h), foot: input.brake > 0.2 ? 'brake' : input.gas > 0.2 ? 'gas' : '', wheel: Math.round(input.steer * 10) / 10, ...(input.alone && { alone: true }) }),
+      ...(them && { them: [kmh(them.v || 0), round((them.h || 0) - car.h), ...(them.kind ? [them.kind] : [])] }),
     });
   }
   /** The next report: as many of the notes as fit. */
   pack() {
+    if (!allowed()) return;
     if (this.trail.length) this.note('trail', this.trail.splice(0));
     if (Object.keys(this.uses).length) this.note('used', this.uses), (this.uses = {});
-    if (this.secs > 5) this.note('speed', { ms: Math.round(this.stats.ms * 10) / 10, slow: this.slow, scale: Math.round(this.stats.scale * 100) / 100, page: [this.stats.page, this.stats.draw, this.stats.calls, this.stats.triangles].map(Math.round), ...(this.stats.every > 1 && { every: this.stats.every }) }), (this.slow = 0);
+    if (this.secs > 5) this.note('speed', { ms: Math.round(this.stats.ms * 10) / 10, slow: this.slow, scale: Math.round(this.stats.scale * 100) / 100, page: [this.stats.page, this.stats.draw, this.stats.calls, this.stats.triangles].map(Math.round), ...(this.stats.every > 1 && { every: this.stats.every }), ...(this.stats.card > 0 && { card: [this.stats.card, this.stats.dots].map((ms) => Math.round(ms * 10) / 10) }) }), (this.slow = 0);
     let size = 0, n = 0;
     while (n < Math.min(this.log.length, BATCH) && size < LETTERS) size += JSON.stringify(this.log[n++]).length;
     return n ? { visit: this.visit, items: this.log.splice(0, n) } : undefined;
   }
-  /** car: where it is goes along with every word about the shift. */
-  async start(data, car) {
+  /** car: where it is goes along with every word about the shift. again: it is the one of before that goes on, see goesOn(). done: rides in all, as far as this browser knows. */
+  async start(data, car, again, done) {
     this.car = car;
-    this.note('start', { hour: data.hour, weather: data.weather });
-    for (const pause of [1000, 3000, 0]) {
+    this.note('start', { hour: data.hour, weather: data.weather, ...(done && { done }) });
+    this.session = again ? before?.session : undefined;
+    this.tutorial = this.session ? before?.tutorial : undefined; // 'on': their first passenger says how things are done, see host.js
+    for (const pause of this.session ? [] : [1000, 3000, 0]) {
       try {
-        this.session = (await send('start', { ...data, ...this.place, city: CITY.id, visit: this.visit, by: came() })).session;
+        ({ session: this.session, tutorial: this.tutorial, drivers: this.drivers } = await send('start', { ...data, ...(!allowed() && { quality: '', loadMs: 0 }), ...this.place, city: CITY.id, visit: this.visit, by: { ...came(), friend: friend() || undefined } }));
+        arrived();
         break;
       } catch (e) {
         console.warn('[record]', e.message);
@@ -149,7 +222,11 @@ export class Record {
   get there() {
     return performance.now() - this.input <= 180e3;
   }
-  /** Every frame of a shift. Only time that somebody is really there counts. */
+  /** Seconds that they have driven on this page. */
+  get driven() {
+    return this.total + this.secs;
+  }
+  /** Every frame of a shift. Only time that somebody is really there counts, and that by the clock on the wall: what a friend has driven is counted by it (lib/friends.ts), also with three pictures a second. */
   tick(dt, metres) {
     const now = performance.now();
     if (!this.there) return;
@@ -157,7 +234,11 @@ export class Record {
     if (this.level) this.thinned[this.level] = (this.thinned[this.level] || 0) + dt;
     this.km += metres / 1000;
     if (dt > 0.05) this.slow++;
-    if (now - this.trailAt > 5e3) (this.trailAt = now), this.trail.push([Math.round(now / 1000), Math.round(this.car.x), Math.round(this.car.z), Math.round(Math.abs(this.car.v) * 3.6)]), this.alive();
+    if (now - this.trailAt > 5e3) {
+      this.trailAt = now;
+      if (allowed()) this.trail.push([Math.round(this.now), Math.round(this.car.x), Math.round(this.car.z), Math.round(Math.abs(this.car.v) * 3.6)]);
+      this.alive();
+    }
     if (now - this.at > EVERY) this.beat();
   }
   beat(last) {
@@ -166,18 +247,25 @@ export class Record {
     const log = this.pack();
     if (!this.session) return void (log && this.pass('log', log, last)); // somebody who never got to play
     if (last && this.secs < 1 && !log) return;
-    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: this.stats.ms, ...(this.level && { thinned: this.thinned }), ...this.place, log };
+    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: allowed() ? this.stats.ms : 0, ...(allowed() && this.level && { thinned: this.thinned }), ...this.place, log, ...(!last && { hear: true }) };
     this.total += this.secs;
     this.secs = this.km = 0;
     this.thinned = {};
-    this.pass('beat', data, last);
+    this.pass('beat', data, last, (r) => r.friends && this.onFriends?.(r.friends));
   }
   get place() {
     return { x: this.car.x, z: this.car.z };
   }
-  pass(what, data, last) {
+  /** then: what to do with the answer, if there is still a page to hear it. */
+  pass(what, data, last, then) {
     if (last && navigator.sendBeacon?.('play/' + what, new Blob([JSON.stringify(data)], { type: 'application/json' }))) return;
-    quiet(send(what, data).then(({ updates }) => updates && this.onUpdates?.(updates)));
+    quiet(send(what, data).then(then));
+  }
+
+  /** What our server knows of the way so far, for «Η καριέρα σας», with what it has not heard of yet. Null if nobody answers. */
+  async career(q) {
+    const is = await send('career', q).catch((e) => void console.warn('[record]', e.message));
+    return is?.km === undefined ? null : { ...is, km: is.km + this.km };
   }
 
   // ---- a ride. R.key is its name on the server, R.talk what was said.
@@ -187,10 +275,11 @@ export class Record {
     R.from = { t: R.t, km: R.km, lines: R.talk.length }; // a ride that goes on after a break: what came before has been sent
     this.ready.then((on) => on && quiet(send('board', { session: this.session, ride: R.key, passenger: R.person?.name || '', voice: R.p.voice || '', tourist: !!R.tourist, destination: R.dest.el })));
   }
-  end(R, outcome, paid, last) {
+  /** then: what to do with the answer, as in pass. */
+  end(R, outcome, paid, last, then) {
     this.ride = null;
     if (!this.session || !R.key) return;
     const { t, km, lines } = R.from;
-    this.pass('ride', { session: this.session, ride: R.key, outcome, seconds: R.t - t, km: R.km - km, talk: R.talk.slice(lines).slice(-200), ...(paid && { paid }) }, last);
+    this.pass('ride', { session: this.session, ride: R.key, outcome, seconds: R.t - t, km: R.km - km, talk: R.talk.slice(lines).slice(-200), ...(paid && { paid }) }, last, then);
   }
 }

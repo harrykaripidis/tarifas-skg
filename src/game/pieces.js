@@ -4,7 +4,7 @@
 //   wide/x_z      the avenues and through streets, and the longest of the others. With them alone one finds the way almost anywhere
 //   side/x_z      side streets and footpaths
 //   doors/voice   addresses that a passenger with this voice asks for: those that are recorded in it
-//   sights.json   all other places with a name, and who has them recorded, and the churches: needed only once somebody drives
+//   sights.json   all other places with a name, and who has them recorded, the shops that are asked for by their corner, and the churches: needed only once somebody drives
 // Every street, junction and name keeps the number that it has in graph.json, so a page and the city server mean the same one.
 // All but the first have a mark in their name that says what is in them (`put` in the tool): a page of yesterday cannot take a piece of today's map for its own.
 import { gently, inSteps } from '../breathe.js';
@@ -35,12 +35,13 @@ export function* rows(nav, t) {
     for (let n = t.bends[k]; n--; ) flat.push(flat.at(-2) + t.p[p++], flat.at(-1) + t.p[p++]);
     flat.push(X[b], Z[b]);
     for (const m of [0, 1]) if (t.has[k] & (1 << m)) for (let n = 0; n < 4; n++) sides[m * 4 + n] = t.sides[q++];
-    yield [i, [at[a], at[b], t.cls[k], called[t.name[k]], t.one[k], t.hw[k], t.speed[k], t.main[k], t.lanes[k], flat, t.walk[k], t.park[k], sides, t.own[k]], ups.get(k)];
+    yield [i, [at[a], at[b], t.cls[k], called[t.name[k]], t.one[k], t.hw[k], t.speed[k], t.main[k], t.lanes[k], flat, t.walk[k], t.park[k], sides, t.own[k], t.laid?.[k]], ups.get(k)];
   }
 }
 /** Puts them into the network, with all that Nav and Flow would have worked out about them from the whole map. all: the streets, to be taken out again. */
 function* enter(nav, t, all) {
-  const X = sums(t.x), Z = sums(t.z), own = sums(t.i), key = (k, back) => (back ? -1 - own[k] : own[k]), stops = new Map();
+  const X = sums(t.x), Z = sums(t.z), own = sums(t.i), key = (k, back) => (back ? -1 - own[k] : own[k]), stops = new Map(), after = new Map(), wary = new Map();
+  for (const [on, list] of [[after, t.after], [wary, t.wary]]) for (const [k, dir, ph] of list || []) (on.get(own[k]) ?? on.set(own[k], {}).get(own[k]))[dir] = ph; // a street between two lights can have one at each end
   const N = X.map((x, k) => ({ x: x / 10, z: Z[k] / 10, cl: 0, axis: 0, out: [], hw: t.w[k] / 10, all: [], ...(t.deg[k] && { deg: t.deg[k] }) }));
   for (const [k, cl, axis, cross, split] of t.lights) Object.assign(N[k], { cl, axis, cross: !!cross, ...(split && { split }) });
   sums(t.n).forEach((n, k) => (nav.nodes[n] ??= N[k]));
@@ -48,7 +49,9 @@ function* enter(nav, t, all) {
   yield;
   for (const [i, ...row] of rows(nav, t)) {
     const e = nav.street(i, ...row);
-    if (stops.has(i)) e.stop = stops.get(i);
+    if (stops.has(i)) for (const [dir, stop] of Object.entries((e.stop = stops.get(i)))) nav.direct(stop, e, +dir);
+    if (after.has(i)) e.after = after.get(i);
+    if (wary.has(i)) e.wary = wary.get(i);
     all.push(nav.link(e));
     yield;
   }
@@ -94,7 +97,7 @@ export class Pieces {
   async rest() {
     const { nav } = this, t = await this.get(`sights.${this.index.sights}`);
     names(nav, t.names);
-    (nav.places.landmarks = t.landmarks), (nav.churches = t.churches);
+    (nav.places.landmarks = t.landmarks), (nav.places.errands = t.errands), (nav.churches = t.churches);
   }
 
   /** The pieces that some places need. spots: each { x, z, wide, side } with how many metres around it, and { w, h } if it is no point but a box so many metres to each side. to: the box from the cab

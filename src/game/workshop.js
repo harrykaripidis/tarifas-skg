@@ -2,13 +2,14 @@
 // pays when they get there, and drives with it from then on (cab/drive.js). They only offer what the driver can pay.
 // Another one sells a GPS, in the same way: who that is and what they say is in dealer.js.
 import { means } from './answers.js';
-import { bought, NAMES } from './bought.js';
+import { bought, NAMES, PRICES } from './bought.js';
 import * as dealer from './dealer.js';
 
 export const PARTS = ['brakes', 'tyres'];
 const RIDES = 4, OFTEN = 0.5; // rides of this browser before the first of them, and how many passengers they are from then on, while there is something to offer
 const APART = 12 * 60, PATIENT = 3; // seconds from one to the next, and longer for each no, but no longer than after so many
-const SOONEST = 14, LATEST = 40, LAST = 75, NEAR = 260; // seconds into the ride when they speak up at the earliest, without any braking, and when they let it be; metres before the end where it is too late for it
+const SOONEST = 14, LATEST = 40, NEAR = 260; // seconds into the ride when they speak up at the earliest, and without any braking; metres before the end where it is too late for it
+const ONCE_MORE = 75; // seconds after the first time
 const HARD = -4.5; // m/s² of braking that one feels in the back
 
 /** What they say: [Greek, English] as everywhere, though no tourist owns a workshop here. wet: on a wet road. */
@@ -48,10 +49,10 @@ export const OWNERS = [
     facts: ['her husband brings the coffee now', 'can guess the mileage from how a door closes', 'has never lost a screw, she says', 'writes every bill by hand, in capitals', 'sends the inspector away with a slice of cake'] },
 ];
 
-/** What a passenger who has just got in could offer, or undefined. good: the cab brakes as well as it could already, luck: from 0 to 1. */
-export function could({ money, done, now, tourist, good, luck }, has = bought) {
+/** What a passenger who has just got in could offer, or undefined. luck: from 0 to 1. */
+export function could({ money, done, now, tourist, luck }, has = bought) {
   if (tourist || done < RIDES || luck > OFTEN || has.since('mechanic', now) < APART * (1 + Math.min(has.refused(PARTS), PATIENT))) return undefined;
-  return has.next(good ? ['tyres'] : PARTS, money);
+  return has.next(PARTS, money);
 }
 
 export const wonders = ({ money, tourist }, has = bought) => !tourist && money >= FULL && !has.has.size && !['hint', 'seller', 'mechanic', 'dealer', 'gps'].some((who) => has.called[who]);
@@ -59,30 +60,45 @@ export const wonders = ({ money, tourist }, has = bought) => !tourist && money >
 /** Whether a passenger may bring something up now: nobody speaks or is about to, and nothing else is going on. */
 export const open = (f, R) => f.hush <= -1 && !(f.asking || f.queue.length || f.turning || f.refusal.step || R.quits || R.out || R.waiting || f.talk.busy || f.g.onair?.soon);
 
-/** A question from the back seat that wants a yes or a no, for R.ask: a spoken one counts for longer than the buttons are there. to: who asks, for the log, yes: other words that are one. */
-export const yesNo = (to, ask, yes) => Object.assign(ask, { to, hears: means(yes), late: 30 });
+/** A question from the back seat that wants a yes or a no, for R.ask: a spoken one counts for longer than the buttons are there. to: who asks, for the log, yes: other words that are one.
+    minds: see Answers.ask. */
+export const yesNo = (to, ask, yes, minds) => Object.assign(ask, { to, hears: (text, says) => minds?.(text) || means(yes)(text, says), late: 30, minds });
 
-/** Part of Fares: asks once in a ride. R.repair: { part, at: when they asked, yes, soon: they only mention it }. part: also 'gps', and 'hint' for what the money is for. */
+/** What the passenger who talks knows of their own offer. Without it they let the driver have the GPS for eighty euros, and then for half, and it never came. */
+export function deal(repair) {
+  const { part, at, yes, soon } = repair || {}; // null once they have only said what the money is for
+  if (!at || !PRICES[part]) return '';
+  if (part === 'gps') return yes ? " The driver has just bought the passenger's GPS, and it is on the windscreen." : ` The passenger has offered the driver a GPS for ${PRICES.gps} euros, never for less. ${soon ? 'The driver does not have that much yet, so it is not for sale in this ride.' : 'It stays in its box until the driver says that they take it. Never promise it for later, and never hand it over or count the money yourself: if the driver seems to want it, ask whether they take it, and nothing else.'}`;
+  return ` The passenger has offered to put right the ${part} for ${PRICES[part]} euros, never for less${yes ? ', and does it when they get there: that is agreed' : '. The driver has not said yes'}.`;
+}
+
+/** Part of Fares: asks once in a ride, and a second time for what is dearest if nobody answered. R.repair: { part, at: when they asked, yes, soon: they only mention it, twice }. part: also 'gps', and 'hint' for what the money is for. */
 export class Workshop {
   constructor(fares) {
     this.f = fares;
   }
   /** Somebody has got in: is it one of them? */
   board(R) {
-    const { f } = this, { clock, car } = f.g, is = () => ({ money: f.money, done: f.done, now: clock.now, tourist: R.tourist, good: car.tune.brake > 1, luck: Math.random() }), gps = dealer.sells(is()), part = !gps && could(is());
+    const { f } = this, { clock } = f.g, is = () => ({ money: f.money, done: f.done, now: clock.now, tourist: R.tourist, luck: Math.random() }), gps = dealer.sells(is()), part = !gps && could(is());
     if (gps || part) R.repair = gps || { part };
     else if (wonders(is())) R.repair = { part: 'hint' };
   }
-  /** Whether this passenger still has that to say: small talk comes after it. d: metres to the destination. */
+  /** Whether this passenger still has that to say: small talk comes after it. However long it takes: whoever talks with them leaves them few quiet moments. d: metres to the destination. */
   waits(R, d) {
-    return !!R.repair && !R.repair.at && d > NEAR && R.t < LAST;
+    return !!R.repair && !R.repair.at && d > NEAR;
   }
   update(R, d) {
+    if (this.unheard(R, d)) return this.gps(R);
     if (!this.waits(R, d)) return;
     const { f } = this, { car, weather } = f.g;
     if (car.accel < HARD && R.t > SOONEST - 6) R.repair.felt = true; // now they have a reason
     if (R.t < (R.repair.felt ? SOONEST : LATEST) || !open(f, R)) return;
     this.offer(R, weather.wet > 0.4);
+  }
+  /** The GPS is for sale, and the driver has said nothing to that: the buttons are there for eleven seconds, in the middle of the traffic. So they say it once more. */
+  unheard(R, d) {
+    const { part, at, yes, soon, twice } = R.repair || {};
+    return part === 'gps' && !!at && !soon && !twice && yes === undefined && this.f.money >= PRICES.gps && R.t > at + ONCE_MORE && d > NEAR && open(this.f, R);
   }
   offer(R, wet) {
     const { f } = this, { part } = R.repair;
@@ -98,11 +114,15 @@ export class Workshop {
     R.ask = yesNo('mechanic', [true, false].map((yes) => [ANSWERS[yes ? 'yes' : 'no'], [REPLY[yes ? 'yes' : 'no']], 0, () => this.agreed(R, yes)]));
     R.openAt = Math.max(R.openAt || 0, R.t + 25); // no other subject right after it
   }
+  /** Whether a GPS is to be had in this ride, for whoever has the money: then the server listens for a yes in whatever the driver says. The passenger must not play a sale that never happens. */
+  sells(R) {
+    return R.repair?.part === 'gps' && this.f.money >= PRICES.gps && !!this.f.answers.waits('dealer');
+  }
   /** The one with the GPS. */
   gps(R) {
-    const { f } = this, { soon } = R.repair, { OFFER, ANSWERS, REPLY, TAKE } = dealer;
+    const { f } = this, { soon, at } = R.repair, { OFFER, ANSWERS, REPLY, TAKE, wants } = dealer, twice = (R.repair.twice = R.t > at);
     bought.call(soon ? 'gps' : 'dealer', f.g.clock.now);
-    f.say(...OFFER[soon ? 'soon' : bought.nos.gps ? 'again' : 'gps']);
+    f.say(...OFFER[soon ? 'soon' : twice || bought.nos.gps ? 'again' : 'gps']);
     R.openAt = Math.max(R.openAt || 0, R.t + (soon ? 12 : 25));
     if (soon) return f.g.record.note('dealer', { soon });
     R.ask = yesNo('dealer', [true, false].map((yes) => [ANSWERS[yes ? 'yes' : 'no'], [REPLY[yes ? 'yes' : 'no']], 0, () => {
@@ -110,7 +130,7 @@ export class Workshop {
       if (!yes) bought.no('gps');
       else if (!R.arrow) f.g.hud.job(R.dest, false, false, R.extra || f.refusal.offer); // no need to pay for the arrow any more
       f.g.record.note('dealer', { yes: R.repair.yes });
-    }]), TAKE);
+    }]), TAKE, (text) => f.money >= PRICES.gps && wants(text));
   }
   agreed(R, yes) {
     const { part } = R.repair;
@@ -129,6 +149,7 @@ export class Workshop {
   /** They have got out. */
   end(R) {
     const { at, yes, soon, part } = R.repair || {};
+    if (part && !at) return this.f.g.record.note('no moment', { part, ...(soon && { soon }) });
     if (!at || soon || yes !== undefined) return;
     this.f.g.record.note(...(part === 'gps' ? ['dealer', { yes: false, late: true }] : ['mechanic', { part, yes: false, late: true }]));
   }

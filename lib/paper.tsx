@@ -8,9 +8,10 @@ import type { Slip } from './share';
 const font = (file: string) => readFileSync(`${process.cwd()}/lib/fonts/${file}.ttf`);
 let fonts: { name: string; data: Buffer; weight: 600 | 900 }[] | undefined;
 /** Two files of the same name do not add up here: whatever the first one lacks is looked for under the next name. */
-const TEXT = 'Greek, Latin';
+const TEXT = 'Game euro, Greek, Latin'; // all money here is the game's, and its € is upside down (tools/game-euro.py)
 const all = () => (fonts ??= [
   ...([600, 900] as const).flatMap((weight) => ['Greek', 'Latin'].map((name) => ({ name, data: font(`commissioner-${name.toLowerCase()}-${weight}`), weight }))),
+  ...([600, 900] as const).map((weight) => ({ name: 'Game euro', data: font(`game-euro-${weight}`), weight })),
   { name: 'Oi', data: font('oi-greek'), weight: 900 as const },
 ]);
 
@@ -36,7 +37,7 @@ export function Paper({ s, size }: { s: Slip; size: number }) {
       <Row a="Κούρσα" b={euro(s.fare)} />
       {s.tip ? <Row a="Τιπ" b={euro(s.tip)} /> : null}
       {s.story ? <Row a={`Ιστορίες ×${s.times.toFixed(1).replace('.', ',')}`} b={euro(s.story)} /> : null}
-      {s.cut ? <Row a="Κρατήσεις" b={`−${euro(s.cut)}`} /> : null}
+      {s.cut ? <Row a={s.swap ?? 'Κρατήσεις'} b={`−${euro(s.cut)}`} /> : null}
       <Line />
       <Row a="ΣΥΝΟΛΟ" b={euro(s.total)} bold />
       <div role="img" aria-label={`${s.stars.toString().replace('.', ',')} στα 5 αστέρια`} style={{ display: 'flex', justifyContent: 'center', marginTop: size * 0.4 }}>

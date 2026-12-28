@@ -1,8 +1,8 @@
 // Somebody who comes to the driver's window while the cab stands still and nobody has anything important to say, and goes again: children with carols in kalanta.js,
-// a street seller in seller.js, in washer.js the one who washes windscreens, in chestnuts.js and souvlaki.js those who leave their fire for a cab that has stopped beside it, and in coffee.js whoever makes the coffee. They belong to this cab alone, like the people who hail it.
+// a street seller in seller.js, in washer.js the one who washes windscreens, in chestnuts.js and souvlaki.js those who leave their fire for a cab that has stopped beside it, in bougatsa.js whoever sells that, in coffee.js whoever makes the coffee, in kiosk.js whoever sits in the kiosk, and in petrol.js whoever works at a petrol station. They belong to this cab alone, like the people who hail it.
 import { walk } from '../actors/gait.js';
 import { means } from '../game/answers.js';
-import { beware } from '../game/carols.js';
+import { ALONE, beware } from '../game/carols.js';
 
 const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: metres ahead of the middle of the cab and to its right. They are seen past the wing mirror without turning the head
 const KERB = [[2.2, 0.1], [2.95, 0.2], [3.6, 0.35]]; // or on the pavement: the second number is how far from its edge
@@ -12,7 +12,14 @@ const INSIDE = 0.45; // and how far behind that wall they begin, where nobody se
 const CLOSE = 3.6, SILL = [0.12, 0, -0.15, -0.3]; // metres from the cab to a shop out of whose window they can reach it, and from its wall to where they stand then, the first that is not under the cab
 const OVER = [2.4, 3.2, 0.8, 4.2, -0.4, -1.8, 5.4, -3.2, 6.8, -4.6, 8.2, -6]; // how far ahead of the middle of the cab such a one tries to get through between those who have parked
 
+const SLIP = [0.9, 2.5, 1.5]; // m/s from which a cab moves and from which it leaves, and metres by which a foot may slip on the gas: nobody goes away for that
+const MEANT = 3.5; // seconds that a cab with a passenger has to stand before it is taken for more than a stop on the way
+const HEARD = 60; // seconds after a passenger has offered something in which they still get a yes for it, spoken or by a button
+const STRIDE = 0.6, MOMENT = 1.2; // metres that they look ahead of their feet, and seconds in which whoever drives there would be upon them
+const AGAIN = 40; // seconds until anybody may come to the window again when the last one did not get there; else as long as carols.js says (ALONE)
+
 export class Caller {
+  abreast = 1; // how many of them stand at the window, side by side
   from = [-10, -7, -5]; // how far ahead of the middle of the cab they begin, so behind it: what is tried first
   came = 0; // when they were last there, by the street's own clock: whoever has not been for longest may come first
   /** pace: how fast they come, in m/s. */
@@ -23,11 +30,29 @@ export class Caller {
     const all = () => (this.who.length ? [...before.walkers, ...this.who] : before.walkers);
     traffic.people = { get walkers() { return all(); }, get others() { return before.others; } };
   }
-  /** The driver has something else to do: a question to answer, something to read or in the hand, somebody else at the window. Not that the passenger talks, that a turn is near or that there is a hint in the corner. */
+  /** What else the driver has to do, or '': a question to answer, something to read or in the hand, somebody else at the window. Not that the passenger talks, that a turn is near or that there is a hint in the corner. */
   get engaged() {
-    const { car, fares, hud, map, cabin, nav } = this.g, { kalanta, seller, nuts, souvlaki, coffee, washer, police } = this.st;
-    return hud.full || map.open || fares.talk.busy || !!fares.asking || !!fares.ride?.waiting || !!cabin.smoker?.on || cabin.rightBusy || !!police?.holds || [kalanta, seller, nuts, souvlaki, coffee, washer].some((c) => c && c !== this && c.step)
-      || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)); // nor against the drum of a march
+    const { fares, hud, map, cabin } = this.g;
+    if (hud.full || map.open) return 'reads';
+    if (fares.talk.busy) return 'talks';
+    if (fares.asking || fares.ride?.waiting) return 'is asked';
+    if (cabin.smoker?.on || cabin.rightBusy) return 'hand';
+    return this.held;
+  }
+  /** And what keeps them away whatever the driver does: it is not that they have no time. */
+  get held() {
+    const { car, nav } = this.g, { kalanta, seller, nuts, bougatsa, souvlaki, coffee, kiosk, washer, police, pumps } = this.st;
+    if (police?.holds) return 'police';
+    if ([kalanta, seller, nuts, bougatsa, souvlaki, coffee, kiosk, washer, pumps?.attendant, pumps?.rescue].some((c) => c && c !== this && c.step)) return 'somebody there';
+    if (pumps?.attendant !== this && pumps?.attendant?.due) return 'at the pumps'; // whoever stops there wants petrol, not a bougatsa
+    return nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e) ? 'march' : ''; // nor against its drum
+  }
+  /** Has the passenger something to sell, see workshop.js? They go first: nobody else comes until that has been said and answered, nor when the money for it is promised. */
+  get trades() {
+    const { ride: R } = this.g.fares, own = R?.repair;
+    if (!own) return false;
+    if (own.yes) return own.part !== 'gps'; // that one is paid at once, and the others when they get there
+    return !(own.at && (own.soon || own.yes === false || R.t > own.at + HEARD));
   }
   /** What has to do with whether anybody may come now. */
   get facts() {
@@ -38,6 +63,13 @@ export class Caller {
       alone: this.st.t - (this.st.visited ?? -Infinity), state: fares.state, ride: R?.t ?? 0, left: R ? Math.min(at(R.dest), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z)) : 1e9, hailer: Math.min(1e9, ...fares.hail.map(at)),
     };
   }
+  /** The same for those before whose own door or fire it has stopped: whoever does that is in no hurry to take a turn, and what is being said will be over when they get there. */
+  get here() { return { ...this.facts, busy: this.engaged }; }
+  /** Is it the driver who wants to stand here? With a passenger in the back a cab stands at every light and in every queue as well, and then nobody comes out of a shop to it. */
+  get meant() {
+    const { fares } = this.g, { ride: R } = fares;
+    return !R || (this.still > MEANT && !this.trades && !R.quits && !fares.stuck());
+  }
 
   update(dt, playing) {
     const { car } = this.g, v = Math.abs(car.v);
@@ -47,11 +79,21 @@ export class Caller {
     else if (playing && (this.wait -= dt) < 0 && this.still > 1 && this.may()) this.come();
     this.move(dt);
   }
-  go(step) { (this.step = step), (this.t = 0); }
+  go(step) {
+    if (step !== 'go') this.reached = step !== 'come';
+    if (step === 'ask' || step === 'wash') this.stood = { x: this.g.car.x, z: this.g.car.z };
+    (this.step = step), (this.t = 0);
+  }
   /** They ask the driver something, see game/answers.js. says: the two answers, first the yes. Then `answer(i, late)` gets the one that it is; late: there was none, which is a no. ask: they say it, and once more if they do not understand the driver. yes: words that are one, secs: how long they wait for it, if not as long as most. */
   asks(to, says, ask, yes, secs) {
     ask(), this.go('ask');
     this.asked = this.g.fares.answers.ask({ to, says, silent: 1, secs, window: true, hears: means(yes), again: ask, give: (i, by) => this.answer(i, by === 'silence') });
+  }
+
+  /** Whether the driver goes off and leaves them standing. Until they are at the window it takes less: their way goes close round the cab. v: how fast it is, in m/s. */
+  drives(v) {
+    const [moves, leaves, by] = SLIP, { car } = this.g, { stood, step } = this;
+    return v > moves && (step === 'come' || v > leaves || Math.hypot(car.x - stood.x, car.z - stood.z) > by);
   }
 
   /** A place beside the cab, u metres ahead and v to the right. */
@@ -79,21 +121,23 @@ export class Caller {
    *  traffic leaves no room there and the kerb is close, they stay on it and talk through the other window. */
   way(n = this.tries++) {
     // trees, signs and railings stand about: each time another line along the pavement is tried
-    const left = this.kerb(-1), right = this.kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = this.from[Math.floor(n / 3) % 3], ways = [], add = (slots, ...way) => ways.push([slots, way]);
+    const left = this.kerb(-1), right = this.kerb(1), v = [0.5, 1.3, 2.1][n % 3], from = this.from[Math.floor(n / 3) % 3], ways = [], add = (slots, ...way) => ways.push([slots.slice(0, this.abreast), way]);
     if (left < 13) add(WINDOW, [from, -Math.max(2.1, left + v)], [1.7, -Math.max(2.1, left + v)]);
     if (right < 13) for (const u of [3.9, 3.3, -3.4, -4.4]) if (u > from) add(WINDOW, [from, right + v], [u, right + v], [u, -1.7]);
     if (right < 3.4) add(KERB.map(([u, d]) => [u, right + d]), [from, right + v + 0.2], [1.6, right + v + 0.2]);
     return this.clearest(ways);
   }
-  /** From a place on the pavement beside the cab along it, through between two parked cars and up to the window on that side: [places], or null if there is no way. */
+  /** From a place on the pavement beside the cab along it, through between two parked cars and up to the window on that side: [places], or null if there is no way. If something stands on the pavement they go straight over to the cars and along those. */
   across({ x, z }) {
     const { car } = this.g, c = Math.cos(car.h), s = Math.sin(car.h), dx = x - car.x, dz = z - car.z, u = dx * c + dz * s, v = dz * c - dx * s, side = Math.sign(v) || 1;
     const over = [...OVER].sort((a, b) => Math.abs(a - 1.9) + Math.abs(a - u) * 0.6 - Math.abs(b - 1.9) - Math.abs(b - u) * 0.6), ways = [];
-    for (const in_ of [0.35, 0.9]) for (const o of over) ways.push([side > 0 ? RIGHT : LEFT, [[o, v - side * in_], [o, side * 1.75]]]);
-    const found = this.clearest(ways.map(([slots, way]) => [[slots.find((p) => this.free(...this.at(...p))) || slots[0]], way]));
+    const slots = side > 0 ? RIGHT : LEFT, to = [slots.find((p) => this.free(...this.at(...p))) || slots[0]];
+    for (const in_ of [0.35, 0.9]) for (const o of over) ways.push([to, [[o, v - side * in_], [o, side * 1.75]]]);
+    for (const o of over) ways.push([to, [[o, side * 1.75]]]);
+    const found = this.clearest(ways, [x, z]);
     return found && [...found.way, found.to[0]];
   }
-  /** The doors of a kind (cafes, hatches: chunk.worker.js) within so many metres, the nearest first: [{ x, z, and which way the wall looks: nx, nz }]. */
+  /** The doors of a kind (cafes, hatches, pies, and the middle of the kiosks: chunk.worker.js) within so many metres, the nearest first: [{ x, z, and which way the wall looks: nx, nz }]. */
   doors(kind, near) {
     const { city, car } = this.g, out = [];
     for (const { detail, d } of city.around(car.x, car.z, near)) {
@@ -114,10 +158,10 @@ export class Caller {
     return null;
   }
   outOf({ x, z, nx, nz }) {
-    const { nav } = this.g, at = (o) => [x + nx * o, z + nz * o], from = at(-INSIDE);
-    for (const o of OUT) {
-      const out = at(o), path = !this.under(...out) && nav.offRoad(...out) && this.free(...out) && this.across({ x: out[0], z: out[1] });
-      if (path && this.along(out, path[0])) return { from, way: [out, ...path], home: [...path.slice(0, -1).reverse(), out, from] };
+    const { nav } = this.g, at = (o) => [x + nx * o, z + nz * o], from = at(-INSIDE), outs = OUT.map(at), paved = outs.some((p) => nav.offRoad(...p)); // in a narrow street there may be no pavement at all: then they look before they step out
+    for (const out of outs) {
+      const path = !this.under(...out) && (paved ? nav.offRoad(...out) : this.calm([out])) && this.free(...out) && this.across({ x: out[0], z: out[1] });
+      if (path) return { from, way: [out, ...path], home: [...path.slice(0, -1).reverse(), out, from] };
     }
     return null;
   }
@@ -131,11 +175,11 @@ export class Caller {
     const { car } = this.g, c = Math.cos(car.h), s = Math.sin(car.h), dx = x - car.x, dz = z - car.z;
     return Math.abs(dx * c + dz * s) < 2.75 && Math.abs(dz * c - dx * s) < 1.3; // as in beware()
   }
-  /** The first of these ways that nobody and nothing blocks. Each: [where they stand in the end, the places on the way there], seen from the cab. */
-  clearest(ways) {
+  /** The first of these ways that nobody and nothing blocks. Each: [where they stand in the end, the places on the way there], seen from the cab. start: where they are now, if that has to be reachable from there. */
+  clearest(ways, start) {
     for (const [slots, way] of ways) {
       const at = [...way, slots[0]].map((p) => this.at(...p)), to = slots.map((p) => this.at(...p));
-      if (to.every((p) => this.free(...p)) && at.every((p, i) => !i || this.along(at[i - 1], p)) && this.calm(at.slice(1))) return { way: at.slice(0, -1), to };
+      if (to.every((p) => this.free(...p)) && at.every((p, i) => (i ? this.along(at[i - 1], p) : !start || this.along(start, p))) && this.calm(at.slice(Math.min(1, way.length - 1)))) return { way: at.slice(0, -1), to };
     }
     return null;
   }
@@ -148,6 +192,14 @@ export class Caller {
       for (const [x, z] of places) { const u = (x - o.x) * c + (z - o.z) * s; if (u > 0 && u < Math.abs(o.v) * 3 + 5 && Math.abs((z - o.z) * c - (x - o.x) * s) < 2.4) return false; }
     }
     return true;
+  }
+  /** Is somebody driving over this place right now, or will be in a moment? `calm` was asked when they set out, and until they are there the light may have changed: they walked into the side of a bus that had just started, too late for it to stop. */
+  comes(x, z) {
+    const { traffic, others } = this.g;
+    return [...traffic.cars, ...others.solid].some((o) => {
+      const v = Math.abs(o.v || 0), c = Math.cos(o.h), s = Math.sin(o.h), dx = x - o.x, dz = z - o.z, u = dx * c + dz * s, half = (o.len ?? 4.6) / 2 + 0.35;
+      return v > 0.5 && u > -half && u < half + v * MOMENT && Math.abs(dz * c - dx * s) < (o.hw ?? 0.95) + 0.35;
+    });
   }
   along([x0, z0], [x1, z1]) {
     const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.7);
@@ -177,12 +229,12 @@ export class Caller {
     for (const k of this.who) {
       const { wait, push } = beware((k.x - car.x) * c + (k.z - car.z) * s, (k.z - car.z) * c - (k.x - car.x) * s, car.v, dt);
       (k.x -= s * push), (k.z += c * push);
-      const to = wait && k.off ? null : k.way[0], dx = to ? to[0] - k.x : car.x + c * -0.2 + s * 0.4 - k.x, dz = to ? to[1] - k.z : car.z + s * -0.2 - c * 0.4 - k.z, d = Math.hypot(dx, dz), want = to ? this.pace : 0;
+      const to = wait && k.off ? null : k.way[0], dx = to ? to[0] - k.x : car.x + c * -0.2 + s * 0.4 - k.x, dz = to ? to[1] - k.z : car.z + s * -0.2 - c * 0.4 - k.z, d = Math.hypot(dx, dz), on = Math.min(d, STRIDE) / (d || 1), holds = !!to && this.comes(k.x + dx * on, k.z + dz * on) && !this.comes(k.x, k.z), want = to && !holds ? this.pace : 0;
       k.v += (want - k.v) * Math.min(1, dt * 7);
       const th = Math.atan2(dz, dx) - k.h, turn = Math.atan2(Math.sin(th), Math.cos(th));
       if (d > 0.05) k.h += turn * Math.min(1, dt * 9);
       if (to) {
-        const go = push ? 0 : Math.min(d, k.v * dt);
+        const go = push || holds ? 0 : Math.min(d, k.v * dt);
         (k.x += (dx / (d || 1)) * go), (k.z += (dz / (d || 1)) * go);
         if (d < 0.12 + go) k.way.shift();
         if (!k.way.length && !k.off) this.there(k);
@@ -205,7 +257,7 @@ export class Caller {
   }
   clear() {
     const { people } = this.g;
-    if (this.who.length) this.came = this.st.visited = this.st.t; // now it is somebody else's turn
+    if (this.who.length) (this.came = this.st.t), (this.st.visited = this.st.t - (this.reached ? 0 : ALONE - AGAIN)); // now it is somebody else's turn
     for (const k of this.who) this.st.folk.hold.who.delete(k);
     people.actors = people.actors.filter((q) => !this.who.includes(q));
     (this.who = []), (this.step = null), (this.wait = 5);

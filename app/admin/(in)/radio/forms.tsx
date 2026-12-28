@@ -2,6 +2,8 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { EVERY, gainOf, LIMIT, LONGEST } from '@/src/game/onair.js';
 import { breaks, broadcastAd, radioAd, switchRadio, type Told } from '../../actions';
+import { useEdits } from '../only';
+import type { Towns } from '../updates/forms';
 
 const Says = ({ told }: { told: Told }) => <p className={'note' + (told?.error ? ' bad' : '')} role="status">{told?.error || told?.ok}</p>;
 
@@ -40,40 +42,40 @@ export function Listen({ hash, clip, gain }: { hash?: string; clip?: AudioBuffer
   return <button type="button" className="plain" onClick={press}>{bad ? 'Δεν παίζει' : on ? 'Σταματήστε' : 'Ακούστε την'}</button>;
 }
 
-/** On every radio that is on, at once. */
-export function Now({ id }: { id: string }) {
+/** On every radio that is on, at once. all: in every city. */
+export function Now({ id, all }: { id: string; all: boolean }) {
   const [told, act, busy] = useActionState(broadcastAd, null);
   return (
     <form action={act}>
       <input type="hidden" name="id" value={id} />
-      <button className="plain" disabled={busy}>Παίξτε την τώρα σε όλους</button>
+      <button className="plain" disabled={busy}>Παίξτε την τώρα{all && ' σε όλους'}</button>
       {told && <Says told={told} />}
     </form>
   );
 }
 export function Switch({ id, name, on }: { id: string; name: string; on: boolean }) {
-  const [, act, busy] = useActionState(switchRadio, null);
+  const edits = useEdits(), [, act, busy] = useActionState(switchRadio, null);
   return (
     <form action={act}>
       <input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={on ? 'off' : 'on'} />
-      <button className="switch" role="switch" aria-checked={on} aria-label={`Παίζει: ${name}`} disabled={busy} />
+      <button className="switch" role="switch" aria-checked={on} aria-label={`Παίζει: ${name}`} disabled={!edits || busy} />
     </form>
   );
 }
 
 /** How often there is a break, for all of them together. */
 export function Breaks({ now }: { now: number }) {
-  const [told, act, busy] = useActionState(breaks, null);
+  const edits = useEdits(), [told, act, busy] = useActionState(breaks, null);
   return (
     <form className="form" action={act}>
-      <label>Λεπτά ανάμεσα στα διαλείμματα <span>Ένας αριθμός για όλες, από {EVERY[0]} ως {EVERY[1]}. Μετράει από το τέλος του ενός ως την αρχή του επόμενου.</span><input name="breaks" type="number" min={EVERY[0]} max={EVERY[1]} step={1} inputMode="numeric" required defaultValue={now} key={now} style={{ maxWidth: 110 }} /></label>
-      <button className="go" disabled={busy}>Αποθήκευση</button>
+      <label>Λεπτά ανάμεσα στα διαλείμματα <span>Ένας αριθμός για όλες, από {EVERY[0]} ως {EVERY[1]}. Μετράει από το τέλος του ενός ως την αρχή του επόμενου.</span><input name="breaks" type="number" min={EVERY[0]} max={EVERY[1]} step={1} inputMode="numeric" required disabled={!edits} defaultValue={now} key={now} style={{ maxWidth: 110 }} /></label>
+      {edits && <button className="go" disabled={busy}>Αποθήκευση</button>}
       <Says told={told} />
     </form>
   );
 }
 /** A new advert, or other settings and another recording for one that is there. */
-export function Upload({ ad }: { ad?: { id: string; name: string; link: string } }) {
+export function Upload({ ad, towns }: { ad?: { id: string; name: string; link: string; city: string | null }; towns: Towns }) {
   const [clip, set] = useState<AudioBuffer | null>(null), [bad, setBad] = useState(''), latest = useRef(0), form = useRef<HTMLFormElement>(null);
   const [told, act, busy] = useActionState(async (was: Told, f: FormData) => {
     const r = await radioAd(was, f).catch((): Told => ({ error: 'Δεν έφτασε στον διακομιστή. Δοκιμάστε ξανά.' }));
@@ -101,6 +103,7 @@ export function Upload({ ad }: { ad?: { id: string; name: string; link: string }
       {clip && <p className="made"><Listen clip={clip} gain={gain} /><span className="soft small">{clip.duration.toLocaleString('el', { maximumFractionDigits: 1 })} δευτερόλεπτα</span></p>}
       <label>Όνομα <span>Με σύνδεσμο, το βλέπουν και οι οδηγοί.</span><input name="name" defaultValue={ad?.name} maxLength={60} required /></label>
       <label>Σύνδεσμος <span>Προαιρετικός. Όσο παίζει η διαφήμιση, μια μικρή γραμμή δείχνει το όνομα και τον σύνδεσμο. Με το πλήκτρο O, ή με ένα άγγιγμα, ανοίγει σε νέα καρτέλα.</span><input name="link" inputMode="url" autoCapitalize="off" spellCheck={false} placeholder="althyna.com" defaultValue={ad?.link} maxLength={300} /></label>
+      {towns.length > 1 && <label>Πού παίζει<select name="city" defaultValue={ad?.city || ''} style={{ maxWidth: 320 }}><option value="">Σε όλες τις πόλεις</option>{towns.map((t) => <option key={t.id} value={t.id}>Μόνο {t.is}</option>)}</select></label>}
       <button className="go" disabled={busy || !!bad}>{busy ? 'Ανεβαίνει…' : ad ? 'Αποθηκεύστε' : 'Ανεβάστε την'}</button>
       <Says told={bad ? { error: bad } : told} />
     </form>

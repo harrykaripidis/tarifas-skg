@@ -1,6 +1,8 @@
-// The bus stops of Athens, drawn off the main thread: the blue pole with its two plates, and the shelter with its lit panel. Where they stand: tools/stops.mjs.
+// The bus stops, drawn off the main thread: the blue pole with its two plates, and the shelter with its lit panel. Where they stand: tools/stops.mjs.
+// They are those of Athens. GROUND.stop, which a city may leave out, has another pole, plate and roof (src/cities/thessaloniki/halts.js).
 import { SHELTER } from '../../tools/stops.mjs';
 import { lifted } from './free.js';
+import { GROUND } from '#ground';
 import { quarter } from './posters.js';
 
 const SANS = '"Helvetica Neue", Arial, sans-serif', BLUE = 0x1f59a8, DARK = 0x33383b, CREAM = 0xd9d3c2, ORANGE = 0xe2661c;
@@ -13,44 +15,50 @@ const PLATE = 0.3; // half the width of the upper one, in metres
  */
 export function busStops(P, L, halts, ground, ox, oz, spots, glows) {
   if (!halts?.length) return null;
-  const quads = [], across = Math.floor(W / CELL), CH = NAME + LIST + 2 * GAP;
+  const own = GROUND.stop, quads = [], across = Math.floor(W / CELL), CH = own ? own.high : NAME + LIST + 2 * GAP;
   halts.forEach(([hx, hz, ha, n], i) => {
     const x = hx / 50, z = hz / 50, r = [Math.cos(ha / 1000), Math.sin(ha / 1000)], f = [-r[1], r[0]], y = ground(x, z);
     const at = (u, v, h) => [x + r[0] * u + f[0] * v, y + h, z + r[1] * u + f[1] * v];
     const box = (u, v, h, hu, hv, hh, layer, col) => P.box(at(u, v, h), r, f, hu, hv, hh, layer, col);
-    const cu = (i % across) * CELL, cv = Math.floor(i / across) * CH, cells = { name: [cu, cv, CELL - GAP, NAME], only: [cu + 62, cv, CELL - GAP - 62, NAME], list: [cu, cv + NAME + GAP, LIST, LIST] };
+    const cu = (i % across) * CELL, cv = Math.floor(i / across) * CH, cells = { name: [cu, cv, CELL - GAP, NAME], only: [cu + 62, cv, CELL - GAP - 62, NAME], list: [cu, cv + NAME + GAP, LIST, LIST], own: [cu, cv, CELL - GAP, CH - GAP] };
     const sign = (cell, u, v, h, hw, hh, way, glow) => quads.push({ cell: cells[cell], at: at(u, v, h), r: way, hw, hh, glow });
     // the pole, with the plates on the side of the pavement, to be read by who comes along it
     const pu = n < 0 ? 0 : SHELTER.pole, pv = n < 0 ? 0 : -0.65, mid = pv + PLATE + 0.06;
-    box(pu, pv, -0.2, 0.035, 0.035, 3.3, L.plain, BLUE);
-    box(pu, mid, 2.68, 0.016, PLATE + 0.02, 0.22, L.plain, ORANGE), box(pu, mid - 0.03, 2.06, 0.016, PLATE - 0.01, 0.58, L.plain, ORANGE);
-    for (const s of [1, -1]) sign('name', pu + s * 0.019, mid, 2.79, PLATE, 0.095, [-f[0] * s, -f[1] * s], 0), sign('list', pu + s * 0.019, mid - 0.03, 2.35, PLATE - 0.03, 0.27, [-f[0] * s, -f[1] * s], 0);
+    if (own) own.pole(P, L.plain, (u, v, h) => at(pu + u, pv + v, h), r, f, (u, v, h, hw, hh, way) => sign('own', pu + u, pv + v, h, hw, hh, way, 0));
+    else {
+      box(pu, pv, -0.2, 0.035, 0.035, 3.3, L.plain, BLUE);
+      box(pu, mid, 2.68, 0.016, PLATE + 0.02, 0.22, L.plain, ORANGE), box(pu, mid - 0.03, 2.06, 0.016, PLATE - 0.01, 0.58, L.plain, ORANGE);
+      for (const s of [1, -1]) sign('name', pu + s * 0.019, mid, 2.79, PLATE, 0.095, [-f[0] * s, -f[1] * s], 0), sign('list', pu + s * 0.019, mid - 0.03, 2.35, PLATE - 0.03, 0.27, [-f[0] * s, -f[1] * s], 0);
+    }
     spots.push(ox + at(pu, pv, 0)[0], oz + at(pu, pv, 0)[2], 0.12);
     if (n < 0) return;
     // the shelter: dark posts, glass at the back, a light roof that curves up towards the road
     for (const u of [-1.85, 0, 1.75]) box(u, 0.62, -0.2, 0.045, 0.045, 2.55, L.plain, DARK);
     box(-0.05, 0.64, 0.3, 1.78, 0.012, 1.75, L.glass, 0xaec4c8);
-    const arc = [[0.85, 2.28], [0.55, 2.45], [0.12, 2.56], [-0.35, 2.6], [-0.7, 2.56]], [a, b] = [SHELTER.rear, SHELTER.front];
+    const arc = own?.arch || [[0.85, 2.28], [0.55, 2.45], [0.12, 2.56], [-0.35, 2.6], [-0.7, 2.56]], [a, b] = [SHELTER.rear, SHELTER.front];
     for (let k = 1; k < arc.length; k++) {
       const [v0, h0] = arc[k - 1], [v1, h1] = arc[k], l = Math.hypot(v1 - v0, h1 - h0), s = (h1 - h0) / l, c = (v0 - v1) / l, up = [f[0] * s, c, f[1] * s];
       P.quad(at(b, v0, h0 + 0.05), at(a, v0, h0 + 0.05), at(a, v1, h1 + 0.05), at(b, v1, h1 + 0.05), up, L.plain, CREAM);
       P.quad(at(a, v0, h0), at(b, v0, h0), at(b, v1, h1), at(a, v1, h1), up.map((q) => -q), L.plain, 0xb9b8b0);
       for (const [u, q] of [[a, -1], [b, 1]]) P.quad(at(u, v0, h0 - 0.03), at(u, v1, h1 - 0.03), at(u, v1, h1 + 0.06), at(u, v0, h0 + 0.06), [r[0] * q, 0, r[1] * q], L.plain, CREAM);
     }
-    box((a + b) / 2, -0.71, 2.46, (b - a) / 2, 0.02, 0.21, L.plain, DARK);
-    sign('only', -0.1, -0.735, 2.565, 0.95, 0.085, [-r[0], -r[1]], 0.35);
+    if (own) box((a + b) / 2, -0.69, 2.25, (b - a) / 2, 0.03, 0.06, L.plain, DARK);
+    else {
+      box((a + b) / 2, -0.71, 2.46, (b - a) / 2, 0.02, 0.21, L.plain, DARK);
+      sign('only', -0.1, -0.735, 2.565, 0.95, 0.085, [-r[0], -r[1]], 0.35);
+    }
     box(-0.45, 0.34, 0.43, 1.05, 0.19, 0.045, L.slats, 0xffffff);
     for (const u of [-1.3, 0.4]) box(u, 0.36, 0, 0.035, 0.15, 0.43, L.plain, DARK);
     // the panel at its front end, with a picture on each side. The colour says which: see `shown` in posters.js
     box(1.98, 0.05, -0.2, 0.09, 0.56, 0.5, L.plain, DARK), box(1.98, 0.05, 2.15, 0.09, 0.64, 0.35, L.plain, DARK);
-    [[-1, 0], [1, 1]].forEach(([s, side]) => P.box(at(1.98 + s * 0.045, 0.05, 0.3), [-f[0] * s, -f[1] * s], [r[0] * s, r[1] * s], 0.6, 0.045, 1.85, L.plain, DARK, L.poster, (quarter(ox + x, oz + z, side) << 16) | (side << 20) | n));
+    [[-1, 0], [1, 1]].forEach(([s, side]) => P.box(at(1.98 + s * 0.045, 0.05, 0.3), [-f[0] * s, -f[1] * s], [r[0] * s, r[1] * s], 0.6, 0.045, 1.85, L.plain, DARK, L.poster, (GROUND.quarters && quarter(ox + x, oz + z, side) << 16) | (side << 20) | n));
     for (const u of [-1.4, 0, 1.4]) { const p = at(u, 0.3, 0); spots.push(ox + p[0], oz + p[2], 0.75); }
     glows.push(x, y, z, 2.6, 1.6, 1.9, 2.1);
   });
 
   // ---- the plates
   const HH = Math.ceil(halts.length / across) * CH, cv = new OffscreenCanvas(W, HH), g = cv.getContext('2d');
-  halts.forEach(([, , , , name, lines], i) => plates(g, (i % across) * CELL, Math.floor(i / across) * CH, name, lines ? lines.split(' ') : []));
+  halts.forEach(([, , , , name, lines], i) => (own?.plate || plates)(g, (i % across) * CELL, Math.floor(i / across) * CH, name, lines ? lines.split(' ') : []));
   const pos = [], nrm = [], uv = [], glow = [], idx = [];
   for (const { cell: [cu, cw, w, h], at: [x, y, z], r, hw, hh, glow: lit } of quads) {
     const k = pos.length / 3;

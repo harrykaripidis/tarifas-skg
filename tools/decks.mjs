@@ -16,7 +16,8 @@ const GAP = 12; // metres: a shorter gap between two roofs of a tunnel is closed
 const SHORT = 6; // metres: a shorter piece of ground between two ramps goes with them
 const ROOMY = 2.6; // metres under the beginning of a roof
 const WEDGE = 1.5, ISLAND = 150; // metres and square metres: half of a gap that is closed up there, and the largest hole
-const TALL = 3.9; // metres that a road has to be down to have a pavement over it
+const TALL = 3.9, BORE = 5; // metres that a road has to be down to have a pavement over it, and where it goes into a hill (tunnels.mjs)
+const HALL = 5.6; // metres from the road to the ceiling, however much hill is above it
 const TILED = 2.45, STRIPE = 0.24, LAMPS = [10, 5, 0.62, 0.13]; // metres: tiles in a tunnel and the blue band on them; its lamps: one every so many, how long, how far to the side (as a share), and half as wide
 const DAY = 18; // metres that daylight gets into a tunnel
 export const DECK_WALL = EDGE + WALL, RAIL = 0.85; // how far beyond the lanes a wall ends, and how much higher than the road it is
@@ -45,7 +46,7 @@ function along(e, d) {
 function flare(e, edges) {
   e.flares = [];
   for (const [node, end, sign] of [[e.a, 0, 1], [e.b, e.len, -1]]) {
-    if (Math.abs(liftAt(e, end)) < LOW) continue;
+    if (Math.abs(liftAt(e, end)) < LOW || e.mates?.some((m) => m.end === +(end > 0))) continue; // or it lies where its lanes come from already: see delta.mjs
     const [, , dx, dz] = along(e, end);
     let more = 0.4, way;
     for (const f of edges) {
@@ -131,7 +132,7 @@ export function decksOf(c, ox, oz, H) {
     for (const [a, b, band] of runs(e, bandUp)) {
       if (band === null) continue;
       parts.push({ e, a, b, band, path: [line(e, a, b), e.hw + EDGE] });
-      if (band === PIT) for (const [c, d, on] of runs(e, (u, v) => Math.max(u, v) < -TALL)) if (on && c >= a - 0.1 && d <= b + 0.1) deep.push([line(e, c, d), e.hw + EDGE]);
+      if (band === PIT) for (const [c, d, on] of runs(e, (u, v) => Math.max(u, v) < -(e.bore ? BORE : TALL))) if (on && c >= a - 0.1 && d <= b + 0.1) deep.push([line(e, c, d), e.hw + EDGE]);
       if (band === PIT && e.roof) tunnels.push([line(e, a, b), e.hw + EDGE + 0.5]);
       for (let d = a; d < b; d += 60) for (const r of offset([line(e, d, Math.min(b, d + 60))], e.hw + EDGE + 0.5, ROUND)) {
         keepClear(r);
@@ -147,16 +148,23 @@ export function decksOf(c, ox, oz, H) {
     return q.e.a === node && q.a === 0 ? stub(0, far) : q.e.b === node && q.b === q.e.len ? stub(q.e.len, q.e.len - far) : [];
   }));
   const low = onGround(edges).filter((e) => !e.high && e.cls < 6), streets = low.length ? ribbons(low.map((e) => [toC(e.pts, ox, oz), e.hw])) : [], filled = [];
+  /** Does this gap lie between two ramps of the coast road (delta.mjs) of which one is further up already? They have a wall each. */
+  const steps = (r) => r.some((p) => {
+    const x = p.X / SC + ox, z = p.Y / SC + oz, by = lifted.filter((e) => e.verge && close(e, x, z)).map((e) => [e, ...onStreet(e, x, z)]).filter(([e, d]) => d < e.hw + EDGE + WEDGE).map(([e, , s]) => liftAt(e, s));
+    return Math.max(...by) - Math.min(...by) > 1;
+  });
   const area = BANDS.map((_, band) => {
     const all = parts.filter((p) => p.band === band).flatMap((p) => { const stubs = beyond(p); return stubs.length ? op(ctDifference, ribbons([p.path]), op(ctDifference, ribbons(stubs, BLUNT), ribbons([p.path], BLUNT))) : ribbons([p.path]); });
     const wider = parts.filter((p) => p.band === band).flatMap((p) => beside(p.e, p.a, p.b, EDGE)), free = band === CUT || band === RAMP ? op(ctDifference, wider, streets) : wider;
     all.push(...free), band !== PIT && (filled.push(...free), free.forEach(keepClear));
-    return all.length ? offset(offset(op(ctUnion, all, []), 0.4, CLOSED), -0.4, CLOSED) : [];
+    if (!all.length) return [];
+    const plain = op(ctUnion, all, []), closed = offset(offset(plain, 0.4, CLOSED), -0.4, CLOSED), wrong = op(ctDifference, closed, plain).filter(steps);
+    return wrong.length ? op(ctDifference, closed, wrong) : closed;
   });
   // Up there nobody leaves a small triangle open between two lanes that meet, or a narrow gap: that is road as well, as far as nothing else is there
   for (const band of [RAMP, ...DECKS]) if (area[band].length) {
     const whole = tree(ctUnion, offset(offset(area[band], WEDGE, CLOSED), -WEDGE, CLOSED), []).flatMap(({ outer, holes }) => [outer, ...holes.filter((h) => Math.abs(G.ringArea(h.map((p) => [p.X / SC, p.Y / SC]))) > ISLAND)]);
-    const more = op(ctDifference, whole, band === RAMP ? [...area.flat(), ...streets] : [...area[RAMP], ...DECKS.flatMap((k) => area[k])]);
+    const more = op(ctDifference, whole, band === RAMP ? [...area.flat(), ...streets] : [...area[RAMP], ...DECKS.flatMap((k) => area[k])]).filter((r) => !steps(r));
     if (!more.length) continue;
     filled.push(...more), more.forEach(keepClear), (area[band] = offset(offset(op(ctUnion, [...area[band], ...more], []), 0.05, CLOSED), -0.05, CLOSED));
   }
@@ -201,6 +209,8 @@ export function decksOf(c, ox, oz, H) {
     }
     return decks.at(x, z, up);
   };
+  /** How high the ceiling of a tunnel is: close under the street, or as high as a tunnel is where it goes through a hill. */
+  const lidAt = (x, z) => { const g = H(x, z); return g + Math.min(-ROOF, level(x, z, PIT) + HALL); };
   /** Does the road go on there at the same height, on the ground or in another band, so that there is no wall? n: which way this one is. */
   const joined = (x, z, up, band, n) => edges.some((e) => {
     if ((e.cls >= 6 && !e.up) || !close(e, x, z)) return false;
@@ -305,8 +315,8 @@ export function decksOf(c, ox, oz, H) {
       } else if (u > 0) {
         wall(a, b, ends, plus(y, -0.05), plus(g, -0.3), plus(y, RAIL));
       } else if (band === PIT && inRoof(mid[0] + n[0] * 0.2, mid[1] + n[1] * 0.2)) {
-        const top = plus(g, -ROOF + 0.05), tiles = y.map((v, k) => Math.min(top[k], v + TILED)), stripe = tiles.map((v, k) => Math.min(top[k], v + STRIPE));
-        face(a, b, plus(y, -0.1), tiles, TILE), face(a, b, tiles, stripe, BAND), face(a, b, stripe, top), stop(a, b, Math.min(...y), Math.min(...g) - ROOF);
+        const lids = [lidAt(...a), lidAt(...b)], top = plus(lids, 0.05), tiles = y.map((v, k) => Math.min(top[k], v + TILED)), stripe = tiles.map((v, k) => Math.min(top[k], v + STRIPE));
+        face(a, b, plus(y, -0.1), tiles, TILE), face(a, b, tiles, stripe, BAND), face(a, b, stripe, top), stop(a, b, Math.min(...y), Math.min(...lids));
       } else {
         wall(a, b, ends, plus(y, -0.1), plus(g, -0.1), plus(g, KERB + RAIL));
         const next = beneath(...mid, g[0] + u - 0.1); // it may stand on the edge of one that is further down
@@ -315,20 +325,20 @@ export function decksOf(c, ox, oz, H) {
     });
   });
   if (roofed.length) {
-    plate(roofed, (x, z) => H(x, z) - ROOF, CEILING, true);
+    plate(roofed, lidAt, CEILING, true);
     // Close under the ceiling its shadow is too near to be seen, and the sun would shine in along the walls. So another roof lies on it, just under the street, and beyond the walls.
     plate(op(ctDifference, offset(roofed, 1.2, CLOSED), holes), (x, z) => H(x, z) - 0.15, CEILING, true);
     for (const e of lifted) for (let d = LAMPS[0] / 2; d + LAMPS[1] < e.len; d += LAMPS[0]) for (const side of [-1, 1]) {
       const o = side * LAMPS[2] * e.hw, ends = [d, d + LAMPS[1]].map((s) => along(e, s)), at = ([x, z, dx, dz], by) => [x - dz * (o + by), z + dx * (o + by)];
       if (!ends.every((p, k) => liftAt(e, d + k * LAMPS[1]) < -DEEP && inRoof(...at(p, 0))) || !mine(...at(ends[0], 0))) continue;
-      const v = [at(ends[0], -LAMPS[3]), at(ends[1], -LAMPS[3]), at(ends[1], LAMPS[3]), at(ends[0], LAMPS[3])].map(([x, z]) => corner(x, z, H(x, z) - ROOF - 0.07, LAMP));
+      const v = [at(ends[0], -LAMPS[3]), at(ends[1], -LAMPS[3]), at(ends[1], LAMPS[3]), at(ends[0], LAMPS[3])].map(([x, z]) => corner(x, z, lidAt(x, z) - 0.07, LAMP));
       idx.push(v[0], v[1], v[2], v[0], v[2], v[3]);
     }
     outline(roofed, (a, b, n) => {
       if (!mouth(a, b, n)) return;
-      const g = [H(...a), H(...b)], hi = g.map((v) => v + KERB + RAIL), A = [a[0] + n[0] * WALL, a[1] + n[1] * WALL], B = [b[0] + n[0] * WALL, b[1] + n[1] * WALL];
-      back(a, b, g.map((v) => v - ROOF), hi), face(A, B, g, hi), cap(A, B, b, a, hi);
-      stop(a, b, Math.min(...g) - ROOF, Math.max(...hi));
+      const g = [H(...a), H(...b)], lids = [lidAt(...a), lidAt(...b)], hi = g.map((v) => v + KERB + RAIL), A = [a[0] + n[0] * WALL, a[1] + n[1] * WALL], B = [b[0] + n[0] * WALL, b[1] + n[1] * WALL];
+      back(a, b, lids, hi), face(A, B, g, hi), cap(A, B, b, a, hi);
+      stop(a, b, Math.min(...lids), Math.max(...hi));
     });
   }
 

@@ -1,12 +1,12 @@
 import { redirect } from 'next/navigation';
-import { isAdmin } from '@/lib/admin';
+import { me } from '@/lib/admin';
 import { everything } from '@/lib/log';
 
 export const maxDuration = 300;
 
 /** All that is kept from the last days as one file, sent while it is being read so that its size does not matter. ?days=0 for everything. */
 export async function GET(req: Request) {
-  if (!(await isAdmin())) redirect('/admin/login');
+  if (!(await me())) redirect('/admin/login');
   const asked = Number(new URL(req.url).searchParams.get('days') ?? 7), days = Number.isInteger(asked) && asked >= 0 && asked <= 3650 ? asked : 7;
   const lines = everything(days), text = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({

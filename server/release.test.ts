@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const MADE = 'image', PASSED = 'passed';
-/** A droplet with an empty /srv, and a repository with one commit. */
-function droplet() {
+/** A droplet with an empty /srv, and a repository with one commit. room: it is large enough for the other cities (TOWNS in up.sh) too. */
+function droplet(room = false) {
   const at = mkdtempSync(join(tmpdir(), 'release-')), repo = join(at, 'repo'), srv = join(at, 'srv'), bin = join(at, 'bin'), said = join(at, 'said'), log = join(at, 'log');
   for (const d of [repo, srv, join(srv, 'hello'), bin, said]) mkdirSync(d);
   const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-C', repo, ...a], { encoding: 'utf8' }).trim();
@@ -19,6 +19,11 @@ case "$1 $2" in
   'pull -q' | 'manifest inspect') grep -qsx success "${said}/\${3##*:}-${MADE}"; exit ;;
   cp*/thessaloniki/*) [ -f ${at}/further ] || exit 1 ;; # a web from before that city had a map
 esac
+if [ -d ${at}/box ]; then # what runs, and which image it was started with
+  if [ "$1" = compose ] && [[ " $* " == *" up "* ]]; then for name in $(grep -oE '(web|city)[a-z-]*-(blue|green)' <<< "$*"); do
+    case $name in web-*) echo "tarifas:$WEB" ;; city-blue | city-green) echo "tarifas-city:$CITY" ;; *) echo "tarifas-town:$TOWN" ;; esac > "${at}/box/tarifas-$name-1"; done; fi
+  if [ "$1" = inspect ] && [ -f "${at}/box/$4" ]; then case $3 in *Image*) cat "${at}/box/$4" ;; *Running*) echo true ;; esac; fi
+fi
 [ "$1" = cp ] || exit 0
 to="$3"; [[ $2 == */. ]] || { to="$3/\${2##*/}"; mkdir "$to"; }
 echo x > "$to/a.0123ab.bin$([[ $2 != *packed* ]] || echo .br)"; echo x > "$to/index.json"`);
@@ -29,11 +34,11 @@ echo x > "$to/a.0123ab.bin$([[ $2 != *packed* ]] || echo .br)"; echo x > "$to/in
   /** What GitHub says about a commit. An image is there once its check says success. */
   const says = (commit: string, check: string, how: string) => writeFileSync(join(said, `${commit}-${check}`), how);
   /** Thessaloniki has a map in the repository, and `web`: the web that is online has it too. */
-  const further = (web: boolean) => (mkdirSync(join(repo, 'public/thessaloniki/map'), { recursive: true }), writeFileSync(join(repo, 'public/thessaloniki/map/graph.json'), '{}'), web && writeFileSync(join(at, 'further'), ''));
+  const further = (web: boolean, map = '{}') => (mkdirSync(join(repo, 'public/thessaloniki/map'), { recursive: true }), writeFileSync(join(repo, 'public/thessaloniki/map/graph.json'), map), web && writeFileSync(join(at, 'further'), ''));
   /** Another commit is merged while the droplet waits. */
   const later = (passed: string, made: string) => writeFileSync(join(at, 'later'), `cd ${repo}; git -c user.name=x -c user.email=x@x commit -q --allow-empty -m y; b=${said}/$(git rev-parse HEAD); echo ${passed} > $b-${PASSED}; echo ${made} > $b-${MADE}`);
   const commit = () => (git('add', '-A'), git('commit', '-q', '--allow-empty', '-m', 'x'), git('rev-parse', 'HEAD'));
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, AT: srv, SRV: srv, REPO: `file://${repo}`, PAUSE: '0', ROOM: '0', GIT_CONFIG_GLOBAL: '/dev/null' };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, AT: srv, SRV: srv, REPO: `file://${repo}`, PAUSE: '0', ROOM: '0', ENOUGH: room ? '0' : '9999999', GIT_CONFIG_GLOBAL: '/dev/null' };
   writeFileSync(join(bin, 'follow'), /<<'F'\n([^]*?)\nF\n/.exec(readFileSync('deploy/first-boot.sh', 'utf8'))![1], { mode: 0o755 });
   const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
   return {
@@ -41,10 +46,16 @@ echo x > "$to/a.0123ab.bin$([[ $2 != *packed* ]] || echo .br)"; echo x > "$to/in
     get newest() { return git('rev-parse', 'HEAD'); },
     /** The droplet looks for a new commit, as it does every minute. */
     look: () => spawnSync('follow', { env }).status,
-    byHand: () => spawnSync(join(srv, 'game/deploy/up.sh'), { env }).status,
-    get online() { return /online: (\w+), city \w+\n$/.exec(read(join(srv, 'hello/index.html')))?.[1]; },
+    byHand: (...what: string[]) => spawnSync(join(srv, 'game/deploy/up.sh'), what, { env }).status,
+    /** From now on Docker remembers what it has started. */
+    remember: () => mkdirSync(join(at, 'box')),
+    /** The version of a server that Docker has started last. */
+    runs: (name: string) => read(join(at, 'box', `tarifas-${name}-1`)).trim(),
+    get online() { return [...read(join(srv, 'hello/index.html')).matchAll(/online: ([0-9a-f]{7}), city \w+\n/g)].at(-1)?.[1]; },
     /** What Caddy still has of the webs before. */
     get kept() { return readdirSync(join(srv, 'game/deploy/caddy/kept'), { recursive: true, encoding: 'utf8' }).filter((f) => /\.\w+$/.test(f)).sort(); },
+    /** What Caddy knows of another city. */
+    town: (id: string) => read(join(srv, 'game/deploy/caddy/more', id)).trim(),
     get built() { return [...read(log).matchAll(/^build .*-f deploy\/Dockerfile.*BUILD_SHA=(\w+)/gm)].map((m) => m[1]); },
     get docker() { return read(log).trim().split('\n'); },
     get asked() { return read(log).match(/^pull /gm)!.length; },
@@ -112,7 +123,7 @@ test('a newer one that is not ready either changes nothing: after the usual wait
     const a = d.commit();
     d.says(a, PASSED, 'success'), d.later(passed, made);
     assert.equal(d.look(), 0);
-    assert.deepEqual([d.online, d.built, d.asked], [short(a), [short(a)], 12]);
+    assert.deepEqual([d.online, d.built, d.asked], [short(a), [short(a)], 20]);
   }
 });
 
@@ -134,4 +145,35 @@ test('whoever puts a version online by hand gets that one', only, () => {
   writeFileSync(join(d.srv, 'tried'), b), d.says(a, MADE, '');
   assert.equal(d.byHand(), 0);
   assert.deepEqual([d.online, d.built], [short(a), [short(a)]]);
+});
+
+test('another city gets its server after Athens has changed over, and only where there is room for it', only, () => {
+  for (const room of [true, false]) {
+    using d = droplet(room);
+    d.further(true);
+    const a = d.commit();
+    d.says(a, PASSED, 'success'), d.says(a, MADE, 'success');
+    assert.equal(d.look(), 0);
+    const at = (what: RegExp) => d.docker.findIndex((l) => what.test(l)), athens = at(/ exec .*city-(blue|green) .*city\/begin/), up = at(/ up .*--wait .*city-thessaloniki-blue$/);
+    assert.ok(athens >= 0 && (room ? up > athens : up < 0), d.docker.join('\n'));
+    assert.equal(d.town('thessaloniki'), room ? 'import {args[0]} thessaloniki city-thessaloniki-blue' : '');
+  }
+});
+
+test('the way back takes every city along that has changed, and leaves the others alone', only, () => {
+  using d = droplet(true);
+  d.remember();
+  const release = (map: string) => {
+    d.further(true, map);
+    const a = d.commit();
+    d.says(a, PASSED, 'success'), d.says(a, MADE, 'success');
+    assert.equal(d.look(), 0);
+    return now();
+  }, now = () => { const at = d.town('thessaloniki').split(' ')[3]; return { web: d.online, at, is: d.runs(at) }; };
+  const old = release('1'), same = release('1'), changed = release('2');
+  assert.ok(old.at === same.at && same.at !== changed.at && same.is !== changed.is, JSON.stringify([old, same, changed]));
+  assert.equal(d.byHand('back'), 0);
+  assert.deepEqual(now(), same);
+  assert.equal(d.byHand('back'), 0);
+  assert.deepEqual(now(), changed, 'and forward again');
 });

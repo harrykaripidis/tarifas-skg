@@ -1,13 +1,13 @@
 // Conversations only for those with a pass: everybody else drives for nothing, whatever the hour, and costs nothing.
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
+import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' });
-const { db, rows } = await import('./db'), { closed, limited, ranDry } = await import('./guard'), { wanted } = await import('./news'), { sql } = await import('drizzle-orm');
+const { rows } = await import('./db'), { closed, limited, ranDry } = await import('./guard'), { wanted } = await import('./news'), { sql } = await import('drizzle-orm');
 
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
 });
 const A = '00000000-0000-4000-8000-00000000000a', from = new Headers({ 'x-forwarded-for': '1.2.3.4' }), KINDS = ['turn', 'ear', 'speak', 'judge'] as const;
 const pass = (id = 'p1', free = false) => ({ id, code: 'AEHK3479', until: Date.now() + 1e6, free, at: Date.now(), pots: [{ id, day: new Date().toISOString().slice(0, 10), free }] });

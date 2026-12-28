@@ -7,10 +7,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as G from './geo.mjs';
-import { ARCHED, ARCHES, GLASS, LOUVRE, MARBLE, NEO, OFFICE, PUNCHED, ROUGH, SHUTTERS, SLABS, SLOTS, Site, TILES, WHITE, circle, grow, portico, range, rect } from './site.mjs';
+import { ARCHED, ARCHES, GLASS, LOUVRE, MARBLE, NEO, OFFICE, PUNCHED, ROUGH, SHOP, SHUTTERS, SLABS, SLOTS, Site, TILES, WHITE, circle, grow, portico, range, rect } from './site.mjs';
 import { ELLINIKO } from './elliniko.mjs';
 import { FALIRO } from './faliro.mjs';
 import { METRO } from './works.mjs';
+import { OAKA } from './oaka.mjs';
+import { SMYRNI } from './smyrni.mjs';
+import { CORNERS } from './cities/athens-corners.mjs';
 import { archway, balcony, crown, flag, gable, hoods } from './centre.mjs';
 
 const IRON = 0x33363a, COPPER = 0x7fae9c;
@@ -19,10 +22,10 @@ const mid = (r) => [0, 1].map((k) => r.reduce((s, p) => s + p[k], 0) / r.length)
 const facing = ([x, z], r, n, F) => { const a = Math.atan2(F.n[1], F.n[0]) + Math.PI / n; return Array.from({ length: n }, (_, k) => [x + Math.cos(a + (k / n) * 2 * Math.PI) * r, z + Math.sin(a + (k / n) * 2 * Math.PI) * r]); };
 
 /** A window or a door in a frame; with a round head unless told otherwise. */
-function light(F, u, w, y0, y1, { v = 0, frame = WHITE, glass = 0x2b3238, lit = 0.35, rim = 0.16, flat, door, bars = [w / 2, 1.1] } = {}) {
+function light(F, u, w, y0, y1, { v = 0, frame = WHITE, glass = 0x2b3238, lit = 0.35, rim = 0.16, flat, door, shop, bars = [w / 2, 1.1] } = {}) {
   const slab = (h, top, out, col, o) => F.box(u - h, u + h, v - 0.1, v + out, y0, top, col, flat ? o : { shape: 4, rh: h, dir: F.along(), ...o });
   if (frame !== null) slab(w / 2 + rim, y1 + rim, 0.07, frame);
-  slab(w / 2, y1, 0.1, glass, door ? { flood: 0.3 } : { pat: [GLASS, ...bars], from: y0, lit });
+  slab(w / 2, y1, 0.1, glass, door ? { flood: 0.3 } : { pat: [shop ? SHOP : GLASS, ...bars], from: y0, lit });
   if (door && w > 1.2) F.box(u - 0.03, u + 0.03, v, v + 0.12, y0, y1 - 0.1, 0x1c1a18);
 }
 /** A roof with two slopes on a wall; the gables look along `dir`. */
@@ -770,6 +773,7 @@ function gennadius(S, [b, linkW, linkE, west, east, stoaW, stoaE, wingW, wingE, 
 }
 
 /** Name, a place on the map near it, the outlines it replaces (the first is the main one), recipe, from how far a road has it in sight between the houses. */
+export { light, roofed, dome, facing, rail, hoop, across, out };
 export const MORE = [
   ['Τζαμί Τζισταράκη', [-770, -52], ['w729674900'], mosque, 1000],
   ['Παντάνασσα', [-762, -109], ['w729099943'], pantanassa, 1000],
@@ -802,6 +806,8 @@ export const MORE = [
   ['Θέατρο Λυκαβηττού', [1078, -947], ['r3003516'], lycabettus, 2200],
   ['Γεννάδειος Βιβλιοθήκη', [1174, -525], ['w5471', 'w5434', 'w5440', 'w5462', 'w5460', 'w5466', 'w5468', 'w5455', 'w5453', 'w5465'], gennadius, 700],
   ...METRO,
+  ...CORNERS,
+  ...OAKA,
 ];
 // and houses that stood in what the map already has as a famous building: the tower of the winds
 export const TWICE = [['r11199493', [-683, 145], 12]];
@@ -827,16 +833,17 @@ export const SOUTHERN = [
   ['Άγονη Γραμμή', [-8562, 3040], [], nameplate, 1500], // it stands on the water and takes nobody's place
   ...ELLINIKO,
   ...FALIRO,
+  ...SMYRNI,
 ];
 
 export const number = (id) => Number(id.slice(1)) % 32749; // as the pieces keep it
-/** The houses in a piece of the map as [style, levels, height, number, area, ...rings], in world metres. */
+/** The houses in a piece of the map, in world metres. walls: the sort of each wall of the outer ring, 1 if it looks out on a street. */
 export function* houses(file, i, j) {
   const b = fs.readFileSync(file), n = b.readUInt32LE(0), [, off, len] = JSON.parse(b.subarray(4, 4 + n)).s.bld || [0, 0, 0], at = b.byteOffset + 4 + n + off, B = new Int16Array(b.buffer.slice(at, at + len * 2)), ox = G.X0 + i * G.CHUNK, oz = G.Z0 + j * G.CHUNK;
   for (let p = 0; p < B.length; ) {
-    const h = { style: B[p], levels: B[p + 1], height: B[p + 2] / 10, seed: B[p + 3], area: B[p + 4], rings: [] }, count = B[p + 5];
+    const h = { style: B[p], levels: B[p + 1], height: B[p + 2] / 10, seed: B[p + 3], area: B[p + 4], rings: [], walls: [] }, count = B[p + 5];
     p += 6;
-    for (let r = 0; r < count; r++) { const m = B[p++], ring = []; for (let k = 0; k < m; k++, p += 3) ring.push([ox + B[p] / 50, oz + B[p + 1] / 50]); h.rings.push(ring); }
+    for (let r = 0; r < count; r++) { const m = B[p++], ring = []; for (let k = 0; k < m; k++, p += 3) { ring.push([ox + B[p] / 50, oz + B[p + 1] / 50]); if (!r) h.walls.push(B[p + 2] & 3); } h.rings.push(ring); }
     yield h;
   }
 }

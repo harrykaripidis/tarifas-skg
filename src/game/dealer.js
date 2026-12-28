@@ -1,8 +1,9 @@
 // Once in a while a passenger has a GPS to sell, new and in its box, and nobody asks from where. It is the dearest thing in the game: 90 €, an evening's work. Whoever cannot pay it yet
 // hears of it once, so that there is something to save for. Paid on the spot, and it is on the windscreen before they have finished talking (gps.js). How they bring it up: workshop.js.
+import { bare } from './answers.js';
 import { bought, PRICES } from './bought.js';
 
-const RIDES = 5, OFTEN = 0.5; // rides of this browser before the first of them, and how many passengers they are from then on, while it can be paid
+const RIDES = 5, OFTEN = 0.5; // rides of this browser before the first of them, and how many passengers they are once a driver has met one, while it can be paid. Until then it is the next who gets in: «θα σας βρω εγώ», they say to whoever saves up
 const APART = 10 * 60, PATIENT = 4; // seconds from one to the next, and longer for each no, but no longer than after so many
 const HEARD = 0.3, FROM = 40, DAY = 20 * 3600; // how many only mention it to whoever has at least so many euros, and seconds until somebody does so again
 
@@ -23,6 +24,13 @@ export const REPLY = {
 /** As they get out: what else it can do. */
 export const DONE = ['Χωρίς πελάτη, του δείχνετε εσείς στον χάρτη πού να σας πάει.', 'Without a passenger, you show it on the map where to take you.'];
 export const TAKE = /(^| )(παιρνω|παρω|κολλ\S*|δωσ\S*|φερ\S*|αγορα\S*)( |$)/; // that is a yes as well
+const NAMED = /(^| )(gps|τζι ?πι ?εσ|πλοηγ\S*)( |$)/, WANT = /(^| )(παιρνω|παρω|αγοραζω|αγορασω|θελω(?! να )|(δωσ|φερ|κολλησ|βαλ)('|τ?ε|το)?|κολλα)( |$)/;
+const FIRST = /^((ναι|ενταξει|οκ|οκει|τελικα|αντε|καλα|ωραια) )*(το (παιρνω|αγοραζω|θελω)|(θα|να) το (παρω|αγορασω))( |$)/, UNSURE = /(^| )(οχι|δεν?|μην?|μπα|αν|αλλα|χωρισ|αλλη φορα)( |$)/;
+/** Whether they want it, so clearly that it counts at any time and also after a no: it costs an evening's work. Drivers who had said no by mistake asked for it three times over in the same ride, and nobody gave it to them (26 Dec 2026). */
+export const wants = (text) => {
+  const t = bare(text);
+  return !/[;?]\s*$/.test(text) && t.split(' ').length < 15 && !UNSURE.test(t) && (FIRST.test(t) || (NAMED.test(t) && WANT.test(t)));
+};
 /** All of it that is said aloud, for whoever records it. */
 export const LINES = [...Object.values(OFFER), ...Object.values(REPLY), DONE];
 
@@ -30,5 +38,5 @@ export const LINES = [...Object.values(OFFER), ...Object.values(REPLY), DONE];
 export function sells({ money, done, now, tourist, luck }, has = bought) {
   if (tourist || done < RIDES || has.has.has('gps')) return undefined;
   if (money < PRICES.gps) return money >= FROM && luck < HEARD && has.since('gps', now) > DAY ? { part: 'gps', soon: true } : undefined;
-  return luck < OFTEN && has.since('dealer', now) > APART * (1 + Math.min(has.refused(['gps']), PATIENT)) ? { part: 'gps' } : undefined;
+  return (luck < OFTEN || !has.called.dealer) && has.since('dealer', now) > APART * (1 + Math.min(has.refused(['gps']), PATIENT)) ? { part: 'gps' } : undefined;
 }

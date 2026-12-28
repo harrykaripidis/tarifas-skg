@@ -1,4 +1,4 @@
-// How a thumb turns the wheel. All of it in pixels across the screen.
+// How a thumb turns the wheel, and which pedal it is on. All of it in pixels across the screen.
 const LOCK = 90, HUB = 31; // from straight ahead to full lock, and half the round knob in the middle
 const EDGE = 6, LEAST = 40; // nobody gets a thumb closer to the edge of the glass than that, and no turn is sharper than this
 
@@ -17,3 +17,5 @@ export function turned(x, from) {
 }
 /** What the cab makes of it: gentle around the middle. */
 export const gentle = (v) => Math.sign(v) * Math.abs(v) ** 1.35;
+/** The pedal that a thumb at x, y presses. boxes: where each of them is. Beside all of them it stays on the last one: thumbs drift. */
+export const onto = (x, y, boxes, last) => Object.keys(boxes).find((p) => x >= boxes[p].left && x <= boxes[p].right && y >= boxes[p].top && y <= boxes[p].bottom) ?? last;

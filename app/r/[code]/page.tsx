@@ -1,9 +1,10 @@
 // Where the link of a receipt leads. Whoever was sent one came to read it: it is here at once, and the game loads only when they want to drive. Apps read the title and the picture from here.
 import type { Metadata, Viewport } from 'next';
 import { redirect } from 'next/navigation';
+import { behind } from '@/lib/friends';
 import { Paper, bare, colours, euro, starry } from '@/lib/paper';
 import { slip } from '@/lib/share';
-import { shared } from '@/lib/site';
+import { shared } from '@/app/shared';
 import { SIGNS } from '@/src/cities/signs.js';
 
 type Props = { params: Promise<{ code: string }> };
@@ -30,7 +31,7 @@ const note = (code: string, stars: number) => `try{var k='tarifas-sent',s=sessio
 export default async function Page({ params }: Props) {
   const { code } = await params, s = await slip(code).catch(() => null);
   if (!s) redirect('/');
-  const { is, path } = SIGNS[s.city], { cab, ink, red } = colours(s);
+  const friend = await behind(code).catch(() => null), { is, path } = SIGNS[s.city], { cab, ink, red } = colours(s);
   return (
     <main>
       <style>{`:root { --cab: ${cab}; --ink: ${ink}; --red: ${red}; }`}</style>
@@ -46,7 +47,7 @@ export default async function Page({ params }: Props) {
           {s.title && s.remark ? <p>{s.remark}</p> : null}
         </blockquote>
       ) : null}
-      <div className="go"><a href={`${path}?sent=${code}`}>Οδηγήστε κι εσείς</a>Δωρεάν, χωρίς κατέβασμα και χωρίς λογαριασμό.</div>
+      <div className="go"><a href={`${path}?sent=${code}${friend ? `&f=${friend}` : ''}`}>Οδηγήστε κι εσείς</a>Δωρεάν, χωρίς κατέβασμα και χωρίς λογαριασμό.</div>
       <script dangerouslySetInnerHTML={{ __html: note(code, s.stars) }} />
     </main>
   );

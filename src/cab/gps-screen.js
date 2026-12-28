@@ -1,9 +1,12 @@
 // The picture on the screen of the GPS (gps.js): the streets ahead as one sees them from behind and above the cab, the way as Ariadne's red thread, and the next turn in the blue of Greek road signs.
 // Nothing here knows about the cab: it gets a canvas and what there is to say, so that a page can show it by itself. small: for a phone, where only the arrow and the metres can be read.
+import { KINDS } from '../ui/atlas.js';
+
 const FONT = '"Arial Narrow", Arial, sans-serif';
 const DAY = { land: '#cfc39b', side: '#fffdf2', edge: '#8f8259', main: '#f5b52e', rim: '#8a5f14', sky: ['#5f9bd8', '#c4dcec'], sign: '#0b4aa0', bar: '#14233a', ink: '#ffffff', thread: '#d2161e', dark: '#7d0a10', light: '#ff8a7a' };
 const NIGHT = { land: '#151b2b', side: '#4a5678', edge: '#262f47', main: '#8b7a45', rim: '#4b4229', sky: ['#05070d', '#1b2440'], sign: '#0a3270', bar: '#080d18', ink: '#dfe6f5', thread: '#f0343a', dark: '#6d0c12', light: '#ff9d90' };
 const BACK = 62, CLOSE = 10; // metres: from the eye to the cab, along the ground, and the nearest that is drawn
+const ROADS = 1.2; // by the streets it is so many times as far as through the air, as in game/petrol.js
 
 /** «850 μ» or «1,2 χλμ» */
 export function far(m) {
@@ -46,7 +49,8 @@ export function arrow(g, turn, x, y, s, ink) {
 }
 
 /** s: { nav, x, z, h where the cab is and which way it points, line: the way as [x, z, ...], end: [x, z] of the pin or null, near: 0 to 1, how close the next turn is, night: 0 or 1,
-    shows: see Gps, turn, then: the turn right after it, left: metres, time: seconds, says: a line instead of the street, on: the street one is in, hint }. */
+    shows: see Gps, turn, then: the turn right after it, left: metres, time: seconds, says: a line instead of the street, on: the street one is in, hint,
+    fuel: the petrol stations of the city, each with its x and z, and next: the nearest one, as { s, metres } }. */
 export function paint(g, W, H, s, small) {
   const C = s.night ? NIGHT : DAY;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -55,6 +59,8 @@ export function paint(g, W, H, s, small) {
   if (s.shows === 'sky' || s.shows === 'bye') return hello(g, W, H, C, s, small);
   const way = s.shows === 'way', box = way ? (small ? W * 0.47 : W * 0.3) : 0, top = small ? (way ? 0 : H * 0.3) : H * 0.2;
   streets(g, W, H, s, C, box, top, small);
+  if (!pumps(g, W, H, s, box, top, small) && s.next) nearest(g, W, H, s, C, box, top, small);
+  taxi(g, H, box + (W - box) / 2, H * (small ? 0.72 : 0.76));
   g.fillStyle = C.sign;
   if (!small || !way) {
     g.fillRect(0, 0, W, top);
@@ -132,10 +138,63 @@ function flag(g, x, y, s, C) {
   for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) (g.fillStyle = (i + j) % 2 ? '#c9261c' : '#fff'), g.fillRect(left + i * q, up + j * q, q + 0.5, q + 0.5);
 }
 
+/** From where one looks: the middle of the picture and its horizon in pixels, which way the cab points, what makes metres into pixels, and how many metres of streets there are. */
+function eye(W, H, s, box, top, small) {
+  const hor = top + (H - top) * 0.14, foot = H * (small ? 0.72 : 0.76), zoom = (H / 360) * (1.35 + 1.5 * (s.near || 0));
+  return { mid: box + (W - box) / 2, hor, c: Math.cos(s.h), n: Math.sin(s.h), deep: (foot - hor) * BACK, wide: zoom * BACK, reach: small ? 190 : 300 };
+}
+/** The pump of the paper map, but on a white plate and as large as it can be there: on the windscreen the whole screen is no wider than a thumb. r: from its middle to its edge. */
+function pump(g, x, y, r) {
+  const { ink, sign } = KINDS.fuel;
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = ink, g.fillRect(-r, -r, r * 2, r * 2);
+  g.fillStyle = '#fff', g.fillRect(-r * 0.88, -r * 0.88, r * 1.76, r * 1.76);
+  g.scale(r / 8.6, r / 8.6), g.translate(-11.9, -12); // the pump is about 13 wide and high, in the middle of 24
+  g.fillStyle = ink;
+  g.fill(new Path2D(sign), 'evenodd');
+  g.restore();
+}
+/** The petrol stations in sight, each on a post where it stands. Returns how many there are. */
+function pumps(g, W, H, s, box, top, small) {
+  const { mid, hor, c, n, deep, wide, reach } = eye(W, H, s, box, top, small), r = H * (small ? 0.125 : 0.085), seen = [];
+  for (const { x, z } of s.fuel || []) {
+    const d = (x - s.x) * c + (z - s.z) * n + BACK, a = mid + (((z - s.z) * c - (x - s.x) * n) * wide) / d;
+    if (d > BACK * 0.8 && Math.hypot(x - s.x, z - s.z) < reach * 1.3 && a > box + r && a < W - r) seen.push([d, a, hor + deep / d]);
+  }
+  for (const [, a, b] of seen.sort((p, q) => q[0] - p[0])) { // the near ones last, before the others
+    g.strokeStyle = '#2b1c49', g.lineWidth = Math.max(2, H * 0.012);
+    g.beginPath(), g.moveTo(a, b), g.lineTo(a, b - r), g.stroke();
+    pump(g, a, Math.max(b - r * 1.7, top + r + 2), r); // whole, also right under the bar
+  }
+  return seen.length;
+}
+/** None in sight, which is so most of the time: in the corner stands how far the nearest one is, and on which side. */
+function nearest(g, W, H, s, C, box, top, small) {
+  const { s: { x, z }, metres } = s.next, h = H * (small ? 0.27 : 0.19), y = top + h / 2, r = h * 0.41, size = h * 0.7, t = far(metres * ROADS).join(' ');
+  g.font = `700 ${Math.round(size)}px ${FONT}`;
+  const wide = Math.min(g.measureText(t).width, W - box - h * 1.93), left = W - wide - h * 1.93; // beside the blue sign of a phone there is little room
+  g.fillStyle = C.bar;
+  g.fillRect(left, top, W - left, h);
+  pump(g, left + h * 0.5, y, r);
+  g.save();
+  g.translate(left + h * 1.36, y), g.rotate(Math.atan2(z - s.z, x - s.x) - s.h);
+  g.beginPath(), g.moveTo(0, -r), g.lineTo(r * 0.8, r * 0.85), g.lineTo(0, r * 0.4), g.lineTo(-r * 0.8, r * 0.85), g.closePath();
+  g.fillStyle = '#ffc400', g.fill();
+  g.restore();
+  g.fillStyle = C.ink;
+  g.textAlign = 'left';
+  g.fillText(t, left + h * 1.8, y + size * 0.36, wide);
+}
+/** The cab, a yellow arrow. */
+function taxi(g, H, mid, foot) {
+  const q = H * 0.075;
+  g.beginPath(), g.moveTo(mid, foot - q * 1.15), g.lineTo(mid + q * 0.85, foot + q * 0.7), g.lineTo(mid, foot + q * 0.3), g.lineTo(mid - q * 0.85, foot + q * 0.7), g.closePath();
+  g.fillStyle = '#ffc400', g.strokeStyle = '#1a1405', g.lineWidth = H * 0.014, g.lineJoin = 'round', g.stroke(), g.fill();
+}
 /** The streets from behind the cab, in what is left of the screen beside the sign and under the bar. */
 function streets(g, W, H, s, C, box, top, small) {
-  const mid = box + (W - box) / 2, hor = top + (H - top) * 0.14, foot = H * (small ? 0.72 : 0.76), c = Math.cos(s.h), n = Math.sin(s.h);
-  const zoom = (H / 360) * (1.35 + 1.5 * (s.near || 0)), deep = (foot - hor) * BACK, wide = zoom * BACK, reach = small ? 190 : 300;
+  const { mid, hor, c, n, deep, wide, reach } = eye(W, H, s, box, top, small);
   const sky = g.createLinearGradient(0, top, 0, hor);
   sky.addColorStop(0, C.sky[0]), sky.addColorStop(1, C.sky[1]);
   g.fillStyle = sky, g.fillRect(box, top, W - box, hor - top + 1);
@@ -190,8 +249,4 @@ function streets(g, W, H, s, C, box, top, small) {
     if (d > CLOSE && d < reach * 1.6) flag(g, mid + (r * wide) / d, hor + deep / d - H * 0.07, H * 0.14, C);
   }
   g.restore();
-  // the cab, a yellow arrow
-  const q = H * 0.075;
-  g.beginPath(), g.moveTo(mid, foot - q * 1.15), g.lineTo(mid + q * 0.85, foot + q * 0.7), g.lineTo(mid, foot + q * 0.3), g.lineTo(mid - q * 0.85, foot + q * 0.7), g.closePath();
-  g.fillStyle = '#ffc400', g.strokeStyle = '#1a1405', g.lineWidth = H * 0.014, g.lineJoin = 'round', g.stroke(), g.fill();
 }

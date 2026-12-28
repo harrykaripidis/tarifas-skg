@@ -1,10 +1,10 @@
 // The coffee after the first one. Every shift begins with a freddo in the cab (cab/freddo.js), and it is on the house. Once some of that is gone, a café in front of which the driver stops brings another one out
-// to the cab (street/coffee.js), at any hour, and that has a price. It does nothing for the driver but what a coffee does.
+// to the cab (street/coffee.js), at any hour, also with a passenger in it, and that has a price. It does nothing for the driver but what a coffee does.
 import { bought } from './bought.js';
-import { quiet } from './carols.js';
+import { quiet, THERE } from './carols.js';
 
 export const NEAR = 16; // metres from the middle of the cab to the door: across the pavement and whoever has parked there, and a little further along
-const CALLED = 36, AGAIN = 3 * 60, AFTER = 25; // metres from which somebody who hails walks up to a cab that stands; seconds that whoever has just said no is left alone, by all of them; and that nobody else was at the window
+const AGAIN = 3 * 60, AFTER = 25; // seconds that whoever has just said no is left alone, by all of them, and that nobody else was at the window
 const DAY = [6, 20]; // hours: later than that nobody would sleep
 
 /** When a driver drinks the coffee that is on the house. */
@@ -33,5 +33,5 @@ export function may({ money, red, since, ...now }, has = bought) {
   if (red) return 'red';
   if (since < AGAIN) return 'too soon';
   if (now.alone < AFTER) return 'somebody was just there';
-  return quiet({ ...now, alone: Infinity, hailer: now.hailer < CALLED ? now.hailer : 1e9 });
+  return quiet({ ...now, alone: Infinity }, THERE);
 }

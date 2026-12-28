@@ -4,15 +4,16 @@ import { bought, PRICES } from './bought.js';
 import { quiet, RED } from './carols.js';
 import { HIS } from './cast.js';
 
-export const WARES = ['tree', 'magnet', 'dog', 'fringe', 'leopard', 'lights', 'doily'];
+export const WARES = ['tree', 'magnet', 'cigar', 'dog', 'fringe', 'leopard', 'lights', 'doily'];
 /** What is written on the button, if there are several. */
-export const TAKES = { fringe: 'Τα παίρνω', lights: 'Τα παίρνω' };
+export const TAKES = { fringe: 'Τα παίρνω', lights: 'Τα παίρνω', cigar: 'Τα παίρνω' };
 export const VOICES = HIS;
 /** What he says. her: to a woman at the wheel. */
 export const SAY = {
   tree: ['Δεντράκι; Τρία ευρώ. Μυρίζει πεύκο, έτσι γράφει.'],
   magnet: ['Μαγνητάκι; «Μην τρέχεις, μπαμπά». Πέντε ευρώ, κι ας μην έχετε παιδιά.'],
   her: ['Μαγνητάκι; «Μην τρέχεις, μαμά». Πέντε ευρώ, κι ας μην έχετε παιδιά.'],
+  cigar: ['Πούρα; Οκτώ ευρώ τα τρία. Το κουτί είναι κουβανέζικο.'], // a kiosk has them as well, see cigars.js
   dog: ['Σκυλάκι; Δέκα ευρώ. Να έχει παρέα αυτό που έχετε πίσω.'], // every cab has one under the rear window, see cab/back.js
   fringe: ['Κρόσσια για το παρμπρίζ; Δώδεκα ευρώ. Από ΚΤΕΛ που βγήκε στη σύνταξη.'],
   leopard: ['Κάλυμμα για το τιμόνι; Δεκαπέντε ευρώ. Λεοπάρ, γνήσιο συνθετικό.'],
@@ -20,6 +21,7 @@ export const SAY = {
   doily: ['Σεμεδάκι για το ταμπλό; Τριάντα ευρώ. Στις καινούριες τηλεοράσεις δεν στέκεται.'],
   tree_sold: ['Να το χαίρεστε. Μην το βγάλετε όλο από το σακουλάκι.'],
   magnet_sold: ['Καλούς δρόμους. Και σιγά, όπως λέει.'],
+  cigar_sold: ['Με γεια. Μη ρωτήσετε ποιος τα τύλιξε.'],
   dog_sold: ['Δεν μαλώνουν. Συμφωνούν σε όλα.'],
   fringe_sold: ['Με γεια. Εισπράκτορα δεν έχω, τον πήραν χωριστά.'],
   leopard_sold: ['Με γεια. Καμία λεοπάρδαλη δεν πειράχτηκε.'],

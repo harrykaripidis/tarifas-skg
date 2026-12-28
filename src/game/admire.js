@@ -8,7 +8,7 @@ const OFTEN = 0.4, SOONEST = 20, NEW = 10, END = 200; // how many passengers say
 const MANY = 3; // so many of DRESS, and it is no longer a taxi
 export const DRESS = ['doily', 'fringe', 'leopard', 'lights'];
 /** Hours when the lights show. The seller has them only then. */
-export const dark = (hour) => hour > 17.6 || hour < 6.8;
+export const dark = (hour) => hour > 18.1 || hour < 6.3;
 
 /** el, en: as everywhere. old: from somebody old. when: only if it fits. */
 export const REMARKS = {
@@ -46,7 +46,7 @@ export const LINES = Object.values(REMARKS).flat();
 const SEEN = { leopard: 'a leopard cover on the steering wheel', fringe: 'a gold fringe along the windscreen', doily: 'a large white crocheted doily over the dashboard, as a grandmother has on the television', lights: 'blue neon light' };
 
 /** What can be seen now of all that the driver has bought. */
-const seen = (hour, has) => Object.keys(REMARKS).filter((id) => has.has(id) && (id !== 'lights' || dark(hour)));
+const seen = (hour, has) => Object.keys(REMARKS).filter((id) => has.has(id) && (id !== 'lights' || (dark(hour) && !bought.dim)));
 /** For <ride>: '' in a cab like any other. */
 export function sight(hour, { has } = bought) {
   const all = seen(hour, has).flatMap((id) => SEEN[id] || []);

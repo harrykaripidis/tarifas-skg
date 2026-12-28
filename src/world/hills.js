@@ -7,8 +7,9 @@ import { SMALL } from '../level.js';
 import { sure, whole } from '../files.js';
 import { inSteps } from '../breathe.js';
 import { CLEAR } from './sky.js';
-import { brim, brimmed, ENDS, HALF, settle, unfold } from './hills-shape.js';
+import { brim, brimmed, ENDS, HALF, settle, squares, unfold } from './hills-shape.js';
 import { spent } from './photo.js';
+import { Runs } from './runs.js';
 
 const on = ({ x0, z0, nx, nz }) => (x, z) => x >= x0 && x <= x0 + (nx - 1) * CELL && z >= z0 && z <= z0 + (nz - 1) * CELL, FIRST = on(CENTRE), SECOND = SOUTH && on(SOUTH);
 
@@ -55,10 +56,22 @@ export class Hills {
     const position = new THREE.BufferAttribute(points, 3), normal = new THREE.BufferAttribute(new Int8Array((points.length / 3) * 4).fill(127), 4, true); // the pictures know better
     this.scene.remove(...this.meshes);
     this.geometry.dispose();
-    this.meshes = sides.map((s) => {
-      const g = new THREE.BufferGeometry().setAttribute('position', position).setAttribute('normal', normal).setIndex(new THREE.BufferAttribute(s, 1)), box = new THREE.Box3(), v = new THREE.Vector3();
+    const land = (index) => new THREE.BufferGeometry().setAttribute('position', position).setAttribute('normal', normal).setIndex(new THREE.BufferAttribute(index, 1)), holds = (s) => {
+      const box = new THREE.Box3(), v = new THREE.Vector3();
       for (const i of s) box.expandByPoint(v.fromBufferAttribute(position, i));
-      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      return box.getBoundingSphere(new THREE.Sphere());
+    };
+    if (SMALL) {
+      const all = squares(points, sides), index = new Uint16Array(all.reduce((n, s) => n + s.length, 0)), parts = [];
+      let from = 0;
+      for (const s of all) {
+        const { center, radius } = holds(s);
+        index.set(s, from), parts.push([from, s.length, ...center, radius]), (from += s.length);
+      }
+      this.meshes = [new Runs(land(index), this.material, parts)];
+    } else this.meshes = sides.map((s) => {
+      const g = land(s);
+      g.boundingSphere = holds(s);
       return new THREE.Mesh(g, this.material);
     });
     this.position = position;

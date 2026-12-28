@@ -4,8 +4,9 @@ import { test } from 'node:test';
 
 globalThis.matchMedia ??= () => ({ matches: false }); // what touch.js asks of a browser
 globalThis.location ??= { search: '?q=light' };
-globalThis.document ??= { body: { classList: { add() {} } }, createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
-const { Overview } = await import('./overview.js');
+globalThis.devicePixelRatio ??= 1;
+globalThis.document ??= { body: { classList: { add() {}, contains: () => false } }, createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
+const { Overview, waiting } = await import('./overview.js'), { PaperMap } = await import('./hud.js');
 
 const W = 800, H = 600;
 /** A map of 800 by 600 pixels, one to a metre, with these cabs on it. */
@@ -59,4 +60,42 @@ test('it stays in sight as it drives, until somebody drags the map away from it'
   assert.equal(m.went.length, 1);
   m.back();
   assert.deepEqual([m.view.x, m.held, ...m.told], [2000, true, false, true]);
+});
+/** What a map says when it is drawn, and how it stands then. */
+const drawn = (more) => {
+  const said = [], g = new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => said.push(t) : k === 'measureText' ? () => ({ width: 50 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const nav = { boundary: [], edges: [], names: [], places: { famous: [] }, shut: { on: [], turn: 0 } };
+  const m = Object.assign(Object.create(PaperMap.prototype), { c: { clientWidth: W, clientHeight: H }, g, nav, view: { x: 0, z: 0, k: 1 }, sea: [], known: { on: new Map() }, guide: null, here: null, paper: { getContext: () => g }, fetch: async () => false, over() {} }, more);
+  m.draw();
+  return { m, said, has: (t) => said.some((s) => s.includes(t)) };
+};
+test('only the map of somebody who drives says roughly where they are, and what shows it exactly', () => {
+  const car = { x: 0, z: 0, h: 0 }, both = ({ has }) => [has('Είστε κάπου εδώ'), has('ακριβώς')];
+  assert.deepEqual(both(drawn({ car })), [true, true]);
+  assert.deepEqual(both(drawn({})), [false, false], 'the one in /admin');
+  assert.deepEqual(both(drawn({ car, here: car })), [false, false], 'the first map of a shift shows the cab');
+  assert.deepEqual(both(drawn({ car, guide: { line: () => [] } })), [false, false], 'and so does a GPS');
+});
+test('a ride opens with both its ends and the circle on it', () => {
+  const car = { x: 100, z: 100, h: 0 }, { m } = drawn({ car, from: { x: 100, z: 100 }, mark: { x: 100, z: 900 } }), { x, z, k } = m.both(), c = m.ring;
+  for (const [a, b] of [[100, 100], [100, 900], [c.x - c.r, c.z - c.r], [c.x + c.r, c.z + c.r]]) assert.ok(Math.abs(a - x) * k <= W / 2 && Math.abs(b - z) * k <= H / 2, `${a} ${b}`);
+});
+test('the map stays as they left it, until they are in another circle that it does not show', () => {
+  const car = { x: 0, z: 0, h: 0 }, { m } = drawn({ car, mark: { x: 3000, z: 0 } }), view = (m.view = { x: 0, z: 0, k: 0.3 });
+  car.x = m.ring.x, car.z = m.ring.z, m.turn(); // in the same one still
+  assert.equal(m.view, view);
+  car.x = 9000, m.turn();
+  assert.equal(m.view, null);
+});
+test('an alcohol test is on the map only while the police stop cars there', () => {
+  const m = map(), at = (ms) => (Object.defineProperty(m, 'now', { value: ms, configurable: true }), m.checks.map((c) => c.id));
+  m.nav.checks = { on: [{ id: 1, from: 100, to: 200 }, { id: 2, from: 150, to: 300 }] };
+  assert.deepEqual([99, 100, 199, 200, 300].map(at), [[], [1], [1, 2], [2], []]);
+});
+test('a taxi rank says who waits there', () => {
+  assert.deepEqual([[[4, 7], 1], [[4], 0], [[], 3]].map(([cabs, folk]) => waiting({ cabs, folk })), ['2 ταξί · 1 πελάτης', '1 ταξί', '3 πελάτες']);
+  const m = map();
+  m.hear({ now: 0, taxis: [], ranks: [{ key: 'a', cabs: [4], folk: 0 }] });
+  assert.equal(m.queues.length, 1);
+  m.hear({ now: 0, taxis: [] }), assert.deepEqual(m.queues, [], 'a city server that does not know them yet');
 });

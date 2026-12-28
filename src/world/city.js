@@ -1,35 +1,40 @@
 // Streams 250 m chunks of the city around the player.
 import * as THREE from 'three';
 import { CITY } from '#here';
-import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
+import { LOOK } from '#look';
+import { beforeRings, casts, CLOSE, MIDDLE, WIDE } from './rings.js';
 import { X0, Z0, CHUNK, CELL, CENTRE, COAST, SOUTH, WHOLE, central, makeHeight, Hash, behind, TINTS, yard } from '../../tools/geo.mjs';
 import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, distantScooter, tombGeometry } from './props.js';
 import { scooterGeometry } from './scooters.js';
 import { FRESH, U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
-import { Lod, STRIDE } from './lod.js';
+import { Lod, pooled, Sight, STRIDE } from './lod.js';
+import { Runs } from './runs.js';
 import { NEW } from '../look.js';
-import { LEAN, SMALL } from '../level.js';
-import { paintOf } from '../actors/vehicles.js';
+import { APPLE, KEEN, LEAN, LIGHT, SMALL } from '../level.js';
+import { parkedPaint } from '../actors/vehicles.js';
 import { COP } from './grounds.js';
 import { ambient } from './ambient.js';
 import { arriving, load, whole } from '../files.js';
 import { breathe, inSteps } from '../breathe.js';
-import { metres, normals } from './heights.js';
+import { coarser, metres, normals } from './heights.js';
 import { empty, fit, spent } from './photo.js';
 import { Boats } from './boats.js';
 import { bare, hot } from '../game/season.js';
-import { Far } from './far.js';
+import { lightKey } from '../game/turns.js';
+import { Afar, Far, quarters } from './far.js';
 import { Hills, thinner } from './hills.js';
 import { Sea } from './sea.js';
 import { shelter, waves } from './waves.js';
 import { mirrored } from './round.js';
 import { between } from './between.js';
 import { buildMaterial } from './build.js';
+import { carried } from './carry.js';
 
 /** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
     for half a minute, while files.js takes another one. */
-const hands = Array.from({ length: Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)) }, () => {
+const hands = Array.from({ length: Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)) }, start);
+function start() {
   const h = {};
   try {
     h.W = CITY.worker();
@@ -38,7 +43,10 @@ const hands = Array.from({ length: Math.min(4, Math.max(2, (navigator.hardwareCo
     h.why = e.message;
   }
   return h;
-});
+}
+
+/** After so many pieces with all that is on them a worker on an iPhone goes for a fresh one. WebKit gives back only slowly what a worker has once taken: 170 MB for the two of them after some minutes of driving, and a phone closes a page that holds too much. */
+const SPENT = 12;
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
@@ -51,9 +59,15 @@ const spot = (i, j) => (j - WHOLE.j0) * WHOLE.ni + i - WHOLE.i0;
 const IN = `- vec2(${WHOLE.x0}., ${WHOLE.z0}.)) / vec2(${WHOLE.ni * CHUNK}., ${WHOLE.nj * CHUNK}.)`;
 const OPEN_SEA = 7; // in cover.bin
 const LATE = 30; // metres: so much nearer than the pieces come are the first trees seen. At 30 m/s a piece takes that long to be built
+const ROUND = 45; // metres: up to there one sees on a phone that a trunk is round
 const TRUNKS = LEAN ? 380 : 560; // metres: further away a trunk is thinner than a pixel
+// One call for all chunks instead of one for each. What throws a shadow only on weak cards: with one mesh for each chunk most of them stay out of a ring of shadows, and with one for all only those do that cannot reach the picture (`throws` in lod.js), which others do not ask
+const ONE = (...a) => (SMALL ? [pooled(...a)] : []), CASTING = (...a) => (LIGHT ? [pooled(...a)] : []);
 const COMES = 0.8; // seconds: how long the details of a piece take to appear
-const AFAR = [null, 0x0b0c0e, 0x2b2e32, 0x5f6568, 0x16281f].map((c) => c && new THREE.Color(c)), WHITE = new THREE.Color(0xffffff); // cars have their own paint; then windows, scooters, posts, traffic lights
+const AFAR = [null, 0x0b0c0e, 0x2b2e32, 0x5f6568, 0x16281f, 0x33503a].map((c) => c && new THREE.Color(c)), WHITE = new THREE.Color(0xffffff); // cars have their own paint; then windows, scooters, posts, traffic lights, big bins
+
+/** How far it is from a place to a square of the map, 0 inside. */
+const apart = (i, j, x, z) => Math.hypot(Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK));
 
 export class City {
   constructor(scene, mats, quality, moment = Date.now()) {
@@ -63,26 +77,34 @@ export class City {
     this.moment = moment; // the time of the year is that of this moment, for as long as the page is open
     this.chunks = new Map();
     this.ready = [];
-    this.trees = treeKinds(!this.q.close, bare(moment)); // four times the triangles for round fruit
-    this.lamp = lampGeometry();
+    this.trees = treeKinds(!this.q.close, bare(moment), LOOK.privet); // four times the triangles for round fruit
+    this.lamp = lampGeometry(LOOK.bent);
     this.bracket = bracketGeometry();
-    this.signal = signalGeometry();
+    this.signal = signalGeometry(LOOK.bent);
     this.scooter = distantScooter();
-    const close = this.q.close || 62;
-    this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, close, 420]], this.m.leaves[t.leaf], {}, this.m.leafShades[t.leaf]));
+    const close = this.q.close || 62 * KEEN;
+    this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, close, 420], ...CASTING(t.far, 1200, { rings: t.wood ? MIDDLE | WIDE : 0 })], this.m.leaves[t.leaf], {}, this.m.leafShades[t.leaf]));
     U.crown.value.set(0, 0, close * 0.4, close - STRIDE - 0.5); // whoever changes models has the form from afar already, and nobody sees it
     // one in three is an Italian one, but not on weak cards: they would have to draw twice
-    const near = this.q.near || 42, kinds = LEAN ? [['CITY']] : [['CITY', (n) => n % 3], ['ROUND', (n) => n % 3 === 0]];
-    this.scooterLod = new Lod(scene, [false, true].flatMap((lite) => kinds.map(([kind, fits]) => [scooterGeometry({ kind, lite }), lite ? near * 2.2 : near + 6, lite ? 260 : 160, fits])), this.m.gloss, { color: 3 });
+    const near = this.q.near || 42 * KEEN, kinds = LEAN ? [['CITY']] : [['CITY', (n) => n % 3], ['ROUND', (n) => n % 3 === 0]];
+    this.scooterLod = new Lod(scene, [...[false, true].flatMap((lite) => kinds.map(([kind, fits]) => [scooterGeometry({ kind, lite }), lite ? near * 2.2 : near + 6, lite ? 260 : 160, fits])), ...ONE(this.scooter, 400)], this.m.gloss, { color: 3 });
     this.tombs = [0, 1, 2, 3].map((k) => tombGeometry(k, true));
-    this.tombLods = [0, 1].map((k) => new Lod(scene, [[tombGeometry(k), (this.q.near || 42) + 6, 260]], this.m.stone));
-    this.lods = [...this.treeLods, this.scooterLod, ...this.tombLods];
-    this.built = 0; // pieces put in their place so far
-    this.pieces = 0; // bumped whenever one comes or goes
-    this.sight = quality.radius; // how far trees are seen, see EDGE in materials.js
+    this.tombLods = [0, 1].map((k) => new Lod(scene, [[tombGeometry(k), near + 6, 260]], this.m.stone));
+    this.wood = this.trees.map((t) => new Lod(scene, LIGHT && t.wood ? [[t.wood, ROUND, 120], ...CASTING(t.pole, 1200, { rings: MIDDLE })] : [], this.m.bark)); // trunks. A weak card gets round ones only near the cab
     this.box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     this.box.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.box.attributes.position.count * 3).fill(255), 3, true));
     this.box.setIndex([...this.box.index.array].filter((_, i) => i < 18 || i > 23)); // nobody sees the bottoms
+    this.lampHead = new THREE.MeshBasicMaterial({ color: 0xffd6a0 });
+    this.afarLod = SMALL && new Lod(scene, ONE(this.box, 3000), this.m.gloss, { color: 3 }, undefined, true);
+    this.lampLods = [[this.lamp, CLOSE | MIDDLE], [this.bracket, 0]].flatMap(([{ metal, head }, rings]) => [[metal, this.m.metal, CASTING, rings], [head, this.lampHead, ONE, 0]])
+      .flatMap(([of, mat, all, rings]) => all(of, 400, { rings, receive: false }).map((step) => Object.assign(new Lod(scene, [step], mat), { of })));
+    this.lods = [...this.treeLods, ...this.wood, this.scooterLod, ...this.tombLods, ...(this.afarLod ? [this.afarLod] : []), ...this.lampLods];
+    // which of all these are in the picture. On a weak card the others throw a shadow only if it may fall into it, and in the hills the ground may drop away below it
+    this.eyes = new Sight(this.lods, LIGHT ? () => 1.5 * Math.hypot(U.sun.value.x, U.sun.value.z) / U.sun.value.y : undefined);
+    beforeRings(() => this.eyes.shadows());
+    this.built = 0; // pieces put in their place so far
+    this.pieces = 0; // bumped whenever one comes or goes
+    this.sight = quality.radius; // how far trees are seen, see EDGE in materials.js
     this.version = 0; // bumped whenever street lights come or go
     this.wireMat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
     this.wireMat.onBeforeCompile = (s) => {
@@ -95,7 +117,6 @@ export class City {
     this.maskTex = new THREE.DataTexture(this.mask, WHOLE.ni, WHOLE.nj, THREE.RedFormat);
     this.rocks = new Hash(12); // what stops a cab and is not in the map, see `wall`
     this.dressing = { glows: [] }; // what shines without being in a piece, and whatever else its squares have (src/cities/<id>/dress.js)
-    this.lampHead = new THREE.MeshBasicMaterial({ color: 0xffd6a0 });
   }
 
   async init() {
@@ -108,9 +129,10 @@ export class City {
     const here = makeHeight(this.grid);
     this.H = (x, z) => (!this.south || central(x, z) ? here(x, z) : this.south.H(x, z));
     this.exists = new Map(index.map(([i, j]) => [i + '_' + j, 'map'])); // and which sheet has it
-    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, fine: !SMALL, letters: true, summer: hot(this.moment) };
+    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, sheet: this.q.sheet && [this.q.sheet, this.q.signs ?? 2 * this.q.sheet], fine: !SMALL, few: LIGHT, poor: this.q.detail <= 80, letters: true, summer: hot(this.moment) };
     this.workers = [];
     for (const h of hands) this.hire(h);
+    void this.watch();
     // for the shop signs. Without them there are signs too, so nobody hears of it if they do not come
     whole(new URL('./fonts/signs.bin', import.meta.url).href).then((b) => b.arrayBuffer()).catch(() => null).then((data) => { this.letters = { type: 'letters', data }; for (const w of this.workers) w.say(this.letters); });
     await breathe();
@@ -183,46 +205,106 @@ export class City {
   }
 
   // ---------------------------------------------------------------- who builds the pieces
-  hire({ W, why }) {
-    const w = { W, asked: new Map(), most: 3 };
-    this.workers.push(w);
+  /** again: in the place of one whose connection broke. It counts once it is there. twin: the one that it is sent for, if that may still come. */
+  hire({ W, why, twin }, again) {
+    const w = { W, asked: new Map(), most: 3, twin };
+    if (twin) twin.twin = w;
+    else (this.sent ??= []).push(w);
+    if (!again) this.workers.push(w);
     if (why) return this.fire(w, why);
     W.onmessage = (e) => this.hear(w, e.data);
-    W.onerror = (e) => (w.up ? this.onMissed?.(`worker: ${e.message}`) : this.fire(w, e.message || 'did not load'));
+    W.onerror = (e) => {
+      if (w.up) this.onMissed?.(`worker: ${e.message}`);
+      else if (this.workers.includes(w)) this.fire(w, e.message || 'did not load');
+      else if (!again) setTimeout(() => w.twin || (this.sent.splice(this.sent.indexOf(w), 1), this.hire(start(), true)), 5e3);
+    };
     w.say = (m) => W.postMessage(m);
     w.say(this.first);
     // the page may have been busy all this time, with the answer waiting: one more moment
     setTimeout(() => setTimeout(() => w.up || this.fire(w, 'silent'), 1000), 20e3);
   }
-  /** It never started: some blockers do not let a page have workers. What it was asked for goes to the others, and if there are none the page builds the city by itself. That is slower, but there is a city. */
+  /** It never started: some blockers do not let a page have workers. What it was asked for goes to the others, and if there are none the page builds the city by itself. That is slower, but there is a city.
+      One that is only silent may still be coming over a slow line: it is not stopped, or all that it has loaded is lost. */
   fire(w, why) {
+    if (why !== 'silent') w.W?.terminate();
     if (!this.workers.includes(w)) return;
+    if (why) this.onMissed?.(`worker: ${why}`);
     this.workers.splice(this.workers.indexOf(w), 1);
-    w.W?.terminate();
-    this.onMissed?.(`worker: ${why}`);
     for (const a of w.asked.values()) this.again(a);
+    w.asked.clear();
     if (!this.workers.length) this.self ??= this.alone();
   }
-  async alone() {
+  /** Where a connection has gone silent the code of the workers does not come either, for a minute or two. Then we bring it ourselves: files.js has found another way by now.
+      Not as long as all the rest comes well: on a slow line it would come twice. After so many seconds we do it all the same. */
+  async watch(most = 20) {
+    const missing = () => this.sent.filter((w) => !w.up);
+    for (let s = 0; s < most && !(s >= 3 && arriving.turns); s++) await new Promise((ok) => setTimeout(ok, 1000));
+    if (!missing().length) return;
     try {
-      const { work } = await CITY.alone(), w = { asked: new Map(), most: 1 };
-      w.say = (m) => setTimeout(() => work(m, (a) => this.hear(w, a)));
-      w.say(this.first);
-      if (this.south) w.say(this.south.message);
-      if (this.letters) w.say(this.letters);
-      this.workers.push(w);
+      const start = await carried(CITY.worker);
+      for (const twin of missing()) this.hire({ W: start(), twin }, true);
+      this.mark('brought', 0);
     } catch (e) {
-      this.onMissed?.(`no workers: ${e.message}`);
+      this.onMissed?.(`worker not brought: ${e.message}`);
     }
   }
+  /** It has come after all, and hears what it has missed. The page finishes what it has begun, and has better things to do from then on. */
+  late(w) {
+    for (const o of this.workers) if (o.page) o.most = 0;
+    w.say(this.south?.message ?? { type: 'south' });
+    if (this.letters) w.say(this.letters);
+    this.workers.push(w);
+    const old = this.workers.find((o) => o.spent);
+    if (old) (old.most = 0), this.leave(old);
+  }
+  /** The one that a fresh one has come for gets nothing new, and goes once it has built what it was asked for. */
+  leave(w) {
+    if (w.most || w.asked.size) return;
+    this.workers.splice(this.workers.indexOf(w), 1);
+    w.W.terminate();
+  }
+  /** Over and over: without anybody who builds it the start would never end. */
+  async alone(wait = 3e3) {
+    for (; !this.workers.length; wait = Math.min(2 * wait, 30e3)) {
+      try {
+        const { work } = await CITY.alone(), w = { page: true, asked: new Map(), most: 1 };
+        if (this.workers.length) return;
+        w.say = (m) => setTimeout(() => work(m, (a) => this.hear(w, a)));
+        w.say(this.first);
+        if (this.south) w.say(this.south.message);
+        if (this.letters) w.say(this.letters);
+        this.workers.push(w);
+      } catch (e) {
+        this.onMissed?.(`no workers: ${e.message}`);
+        await new Promise((ok) => setTimeout(ok, wait));
+      }
+    }
+  }
+  /** For the log, in ms after the page was opened: when the first worker was there, and when the first square and its first details were asked for (0), had come (1) and stood (2). */
+  mark(what, n) {
+    ((this.when ??= {})[what] ??= [])[n] ??= Math.round(performance.now());
+  }
   hear(w, m) {
-    if (m.up) return (w.up = true);
-    w.asked.delete(m.type + m.i + '_' + m.j);
+    if (m.up) {
+      w.up = true, this.mark('up', 0);
+      if (!this.workers.includes(w)) this.late(w);
+      if (w.twin && !w.twin.up) this.fire(w.twin, ''); // one of the two is enough
+      return;
+    }
+    if (!w.asked.delete(m.type + m.i + '_' + m.j)) return; // somebody else was asked for it meanwhile
+    if (m.type === 'detail') w.done = (w.done ?? 0) + 1;
+    if (w.spent) this.leave(w);
+    else if (SMALL && APPLE && w.done >= SPENT && !w.asked.size && !this.workers.some((o) => o.spent)) (w.spent = true), this.hire(start(), true); // when there is nothing else to do, and one at a time. If the fresh one does not come, this one stays
     if (m.from !== this.exists.get(m.i + '_' + m.j)) return; // from the other sheet
-    if (m.error) this.missed(m);
-    else this.ready.push(m);
+    if (m.error) return this.missed(m);
+    this.mark(m.type, 1);
+    this.ready.push(m);
   }
 
+  /** Is there a square of the map at this place? */
+  knows(x, z) {
+    return this.exists.has(Math.floor((x - X0) / CHUNK) + '_' + Math.floor((z - Z0) / CHUNK));
+  }
   /** Is there a street below the ground at this place, with a roof over it? */
   roofed(x, z) {
     const u = x - X0, v = z - Z0, c = this.chunks.get(Math.floor(u / CHUNK) + '_' + Math.floor(v / CHUNK));
@@ -245,27 +327,30 @@ export class City {
         c.set((!cover[k] && yard(x0 + i * CELL, z0 + j * CELL) ? 0x6c665b : pal[cover[k]]) ?? pal[0]).toArray(col, k * 3);
       }
     // in blocks, so that only what lies ahead is drawn
-    const B = 50, blocks = [];
+    const B = 50, blocks = [], rough = new Map();
     for (let v = 0; v < nz - 1; v += B, await breathe())
       for (let u = 0; u < nx - 1; u += B) {
         const nu = Math.min(B, nx - 1 - u), nv = Math.min(B, nz - 1 - v);
-        let q = 0, lo = 1e9, hi = -1e9, sea = 0;
+        let q = 0, lo = 1e9, hi = -1e9, sea = 0, cut = false;
         for (let j = v; j <= v + nv; j++) for (let i = u; i <= u + nu; i++) (lo = Math.min(lo, grid[j * nx + i])), (hi = Math.max(hi, grid[j * nx + i])), (sea += cover[j * nx + i] === OPEN_SEA);
         const s = LEAN && hi - lo < 60 && !sea && !(nu % 2 || nv % 2) ? 2 : 1, idx = new Uint32Array((nu * nv * 6) / s ** 2); // every second point will do where there is no hill
         for (let j = v; j < v + nv; j += s)
           for (let i = u; i < u + nu; i += s) {
             const a = j * nx + i, b = a + s, d = a + s * nx;
             // nobody sees the bottom of the sea, nor the south under the centre
-            if ((wet && sea && [a, b, d, d + s].every((k) => cover[k] === OPEN_SEA)) || (south && (central(x0 + i * CELL, z0 + j * CELL) && central(x0 + (i + s) * CELL, z0 + (j + s) * CELL)))) continue;
+            if (wet && sea && [a, b, d, d + s].every((k) => cover[k] === OPEN_SEA)) continue;
+            if (south && central(x0 + i * CELL, z0 + j * CELL) && central(x0 + (i + s) * CELL, z0 + (j + s) * CELL)) { cut = true; continue; }
             idx.set([a, d, b, b, d, d + s], q), (q += 6);
           }
-        if (q) blocks.push(q < idx.length ? idx.slice(0, q) : idx);
+        if (!q) continue;
+        blocks.push(q < idx.length ? idx.slice(0, q) : idx);
+        if (LEAN && !cut) rough.set(blocks.at(-1), [2, 5, 10].filter((t) => t > s && t % s === 0).map((t) => coarser(pos, v * nx + u, nx, nu, nv, t, wet && sea ? (k) => cover[k] === OPEN_SEA : undefined))); // and from far away far fewer
       }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', attr(pos, 3));
     g.setAttribute('color', attr(col, 3));
     await breathe();
-    if (wet) await this.trim(g, blocks); // half of its points are in the sea
+    if (wet) await this.trim(g, blocks, [...rough.values()].flat()); // half of its points are in the sea
     g.setAttribute('normal', attr(await inSteps(normals(g.attributes.position.array, blocks)), 3));
     // under the chunks that are there it sinks, or one would see it in the stairs of the metro
     const mat = (this.near ??= this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, color: new THREE.Color(0.5, 0.52, 0.5) }), (s) => { // one sees it between houses far away, where little light gets to it
@@ -275,25 +360,28 @@ export class City {
         vec2 at = position.xz;
         transformed.y -= 8. * min(min(texture2D(tMask, (at + 1. ${IN}).r, texture2D(tMask, (at - 1. ${IN}).r), min(texture2D(tMask, (at + vec2(1., -1.) ${IN}).r, texture2D(tMask, (at + vec2(-1., 1.) ${IN}).r));`);
     })), v = new THREE.Vector3(), span = new THREE.Box3();
+    const index = new Uint32Array([...blocks, ...[...rough.values()].flat().map((l) => l.idx)].reduce((n, b) => n + b.length, 0)), parts = [], ball = new THREE.Sphere();
+    let from = 0;
     for (const idx of blocks) {
-      const part = new THREE.BufferGeometry();
-      for (const n of ['position', 'color', 'normal']) part.setAttribute(n, g.attributes[n]);
-      part.setIndex(attr(idx, 1));
+      index.set(idx, from);
       span.makeEmpty();
       for (const i of idx) span.expandByPoint(v.fromBufferAttribute(g.attributes.position, i));
-      part.boundingSphere = span.getBoundingSphere(new THREE.Sphere());
-      const m = new THREE.Mesh(part, mat);
-      m.receiveShadow = true;
-      m.userData.south = south;
-      this.scene.add(m);
+      span.getBoundingSphere(ball);
+      parts.push([from, idx.length, ...ball.center, ball.radius]);
+      from += idx.length;
+      for (const l of rough.get(idx) ?? []) index.set(l.idx, from), (parts.at(-1)[6] ??= []).push([from, l.idx.length, Math.max(this.q.radius + 100, l.off * 800)]), (from += l.idx.length);
       await breathe();
     }
+    const m = new Runs(g.setIndex(attr(index, 1)), mat, parts);
+    m.receiveShadow = true;
+    m.userData.south = south;
+    this.scene.add(m);
   }
 
   /** Leaves only the points that somebody uses. */
-  async trim(g, blocks) {
+  async trim(g, blocks, rough) {
     const to = new Int32Array(g.attributes.position.count).fill(-1), used = [];
-    for (const idx of blocks) for (let k = 0; k < idx.length; k++) idx[k] = to[idx[k]] < 0 ? (to[idx[k]] = used.push(idx[k]) - 1) : to[idx[k]];
+    for (const idx of [...blocks, ...rough.map((l) => l.idx)]) for (let k = 0; k < idx.length; k++) idx[k] = to[idx[k]] < 0 ? (to[idx[k]] = used.push(idx[k]) - 1) : to[idx[k]];
     await breathe();
     for (const n of ['position', 'color']) {
       const was = g.attributes[n].array, now = new Float32Array(used.length * 3);
@@ -338,28 +426,37 @@ export class City {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .25, side * win * fade);');
     });
     const sides = new THREE.BufferAttribute(box.index.array.filter((_, i) => i < 18 || i > 23), 1); // nobody sees the bottoms
-    const shape = (A, B) => {
+    const shape = (A, B, stays) => {
       const g = new THREE.InstancedBufferGeometry();
       g.setIndex(sides);
       g.setAttribute('position', box.attributes.position);
       g.setAttribute('normal', box.attributes.normal);
-      for (const [k, a] of [['iA', A], ['iB', B]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, 4).onUpload(function () { this.array = null; }));
+      for (const [k, a] of [['iA', A], ['iB', B]]) g.setAttribute(k, stays ? new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage) : new THREE.InstancedBufferAttribute(a, 4).onUpload(function () { this.array = null; }));
       return g;
     };
     const one = new THREE.Mesh(shape(new Float32Array(4), new Float32Array([0, 1, -9000, 0])), mat);
     one.geometry.instanceCount = 1;
     one.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -900, 0), 1);
     this.scene.add(one);
-    const drop = (g) => { for (const k of ['position', 'normal']) g.deleteAttribute(k); g.setIndex(null).dispose(); }; // those belong to all
+    const drop = ({ all }) => { for (const m of all) { const g = m.geometry; this.scene.remove(m); for (const k of ['position', 'normal']) g.deleteAttribute(k); g.setIndex(null).dispose(); } }; // those belong to all
     const far = new Far((s) => {
       if (s.g) drop(s.g);
-      s.g = shape(s.A, s.B);
-      s.g.boundingSphere = new THREE.Sphere(new THREE.Vector3(s.x, this.H(s.x, s.z), s.z), s.r + 120);
-      if (!s.mesh) this.scene.add((s.mesh = new THREE.Mesh(s.g, mat)));
-      s.mesh.geometry = s.g;
+      const parts = s.files.length < 3 ? [s] : quarters(s.A, s.B); // close by, where all of a square's houses are drawn, most of them are not in the picture
+      const all = parts.map((p) => {
+        const mesh = new THREE.Mesh(shape(p.A, p.B), mat);
+        mesh.geometry.boundingSphere = p.ball ? new THREE.Sphere(new THREE.Vector3(...p.ball), p.ball[3]) : new THREE.Sphere(new THREE.Vector3(s.x, this.H(s.x, s.z), s.z), s.r + 120);
+        this.scene.add(mesh);
+        return mesh;
+      });
+      s.g = {
+        all,
+        /** So many of the largest. */
+        set instanceCount(n) { all.forEach((m, k) => (m.visible = (m.geometry.instanceCount = parts[k].upTo?.(n) ?? n) > 0)); },
+      };
     });
-    far.onGone = (s) => s.mesh && (this.scene.remove(s.mesh), drop(s.g));
+    far.onGone = (s) => s.g && drop(s.g);
     far.onMissed = (e) => this.onMissed?.(e);
+    if (LEAN) this.lods.push(new Afar(far, (A, B) => { const m = new THREE.Mesh(shape(A, B, true), mat); m.frustumCulled = false; this.scene.add(m); return m; }, (m) => drop({ all: [m] })));
     far.onMore = () => (this.sx = undefined); // how much of it is seen from here
     return far;
   }
@@ -377,32 +474,23 @@ export class City {
     if (c && this.chunks.get(k) === c && c[type] === 'loading') type === 'base' ? this.chunks.delete(k) : (c.detail = undefined);
   }
   request(i, j, type, c) {
-    const w = this.workers.reduce((a, b) => (a && a.asked.size <= b.asked.size ? a : b), null);
-    if (!w || w.asked.size >= w.most) return false;
+    const w = this.workers.reduce((a, b) => (b.asked.size >= b.most || (a && a.asked.size <= b.asked.size) ? a : b), null);
+    if (!w) return false;
     w.asked.set(type + i + '_' + j, { i, j, type, c });
     c[type] = 'loading';
+    this.mark(type, 0);
     w.say({ type, i, j, from: this.exists.get(i + '_' + j), way: arriving.way });
     return true;
   }
 
-  update(x, z, dt, budget = 1) {
+  /** Asks for the squares that are missing round a place, the nearest first, and says how many there were. */
+  ask(x, z) {
     const ci = Math.floor((x - X0) / CHUNK), cj = Math.floor((z - Z0) / CHUNK);
-    const R = this.q.radius, D = this.q.detail;
-    if (!(Math.hypot(x - this.sx, z - this.sz) < 40)) { // the first time as well, when there is no last place yet
-      Object.assign(this, { sx: x, sz: z });
-      this.far?.look(x, z, this.q.skyline);
-      this.landmarks?.look(x, z, this.q.skyline);
-      this.coast?.boats?.update(x, z, Math.min(this.q.skyline, LEAN ? 400 : 900));
-    }
-    const dist = (i, j) => {
-      const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);
-      return Math.hypot(dx, dz);
-    };
-    const n = Math.ceil(R / CHUNK);
+    const R = this.q.radius, D = this.q.detail, n = Math.ceil(R / CHUNK);
     const want = [];
     for (let i = ci - n; i <= ci + n; i++)
       for (let j = cj - n; j <= cj + n; j++) {
-        const d = dist(i, j);
+        const d = apart(i, j, x, z);
         const k = i + '_' + j;
         if (d > R || !this.exists.has(k)) continue;
         const c = this.chunks.get(k);
@@ -416,10 +504,27 @@ export class City {
       if (!this.request(i, j, type, c)) break;
       this.chunks.set(k, c);
     }
+    return want.length;
+  }
+  /** The first squares while the rest of the start is being made: the workers have nothing else to do then. Nothing here needs the graphics card. */
+  pave(x, z) {
+    this.ask(x, z);
+    if (this.ready.length) this.mount(this.ready.shift());
+  }
+
+  update(x, z, dt, budget = 1) {
+    const R = this.q.radius, D = this.q.detail;
+    if (!(Math.hypot(x - this.sx, z - this.sz) < 40)) { // the first time as well, when there is no last place yet
+      Object.assign(this, { sx: x, sz: z });
+      this.far?.look(x, z, this.q.skyline, this.q.share);
+      this.landmarks?.look(x, z, this.q.skyline);
+      this.coast?.boats?.update(x, z, Math.min(this.q.skyline, LEAN ? 400 : 900));
+    }
+    const missing = this.ask(x, z);
     this.lampHead.color.setRGB(0.55, 0.55, 0.52).lerp(this.hot ??= new THREE.Color().setRGB(11, 7.4, 4), U.night.value);
     this.dressing.bulbs?.color.setRGB(0.8, 0.79, 0.74).lerp(this.warm ??= new THREE.Color().setRGB(4.6, 3.5, 2.2), U.night.value);
     (U.crown.value.x = x), (U.crown.value.y = z);
-    for (const l of this.lods) l.update(x, z);
+    Object.assign(Runs.from, { x, z });
     this.coast?.sea.update(x, z);
     this.sight += Math.max(-80 * dt, Math.min(80 * dt, R - this.sight)); // whoever sees further or less far from now on does not see all of it come or go at once
     U.edge.value.set(x, z, (this.sight - LATE) * 0.7, this.sight - LATE);
@@ -430,14 +535,16 @@ export class City {
       lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }, { d: this.south }], this.version, H);
       lamplight.further(x, z, () => [...this.chunks.values()].map((c) => c.lights).filter(Boolean), this.pieces, H, this.sight - LATE);
     }
-    this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
+    this.pending = missing + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());
     for (const [k, c] of this.chunks) {
-      const d = dist(c.i, c.j);
-      c.trunks?.forEach((m) => (m.visible = d < TRUNKS));
+      const d = apart(c.i, c.j, x, z);
+      c.trunks?.forEach((m) => (m.away = d >= TRUNKS));
+      if (c.d?.bits) c.d.bits.visible = this.q.bits !== 0;
       if (d > Math.max(R, this.sight) + 200 && c.base === 'on' && c.detail !== 'loading') this.unload(k, c);
       else if (c.detail === 'on' && d > D + 130) this.dropDetail(k, c);
     }
+    for (const l of this.lods) l.update(x, z); // last, so that whatever has just come is in its place at once
   }
 
   mount({ i, j, type, r }) {
@@ -505,17 +612,17 @@ export class City {
       r.trees.forEach((mat, kind) => {
         if (!mat.length) return;
         const t = this.trees[kind], n = mat.length / 16;
-        for (const [geo, material] of [[t.far, this.m.leaves[t.leaf]], [t.wood, this.m.bark]]) {
+        for (const [geo, material] of [[t.far, this.m.leaves[t.leaf]], [LIGHT ? t.pole : t.wood, this.m.bark]]) {
           if (!geo) continue;
           const mesh = new THREE.InstancedMesh(geo, material, 0);
           mesh.instanceMatrix = new THREE.InstancedBufferAttribute(geo === t.far ? mat : mat.slice(), 16);
           mesh.count = n;
           mesh.computeBoundingSphere();
-          casts(mesh, geo === t.far ? (t.wood ? MIDDLE | WIDE : 0) : CLOSE | MIDDLE).receiveShadow = true;
+          casts(mesh, geo === t.far ? (t.wood ? MIDDLE | WIDE : 0) : LIGHT ? MIDDLE : CLOSE | MIDDLE).receiveShadow = true;
           if (geo === t.far) mesh.customDepthMaterial = this.m.leafShades[t.leaf];
           c.group.add(mesh);
-          if (geo === t.far) c.lod.push(this.treeLods[kind].add(mesh, ox, oz));
-          else (c.trunks ??= []).push(mesh);
+          c.lod.push((geo === t.far ? this.treeLods[kind] : this.wood[kind]).add(mesh, ox, oz));
+          if (geo !== t.far) (c.trunks ??= []).push(mesh);
         }
       });
       r.tombs.forEach((mat, kind) => {
@@ -543,6 +650,7 @@ export class City {
       c.solid = r.solid;
       still(c.group);
       c.base = 'on';
+      this.mark(type, 2);
       this.mask[spot(i, j)] = 255;
       this.maskTex.needsUpdate = true;
       this.pieces++;
@@ -553,18 +661,13 @@ export class City {
     c.group.add(d.group);
     const P = r.props;
     if (P.idx.length) {
-      const all = { position: gone(P.pos, 3), normal: gone(P.nrm, 4, true), uv: gone(P.uv, 2), layer: gone(P.lay, 1), tint: gone(P.col, 4, true) }, idx = gone(P.idx, 1);
+      const g = new THREE.BufferGeometry().setIndex(gone(P.idx, 1)), all = { position: gone(P.pos, 3), normal: gone(P.nrm, 4, true), uv: gone(P.uv, 2), layer: gone(P.lay, 1), tint: gone(P.col, 4, true) };
+      for (const k in all) g.setAttribute(k, all[k]);
       d.built = { pos: P.pos, nrm: P.nrm, lay: P.lay }; // until places.js has read the balconies. All of P is the largest thing a phone keeps
-      for (const [from, n, x, y, z, R] of P.cells) {
-        const g = new THREE.BufferGeometry().setIndex(idx);
-        for (const k in all) g.setAttribute(k, all[k]);
-        g.setDrawRange(from, n);
-        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), R);
-        const m = casts(new THREE.Mesh(g, this.m.prop), CLOSE | MIDDLE);
-        m.receiveShadow = true;
-        d.group.add(m);
-        d.own.push(g);
-      }
+      const m = casts(new Runs(g, this.m.prop, P.cells, () => this.q.nearby), CLOSE | MIDDLE);
+      m.receiveShadow = true;
+      d.group.add(m);
+      d.own.push(g);
     }
     if (r.litter?.idx.length) {
       const g = new THREE.BufferGeometry();
@@ -576,7 +679,7 @@ export class City {
       const m = new THREE.Mesh(g, this.m.litter);
       m.receiveShadow = true;
       m.renderOrder = 1;
-      d.group.add(m);
+      d.group.add((d.bits = m));
       d.own.push(g);
     }
     for (const S of [r.signs, r.stops]) if (S) {
@@ -608,7 +711,7 @@ export class City {
       mesh.computeBoundingSphere();
       mesh.receiveShadow = true; // near ones cast theirs from the shared pool
       d.group.add(mesh);
-      d.lod.push(this.scooterLod.add(mesh, ox, oz, { color: mesh.instanceColor.array }));
+      d.lod.push(this.parkedBikes ? this.parkedBikes(mesh, ox, oz) : this.scooterLod.add(mesh, ox, oz, { color: mesh.instanceColor.array }));
     }
     if (r.wires.length) {
       const g = new THREE.BufferGeometry().setAttribute('position', attr(r.wires, 3));
@@ -620,16 +723,17 @@ export class City {
       if (!at.length) continue;
       const im = new THREE.InstancedBufferAttribute(at, 16);
       for (const [geo, mat, cast] of [[lamp.metal, this.m.metal, shade], [lamp.head, this.lampHead, false]]) {
-        const mesh = new THREE.InstancedMesh(geo, mat, 0);
-        mesh.instanceMatrix = im;
+        const mesh = new THREE.InstancedMesh(geo, mat, 0), lod = this.lampLods.find((l) => l.of === geo);
+        mesh.instanceMatrix = lod ? new THREE.InstancedBufferAttribute(at.slice(), 16) : im; // it may put them in another order
         mesh.count = at.length / 16;
         mesh.computeBoundingSphere();
         if (cast) casts(mesh, CLOSE | MIDDLE);
         d.group.add(mesh);
+        if (lod) d.lod.push(lod.add(mesh, ox, oz));
       }
     }
     if (ox || oz) U.fresh.value.sort((a, b) => b.z - a.z)[0].set(ox, oz, 0); // in place of the one that is there already. At 0, 0 stands whatever has no place of its own
-    if (c.afar) c.afar.visible = false;
+    this.afar(c, false);
     if (r.signals.length) this.signals.set(k, r.signals.map((s) => [s[0] + ox, s[1], s[2] + oz, ...s.slice(3)]));
     d.glows = LampLight.ofChunk(r.lamps, r.glows, ox, oz);
     this.version++;
@@ -640,8 +744,11 @@ export class City {
     d.grills = r.grills;
     d.cafes = r.cafes;
     d.hatches = r.hatches;
+    d.pies = r.pies;
+    d.kiosks = r.kiosks;
     still(d.group);
     c.detail = 'on';
+    this.mark(type, 2);
   }
 
   /** Cars, posts and lights of a piece from afar. The boxes are there until its details are. */
@@ -649,26 +756,33 @@ export class City {
     for (let k = 0; k < lights.length; k += 7) (lights[k] += ox), (lights[k + 2] += oz);
     c.lights = lights;
     c.signals = [];
-    for (const [x, y, z, a, cl, ph, , arm] of signals) {
-      const cs = Math.cos(a), sn = Math.sin(a), one = { x: x + ox, y, z: z + oz, cs, sn, key: cl * 4 + ph };
+    for (const [x, y, z, a, cl, ph, , arm, , ph2 = ph] of signals) {
+      const cs = Math.cos(a), sn = Math.sin(a), one = { x: x + ox, y, z: z + oz, cs, sn, key: lightKey(cl, ph) };
       c.signals.push(one);
-      if (arm) c.signals.push({ ...one, x: one.x - sn * (arm - 0.1), y: y + this.signal.lift, z: one.z + cs * (arm - 0.1) });
+      if (arm) c.signals.push({ ...one, key: lightKey(cl, ph2), x: one.x - sn * (arm - 0.1), y: y + this.signal.lift, z: one.z + cs * (arm - 0.1) });
     }
     const n = boxes.length / 16;
     if (!n) return;
     const mesh = new THREE.InstancedMesh(this.box, this.m.gloss, 0), tint = new Float32Array(n * 3);
     let q = 0;
-    count.forEach((many, kind) => { for (let i = 0; i < many; i++) (AFAR[kind] ?? (ids[i] === COP ? WHITE : paintOf(ids[i]))).toArray(tint, q++ * 3); });
-    const once = (a, n) => new THREE.InstancedBufferAttribute(a, n).onUpload(function () { this.array = null; });
+    count.forEach((many, kind) => { for (let i = 0; i < many; i++) (AFAR[kind] ?? (ids[i] === COP ? WHITE : parkedPaint(ids[i]))).toArray(tint, q++ * 3); });
+    const once = (a, n) => (this.afarLod ? new THREE.InstancedBufferAttribute(a, n) : new THREE.InstancedBufferAttribute(a, n).onUpload(function () { this.array = null; }));
     mesh.instanceMatrix = once(boxes, 16);
     mesh.instanceColor = once(tint, 3);
     mesh.count = n;
     mesh.computeBoundingSphere();
     c.group.add((c.afar = mesh));
+    if (this.afarLod) c.lod.push(this.afarLod.add(mesh, ox, oz, { color: tint }));
+  }
+  afar(c, on) {
+    if (!c.afar) return;
+    c.afar.visible = on;
+    c.afar.away = !on;
+    if (this.afarLod) this.afarLod.dirty = true;
   }
 
   dropDetail(k, c) {
-    if (c.afar) c.afar.visible = true;
+    this.afar(c, true);
     c.group.remove(c.d.group);
     c.d.group.traverse((o) => o.isInstancedMesh && o.dispose());
     for (const drop of c.d.lod) drop();

@@ -9,7 +9,7 @@ export function handy<T>(name: string, ask: () => Promise<T>, or: T, fresh = FRE
       asked = Date.now();
       const mine = (answer = ask().then((is) => void (known = { is }), (e) => console.warn(`[${name}]`, (e as Error).message)).finally(() => { if (answer === mine) answer = null; }));
     }
-    if (answer) await Promise.race([answer, new Promise((ok) => setTimeout(ok, known ? PATIENCE : FIRST))]);
+    if (answer) await Promise.race([answer, new Promise((ok) => void setTimeout(ok, known ? PATIENCE : FIRST).unref())]);
     return known ? known.is : or;
   };
 }

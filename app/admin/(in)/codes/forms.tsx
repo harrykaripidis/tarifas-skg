@@ -1,7 +1,7 @@
 'use client';
 import { useActionState, useState } from 'react';
 import { HOURS, NAME } from '@/src/game/fine.js';
-import { giveCodes } from '../../actions';
+import { giveCodes, leavePasses } from '../../actions';
 
 // lib/codes.ts has the same lists and checks what comes. It cannot be imported here: it brings the database along
 const KINDS = [['friend', 'Φίλος'], ['press', 'Δημοσιογράφος'], ['gift', 'Δώρο'], ['prize', 'Για τον πρώτο που θα τον γράψει'], ['test', 'Δοκιμή']];
@@ -38,4 +38,18 @@ export function Copy({ text, children }: { text: string; children: React.ReactNo
     }
   };
   return <button type="button" className="plain" onClick={copy}>{done ? 'Αντιγράφηκε' : children}</button>;
+}
+/** How many a passenger leaves in a day. */
+export function Leave({ gifts, most }: { gifts: number; most: number }) {
+  const [told, act, busy] = useActionState(leavePasses, null);
+  return (
+    <form className="form" action={act}>
+      <h2>Πάσα από τον Χρήστο</h2>
+      <p className="soft" style={{ maxWidth: '64ch' }}>Ο Χρήστος, ο σπάνιος επιβάτης της Αθήνας, αφήνει στο τέλος της διαδρομής ένα πάσο για 2 ώρες, μία φορά σε κάθε παίκτη και μόνο σε όποιον δεν έχει πάσο εκείνη την ώρα.</p>
+      <label>Πάσα την ημέρα, για όλους μαζί <input type="number" name="gifts" min={0} max={most} required defaultValue={gifts} /></label>
+      <p className="soft">Με 0 δεν δίνει κανένα.</p>
+      <button className="go" disabled={busy}>Αποθήκευση</button>
+      <small className={told?.error ? 'bad' : undefined} role="status">{told?.error || told?.ok}</small>
+    </form>
+  );
 }

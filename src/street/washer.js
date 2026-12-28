@@ -43,7 +43,7 @@ export class Washer extends Seller {
   }
   may() {
     const { fares, clock } = this.g;
-    return !fares.ride?.repair && !may({ ...this.facts, busy: this.engaged, money: fares.money, since: bought.since('washer', clock.now), refused: bought.refused(['glass']), red: fares.red(LONG) });
+    return !this.trades && !may({ ...this.facts, busy: this.engaged, money: fares.money, since: bought.since('washer', clock.now), refused: bought.refused(['glass']), red: fares.red(LONG) });
   }
   /** From the pavement, but to the front of the cab. */
   way(n = this.tries++) {
@@ -73,7 +73,7 @@ export class Washer extends Seller {
     const { fares, cabin: { soap }, sound } = this.g, S = this.step;
     this.t += dt;
     if (S === 'come' || S === 'wash') {
-      const drove = v > 0.9;
+      const drove = this.drives(v);
       if (drove || !playing || /boarding|paying|leaving/.test(fares.state)) {
         if (S === 'wash' && drove) this.say('left'), this.note({ ...this.said, left: true });
         return S === 'come' ? this.miss(drove ? 'drove' : 'other') : this.leave();

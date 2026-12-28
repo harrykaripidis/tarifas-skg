@@ -20,7 +20,7 @@ x-city: &city
   <<: *app
   image: tarifas-city:${CITY:-none} # has a name of its own, which changes only with its files: a new page touches nothing in the city
   # V8 is to clear up the memory rarely, for all cars stand still meanwhile. Not through tsx itself, so that it hears at once when it has to stop
-  command: node --heap-growing-percent=250 --no-memory-reducer --import tsx server/index.ts
+  command: node --heap-growing-percent=120 --no-memory-reducer --import tsx server/index.ts
   # Little while it reads the map, which takes a whole processor for a long time: with much, the web that is online got too little, and for 25 seconds the files of whoever was driving did not come.
   # Once people are sent to it, up.sh gives it more than anybody else: when there is more to do than the processors can, all cabs and cars wait for this one
   cpu_shares: 512
@@ -29,7 +29,7 @@ x-city: &city
 x-thessaloniki: &thessaloniki
   <<: *city
   image: tarifas-town:${TOWN:-none} # `town` in up.sh
-  environment: { <<: *open, CITY_ID: thessaloniki, CITY_PORT: 5181, CITY_QUARTERS: 1 } # its cars in one thread: Athens needs the processors more
+  environment: { <<: *open, CITY_ID: thessaloniki, CITY_PORT: 5181 }
 services:
   caddy:
     image: caddy:2

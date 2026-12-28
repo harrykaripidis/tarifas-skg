@@ -64,6 +64,24 @@ test('where the phone refuses, the address is copied', async () => {
   await over;
   assert.deepEqual([copies, v.friend.firstChild.textContent, v.hud.card], [['http://localhost/r/abc'], 'Αντιγράφηκε', v.card]);
 });
+test('refused on the way out of the whole screen, it asks for the same tap again, which goes at once', async () => {
+  for (const which of ['friend', 'story']) {
+    const v = await opened({ full: true }), over = v[which].onclick();
+    await soon(350);
+    list.no('NotAllowedError');
+    await over;
+    assert.deepEqual([v[which].firstChild.textContent, copies, v.hud.card, v.notes.at(-1)[1].full], ['Πατήστε ξανά', [], v.card, true]);
+    const next = v[which].onclick();
+    assert.equal(asked.length, 2, 'without a wait');
+    list.ok();
+    await next;
+    assert.equal(v.hud.card, null);
+  }
+  const v = await opened(), over = v.friend.onclick();
+  list.no('NotAllowedError');
+  await over;
+  assert.deepEqual(copies, ['http://localhost/r/abc'], 'refused without that: the address');
+});
 test("the phone's own way back closes the page, every time", async () => {
   for (let i = 0; i < 2; i++) {
     const v = await opened();

@@ -10,11 +10,11 @@ class Pool {
     this.who = new Set();
     scene.add(this.p.mesh);
   }
-  /** Rewrites the ones near enough to matter; people here move so little that this runs a few times a second. */
+  /** Rewrites the ones near enough to matter; people here move so little that this runs a few times a second. away: they have left their place, and walk about as somebody else (chestnuts.js, souvlaki.js). */
   lay(x, z, far) {
     let n = 0;
     for (const w of this.who) {
-      if (n >= this.max || w.off || (w.x - x) ** 2 + (w.z - z) ** 2 > far * far) continue;
+      if (n >= this.max || w.away || (w.x - x) ** 2 + (w.z - z) ** 2 > far * far) continue;
       write(this.p, n++, w, w.y - this.drop * w.look.size);
     }
     flush(this.p, n);
@@ -25,7 +25,7 @@ class Pool {
 export class Folk {
   constructor(scene, people, k) {
     this.people = people;
-    const { geometry: g, material: m } = people.pool.mesh;
+    const { geo: g, mesh: { material: m } } = people.pool;
     this.sit = new Pool(scene, posed(g, [[0.62, 0.95, 0.35], [0.5, 1.15, 0.15]], true), m, Math.round(56 * k), SEAT);
     // both hands held up in front: papers, poles, phones
     this.hold = new Pool(scene, posed(g, [[0.55, 1.25, 0.2], [0.55, 1.25, 0.2]]), m, Math.round(44 * k));

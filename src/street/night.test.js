@@ -20,7 +20,7 @@ function street({ hour = 23, seen = false, k = 1, cars = [], hail = [], detail =
     fares: { hail: hail.map((s) => { const [x, z] = on(s, 4.4); return { x, z }; }) }, city: { H: () => 0, version: 1, chunks, around: () => [{ detail }] },
   };
   const st = { g, k, closed: { seen: () => seen }, places: { clear: () => true, cars: () => cars.map((s) => { const [x, z] = on(s, 2.9); return { x, z }; }) }, folk: { add: (_, x, z, y, h, o) => { const w = { ...o, x, z, y }; return folk.add(w), w; }, drop: (w) => folk.delete(w) },
-    things: { put: (name, x, y, z, h, o) => { const t = { name, x, y, z, h, ...o }; return put.add(t), t; }, paint() {}, drop: (t) => put.delete(t) } };
+    things: { spare: (name, x, y, z, h, o) => { const t = { name, x, y, z, h, ...o }; return put.add(t), t; }, paint() {}, drop: (t) => put.delete(t) } };
   const night = new Night(st), go = (secs = 2) => { for (let i = 0; i < secs * 20; i++) (g.people.others.length = 0), night.update(0.05, true); };
   return { night, g, at, q, go, along, put, folk, chunks, n: () => night.here.size };
 }

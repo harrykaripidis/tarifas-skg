@@ -1,17 +1,16 @@
-// Everyday Athens: what stands, sits, sleeps and smokes where. Dressed once per chunk, when its details appear,
+// Everyday life: what stands, sits, sleeps and smokes where. Dressed once per chunk, when its details appear,
 // and gone with them. All positions are tested against walls, trees, street furniture and the carriageway.
 import * as THREE from 'three';
+import { CITY } from '#here';
+import { LOOK } from '#look';
+import { flee, home, leap, low, pose, SHADE } from './cats.js';
 import { SHOUTS } from './lines.js';
 import { LONG } from './rally.js';
+import { ashore, terrace } from './shore.js';
 
 const C = (h) => new THREE.Color(h);
 const FURS = [0xc98a4e, 0x2b2927, 0x9b958b, 0xefe8da, 0x7b6a58, 0xb9a58a, 0x4a4643].map(C), COATS = [0xc8a26a, 0x8a5f3a, 0xe3d2ae, 0x4b3a2c].map(C);
 const CLOTH = [0xe2d9c4, 0xc9b48c, 0x7d2a26, 0x2f5a46, 0xd8cfbb].map(C), SEATS = [0x8a5a32, 0x2c5e7a, 0xd8d2c4, 0x6b2f2a, 0x44584a].map(C);
-
-const CAFES = [[-27, -1201, 6], [568, -335, 5], [-1191, -208, 5], [-795, -139, 6], [720, 1109, 5], [1885, -799, 5], [-338, -466, 4], [-20, -20, 4], [-398, -1950, 5], [-136, -2950, 5], [-2106, -337, 6], [280, -2806, 4], [-1190, -1151, 4], [-676, -548, 3]];
-const HAWKERS = [[79, 1, 'koulouri'], [-610, -984, 'koulouri'], [-795, -139, 'koulouri'], [1078, -79, 'koulouri'], [-162, -535, 'koulouri'], [-398, -1950, 'koulouri'], [2010, -1298, 'koulouri'], [-61, 40, 'brazier'], [-770, -170, 'brazier'], [-300, -430, 'brazier'], [560, -120, 'brazier'], [-580, -960, 'lottery'], [-330, -490, 'lottery'], [-700, -500, 'lottery'], [30, 60, 'lottery'], [-2090, -330, 'brazier']];
-const FLOCKS = [[8, 26, 34], [-12, 14, 22], [-795, -100, 30], [-620, -700, 34], [-610, -984, 24], [-338, -466, 22], [-27, -1190, 24], [-398, -1950, 26], [-676, -548, 16], [-162, -535, 20], [720, 1109, 18], [-1191, -208, 18]];
-const DOGS = [[30, 22], [-20, -30], [-40, -1190], [-330, -470], [-10, 300], [-780, -110], [-1180, -215]];
 
 function random(seed) {
   return () => {
@@ -31,24 +30,18 @@ export class Places {
     this.ticks = new Set();
     this.dishes = new Set();
     this.cats = new Set();
-    // heights of roof and bonnet of the parked cars, for whoever sleeps there
-    const V = street.g.vehicles, ray = new THREE.Raycaster();
-    this.tops = V.geo.map((g) => [-0.25, 1.35].map((x) => {
-      ray.set(new THREE.Vector3(x, 3, 0.12), new THREE.Vector3(0, -1, 0));
-      return [x, 3 - (ray.intersectObject(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })))[0]?.distance ?? 1.6)];
-    }));
   }
 
   // ---------------------------------------------------------------- is there room?
   clear(x, z, r, wall = r) {
     for (const c of this.city.around(x, z, r + 3)) {
-      for (const S of [c.solid, c.d?.spots]) if (S) for (let k = 0; k < S.length; k += 3) if (Math.hypot(S[k] - x, S[k + 1] - z) < S[k + 2] + r) return false;
+      for (const S of [c.solid, c.d?.spots, c.d?.soft]) if (S) for (let k = 0; k < S.length; k += 3) if (Math.hypot(S[k] - x, S[k + 1] - z) < S[k + 2] + r) return false;
       for (const w of c.walls.query(x - wall, z - wall, x + wall, z + wall)) {
         const dx = w[2] - w[0], dz = w[3] - w[1], t = Math.min(Math.max(((x - w[0]) * dx + (z - w[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
         if (Math.hypot(w[0] + dx * t - x, w[1] + dz * t - z) < wall) return false;
       }
     }
-    return Math.hypot(x - 8, z + 7) > 16.5 + r; // the fountain of Syntagma
+    return !LOOK.life.kept.some(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) <= kr + r);
   }
   /** Which ground is here: 0 carriageway, 1 pavement, 2 paved square, 3 grass, 6 water, 8 the slabs of everything else. */
   floor(x, z) {
@@ -87,7 +80,7 @@ export class Places {
     for (const e of streets) {
       if (!e.main || e.cls > 5 || e.len < 14) continue;
       for (let s = 7; s < e.len - 6; s += 4) for (const sgn of [1, -1]) {
-        const [cx, cz, dx, dz] = this.nav.at(e, s, 1), o = sgn * (e.hw + back), x = cx - dz * o, z = cz + dx * o, d = Math.hypot(x - ax, z - az) + e.cls * 5;
+        const [cx, cz, dx, dz] = this.nav.at(e, s, 1), o = sgn * (e.hw + back + (this.nav.beyond(e, sgn)?.[0] || 0)), x = cx - dz * o, z = cz + dx * o, d = Math.hypot(x - ax, z - az) + e.cls * 5;
         if (d > R || d >= bd || taken?.some((t) => Math.hypot(t.x - x, t.z - z) < 14) || !this.clear(x, z, r, r + 0.15) || !this.nav.offRoad(x, z) || !this.paved(x, z)) continue;
         (bd = d), (best = { x, z, h: Math.atan2(-dx * sgn, dz * sgn), e, s, sgn });
       }
@@ -124,7 +117,7 @@ export class Places {
   /** Those who roast chestnuts near enough to be there. */
   get fires() { return [...this.bags.values()].flatMap((b) => (b.fire?.man ? [b.fire] : [])); }
   put(bag, name, x, y, z, h, o) {
-    const t = this.st.things.put(name, x, y, z, h, o);
+    const t = this.st.things.spare(name, x, y, z, h, o);
     if (t) bag.things.push(t);
     return t;
   }
@@ -134,21 +127,29 @@ export class Places {
     return w;
   }
   /** People walk round it and the cab bumps into it. */
-  spot(c, ...xzr) {
-    const S = new Float32Array(c.d.spots.length + xzr.length);
-    S.set(c.d.spots), S.set(xzr, c.d.spots.length);
-    c.d.spots = S;
+  spot(c, ...xzr) { c.d.spots = Float32Array.of(...c.d.spots, ...xzr); }
+  /** People walk round it, and nothing stops a cab there. */
+  soft(c, ...xzr) { c.d.soft = Float32Array.of(...(c.d.soft || []), ...xzr); }
+  /** Is a parked car there? */
+  parked(x, z) {
+    for (const { d } of this.city.around(x, z, 4)) for (let k = 0, S = d?.solid || []; k < S.length; k += 3) {
+      const dx = x - S[k], dz = z - S[k + 1], c = Math.cos(S[k + 2]), s = Math.sin(S[k + 2]);
+      if (Math.abs(dx * c + dz * s) < 2.4 && Math.abs(dz * c - dx * s) < 1.1) return true;
+    }
+    return false;
   }
 
   *dress(c, bag) {
-    const here = (x, z) => Math.floor((x + 4500) / 250) === c.i && Math.floor((z + 6750) / 250) === c.j, r = random(c.i * 977 + c.j * 31), k = this.st.k;
-    for (const [x, z, n] of CAFES) if (here(x, z)) yield* this.cafe(c, bag, x, z, Math.max(2, Math.round(n * k)), r);
+    const here = (x, z) => Math.floor((x - CITY.x0) / 250) === c.i && Math.floor((z - CITY.z0) / 250) === c.j, r = random(c.i * 977 + c.j * 31), k = this.st.k, has = LOOK.life;
+    for (const [x, z, n] of has.cafes) if (here(x, z)) yield* this.cafe(c, bag, x, z, Math.max(2, Math.round(n * k)), r);
+    for (const at of has.terraces || []) if (here(at[0], at[1])) yield* terrace(this, c, bag, at, r);
+    for (const at of has.shore || []) if (here(at[0], at[1])) ashore(this, c, bag, at, r), yield;
     const taken = [];
-    for (const [x, z, kind] of HAWKERS) if (here(x, z)) yield* this.hawker(c, bag, x, z, kind, taken, r);
-    for (const [x, z, n] of FLOCKS) if (here(x, z)) yield* this.flock(bag, x, z, n * k, r);
-    for (const [x, z] of DOGS) if (here(x, z)) yield* this.dog(bag, x, z, r);
-    if (here(-162, -535)) yield* this.march(c, bag, -162, -535);
-    if (here(8, 14) && this.st.december) yield* this.lights(c, bag);
+    for (const [x, z, kind] of has.hawkers) if (here(x, z)) yield* this.hawker(c, bag, x, z, kind, taken, r);
+    for (const [x, z, n] of has.flocks) if (here(x, z)) yield* this.flock(bag, x, z, n * k, r);
+    for (const [x, z] of has.dogs) if (here(x, z)) yield* this.dog(bag, x, z, r);
+    if (has.sleep && here(...has.sleep)) yield* this.march(c, bag, ...has.sleep);
+    if (has.december && here(...has.december.boat) && this.st.december) yield* this.lights(c, bag, has.december);
     yield* this.sleepers(c, bag, r);
     yield* this.balconies(c, bag, r);
   }
@@ -214,7 +215,7 @@ export class Places {
     let wait = 2 + Math.random() * 5;
     this.tick(bag, (dt) => {
       const { car } = this.st.g, d = Math.hypot(car.x - x, car.z - z);
-      if (d < far && !bag.fire?.man?.off && (wait -= dt) < 0) (wait = 11 + Math.random() * 14), this.st.shout(who, 1 - (0.75 * d) / far);
+      if (d < far && !bag.fire?.man?.away && (wait -= dt) < 0) (wait = 11 + Math.random() * 14), this.st.shout(who, 1 - (0.75 * d) / far);
     });
   }
 
@@ -276,9 +277,9 @@ export class Places {
     for (const c of this.city.around(x, z, R)) for (const mesh of c.d?.group.children || []) {
       const kind = mesh.isInstancedMesh ? V.material.indexOf(mesh.material) : -1;
       if (kind < 0) continue;
-      const M = mesh.instanceMatrix.array, o = c.group.position;
+      const M = mesh.userData.src, o = c.group.position;
       for (let k = 0; k < M.length; k += 16) if (Math.hypot(M[k + 12] + o.x - x, M[k + 14] + o.z - z) < R) {
-        p.set(this.tops[kind][0][0], this.tops[kind][0][1], 0).applyMatrix4(m.fromArray(M, k)).add(o);
+        p.set(...V.topsOf(mesh, k / 16)[0], 0).applyMatrix4(m.fromArray(M, k)).add(o);
         yield { x: p.x, y: p.y, z: p.z, h: Math.atan2(M[k + 2], M[k]) };
       }
     }
@@ -287,11 +288,11 @@ export class Places {
   /** Cats: on warm bonnets and roofs, and along the walls. */
   cat(bag, x, y, z, h, lie, tint, size = 1) {
     const plain = tint.r < 0.1 || tint.r > 0.7, s = size * (0.95 + Math.random() * 0.12);
-    const body = this.st.things.put((lie ? 'catLie' : 'catSit') + (plain ? 'Plain' : ''), x, y, z, h, { tint, s, far: 55, blob: [0.5, 0.42] });
-    const u = lie ? 0.165 : 0.078, v = lie ? 0.17 : 0.345;
-    const head = body && this.st.things.put('catHead' + (plain ? 'Plain' : ''), x + Math.cos(h) * u * s, y + v * s, z + Math.sin(h) * u * s, h, { tint, s, far: 55 });
+    const body = this.st.things.spare((lie ? 'catLie' : 'catSit') + (plain ? 'Plain' : ''), x, y, z, h, { tint, s, far: 55, blob: SHADE });
+    const head = body && this.st.things.spare('catHead' + (plain ? 'Plain' : ''), x, y, z, h, { tint, s, far: 55 });
     if (!head) return this.st.things.drop(body), null;
-    const cat = { x, y, z, h, body, head, turn: 0, idle: 0, lie };
+    const cat = { x, y, z, h, p: 0, s, body, head, turn: 0, idle: 0, lie, low: low(y, this.y(x, z)) };
+    pose(cat, this.st.things);
     this.cats.add(cat);
     if (bag) bag.things.push(body, head), bag.cats.push(cat);
     return cat;
@@ -302,10 +303,10 @@ export class Places {
     for (const mesh of c.d.group.children) {
       const kind = mesh.isInstancedMesh ? V.material.indexOf(mesh.material) : -1;
       if (kind < 0) continue;
-      const M = mesh.instanceMatrix.array;
+      const M = mesh.userData.src;
       for (let k = 0; k < M.length; k += 16) {
         if (r() > 0.07 || n > 4) continue;
-        const [lx, ly] = this.tops[kind][r() < 0.45 ? 0 : 1];
+        const [lx, ly] = V.topsOf(mesh, k / 16)[r() < 0.45 ? 0 : 1];
         m.fromArray(M, k);
         p.set(lx + (r() - 0.5) * 0.15, ly, 0.12).applyMatrix4(m).add(c.group.position);
         this.cat(bag, p.x, p.y - 0.006, p.z, r() * 6.28, r() < 0.7, FURS[Math.floor(r() * FURS.length)]);
@@ -320,16 +321,19 @@ export class Places {
       const [cx, cz, dx, dz] = this.nav.at(hit.e, hit.s, 1), g = r() < 0.5 ? 1 : -1, o = g * (hit.e.hw + hit.e.walk - 0.35), px = cx - dz * o, pz = cz + dx * o;
       if (!this.clear(px, pz, 0.35, 0.28) || !this.nav.offRoad(px, pz) || !this.paved(px, pz)) continue;
       this.cat(bag, px, this.y(px, pz), pz, Math.atan2(-dx * g, dz * g) + (r() - 0.5), r() < 0.3, FURS[Math.floor(r() * FURS.length)]);
-      this.spot(c, px, pz, 0.28);
+      this.soft(c, px, pz, 0.28);
       made++;
     }
   }
-  /** Heads turn after the cab when it is close, otherwise to whatever cats look at. */
+  /** Heads turn after the cab when it is close, otherwise to whatever cats look at. Those on the ground leap out of its way. */
   watch(dt) {
     const { car } = this.st.g, T = this.st.things;
     for (const c of this.cats) {
       const dx = car.x - c.x, dz = car.z - c.z, d2 = dx * dx + dz * dz;
-      if (d2 > 2500) continue;
+      if (d2 > 3600 && c.home) home(c, T);
+      if (d2 > 2500 || c.gone) continue;
+      if (c.low && !c.leap && d2 < 900 && Math.abs(car.deck || 0) < 2) flee(c, car, this); // not from a cab on the bridge above
+      if (c.leap) { leap(c, dt, T); continue; }
       let to = c.turn;
       if (c.stare || d2 < 260) to = Math.atan2(dz, dx) - c.h;
       else if ((c.idle -= dt) < 0) (c.idle = 1.5 + Math.random() * 5), (c.look = (Math.random() - 0.5) * 2);
@@ -430,12 +434,12 @@ export class Places {
     bag.march = [x, z];
   }
 
-  // ---------------------------------------------------------------- December in Syntagma
-  *lights(c, bag) {
+  // ---------------------------------------------------------------- December on the main square
+  *lights(c, bag, { boat: [bx0, bz0], box: [west, east, north, south], posts, pairs }) {
     let at = null, bd = 1e9;
-    for (let x = -30; x < 52; x += 2) {
-      for (let z = -34; z < 46; z += 2) {
-        const d = Math.hypot(x - 34, z - 10);
+    for (let x = west; x < east; x += 2) {
+      for (let z = north; z < south; z += 2) {
+        const d = Math.hypot(x - bx0, z - bz0);
         if (d < bd && this.clear(x, z, 3.4, 6) && this.paved(x + 2.4, z + 1) && this.paved(x - 2.4, z - 1)) (bd = d), (at = [x, z]);
       }
       yield;
@@ -448,8 +452,6 @@ export class Places {
       this.shone = true;
     }
     // bulbs from lamp to lamp
-    const posts = [[-42, -15], [-26, -15], [-42, 1], [-26, 1], [38, -15], [54, -15], [38, 1], [54, 1], [-30, -46], [-8, -46], [18, -46], [40, -46], [-30, 32], [-8, 32], [18, 32], [40, 32]];
-    const pairs = [[0, 1], [2, 3], [0, 2], [1, 3], [4, 5], [6, 7], [4, 6], [5, 7], [8, 9], [9, 10], [10, 11], [12, 13], [13, 14], [14, 15], [3, 12], [7, 15], [4, 11], [1, 8]];
     for (const [a, b] of pairs) {
       const [ax, az] = posts[a], [bx, bz] = posts[b], len = Math.hypot(bx - ax, bz - az), y0 = this.y(ax, az) + 3.3, y1 = this.y(bx, bz) + 3.3;
       this.put(bag, 'garland', (ax + bx) / 2, (y0 + y1) / 2, (az + bz) / 2, Math.atan2(bz - az, bx - ax) - Math.PI / 2, { s: [10, 10, len], r: Math.atan2(y0 - y1, len), far: 260 });

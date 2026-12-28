@@ -1,4 +1,4 @@
-// How well the words on the wireless are understood. No real voice is ever kept, so it is measured with made-up lines: a recording of them goes the same way as somebody's words, from the microphone to the text (try_hearing in lib/mcp.ts).
+// How well the words on the wireless are understood. Real voices are kept for 48 hours at most and only for safety (lib/tapes.ts), so it is measured with made-up lines: a recording of them goes the same way as somebody's words, from the microphone to the text (try_hearing in lib/mcp.ts).
 import { Coder, FINE } from '../src/game/adpcm.js';
 import { Refused } from './files';
 import { sheet, wav } from './moderate';

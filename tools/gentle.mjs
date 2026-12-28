@@ -10,9 +10,9 @@ import * as G from './geo.mjs';
 export const STEEPEST = 0.25;
 const BANK = 0.7, AROUND = 8; // how steep the ground beside a street may become for it, unless it was already, and how many cells away it still gives way
 
-const cornersOf = (k, far, nx) => (far ? [k + nx + 1, k + nx, k + 1] : [k, k + 1, k + nx]); // of one half of a cell, see makeHeight: the right angle, its neighbour in x, its neighbour in z
+export const cornersOf = (k, far, nx) => (far ? [k + nx + 1, k + nx, k + 1] : [k, k + 1, k + nx]); // of one half of a cell, see makeHeight: the right angle, its neighbour in x, its neighbour in z
 /** The halves of cells that streets pass over, as cell * 2 + half. streets: [points, half the width]. */
-function under(streets, { x0, z0, nx, nz }) {
+export function under(streets, { x0, z0, nx, nz }) {
   const found = new Set();
   const add = (x, z) => {
     const fx = (x - x0) / G.CELL, fz = (z - z0) / G.CELL, i = Math.floor(fx), j = Math.floor(fz);
@@ -25,10 +25,10 @@ function under(streets, { x0, z0, nx, nz }) {
     }
   return found;
 }
-const slope = (h, [a, b, c]) => Math.hypot(h[b] - h[a], h[c] - h[a]) / G.CELL;
+export const slope = (h, [a, b, c]) => Math.hypot(h[b] - h[a], h[c] - h[a]) / G.CELL;
 
-/** Lowers and raises the ground under the streets that are too steep, and lets the ground beside them follow; returns how many points moved. heights: metres, in whole decimetres, of a sheet (see geo.mjs). still: says which points stay as they are, because they belong to somebody else. */
-export function gentle(heights, streets, { sheet = G.CENTRE, still = () => false, most = STEEPEST } = {}) {
+/** Lowers and raises the ground under the streets that are too steep, and lets the ground beside them follow; returns how many points moved. heights: metres, in whole decimetres, of a sheet (see geo.mjs). still: says which points stay as they are, because they belong to somebody else. rounds: after so many it gives up, where those that stay leave no way. */
+export function gentle(heights, streets, { sheet = G.CENTRE, still = () => false, most = STEEPEST, rounds = 20000 } = {}) {
   const { nx, nz } = sheet, road = under(streets, sheet), h = Float64Array.from(heights), near = new Set(), all = [];
   for (const id of road) {
     if (slope(h, cornersOf(id >> 1, id & 1, nx)) <= most) continue;
@@ -40,7 +40,7 @@ export function gentle(heights, streets, { sheet = G.CENTRE, still = () => false
     const t = cornersOf(id >> 1, id & 1, nx), free = t.filter((k) => !still(k));
     if (free.length) all.push([t, free, road.has(id) ? most - 0.006 : Math.max(BANK, slope(h, t))]); // 0.006: what the rounding may add again
   }
-  for (let round = 0, left = 1; left && round < 20000; round++) {
+  for (let round = 0, left = 1; left && round < rounds; round++) {
     left = 0;
     for (const [t, free, may] of all) {
       const s = slope(h, t);

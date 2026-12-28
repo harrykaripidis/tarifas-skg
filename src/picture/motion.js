@@ -1,10 +1,12 @@
 // How far every point of the street has moved in the picture since the last one: from the camera's own movement for all that stands
 // still, and from their own for cars, riders and people. The rebuilt picture and the blur of movement both need to know.
 import * as THREE from 'three';
+import { LEVEL, LEVELS } from '../level.js';
 import { U } from '../world/materials.js';
 import { half, LIN, pass } from './quad.js';
 
 const movers = new THREE.Scene(), DRAWN = Symbol('drawn');
+const ASKED = !!LEVELS[LEVEL].fine; // whether anybody wants to know (view.js). Until 27 Dec 2026 phones wrote it all down and sent it to the card for nothing
 const now = { value: new THREE.Matrix4() }, was = { value: new THREE.Matrix4() }, tDepth = { value: null };
 movers.matrixWorldAutoUpdate = false;
 
@@ -19,6 +21,7 @@ const material = new THREE.ShaderMaterial({
 
 /** Lets a pool of moving things be followed. before(i, thing) goes with every setMatrixAt(i, m): it notes where the thing was drawn last. */
 export function follow(mesh) {
+  if (!ASKED) return void (mesh.before = () => {});
   const max = mesh.instanceMatrix.count, all = new THREE.InstancedInterleavedBuffer(new Float32Array(max * 16), 16).setUsage(THREE.DynamicDrawUsage);
   for (let k = 0; k < 4; k++) mesh.geometry.setAttribute('w' + k, new THREE.InterleavedBufferAttribute(all, 4, k * 4));
   const twin = new THREE.InstancedMesh(mesh.geometry, material, 0);
@@ -39,6 +42,7 @@ export function follow(mesh) {
 /** The same for what is not in a pool: n parts, each with a place of its own. now(A) writes their matrices into A and gives the geometry,
     or nothing while it is not to be seen. Returns how to stop. */
 export function followParts(n, now) {
+  if (!ASKED) return () => {};
   const A = Array.from({ length: n }, () => new THREE.Matrix4()), B = A.map((m) => m.clone()), own = material.clone();
   Object.assign(own, { uniforms: { ...material.uniforms, A: { value: A }, B: { value: B } } });
   own.vertexShader = `${n > 1 ? 'attribute vec4 skinIndex;' : ''} uniform mat4 A[${n}], B[${n}], now, was; varying vec4 a, b;
@@ -60,10 +64,10 @@ export function followParts(n, now) {
 export class Motion {
   constructor() {
     this.out = half(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    // out.xy: distance moved, in widths and heights of the picture. out.z: metres from the lens
+    // out.xy: distance moved, in widths and heights of the picture. out.z: metres from the lens. out.a: 1 for what can move by itself
     this.still = pass({ tDepth, clip: U.clip, back: { value: new THREE.Matrix4() } }, /* glsl */ `
       uniform sampler2D tDepth; uniform vec2 clip; uniform mat4 back; varying vec2 u; ${LIN}
-      void main(){ float d = texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r; vec4 b = back * vec4(vec3(u, d) * 2. - 1., 1.); gl_FragColor = vec4(u - (b.xy / b.w * .5 + .5), min(lin(d), 6e4), 1.); }`);
+      void main(){ float d = texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r; vec4 b = back * vec4(vec3(u, d) * 2. - 1., 1.); gl_FragColor = vec4(u - (b.xy / b.w * .5 + .5), min(lin(d), 6e4), 0.); }`);
   }
   setSize(w, h) {
     this.out.setSize(w, h);

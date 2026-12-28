@@ -27,6 +27,7 @@ const LOOKS = `
 `;
 const TURNS = 300, STUCK = 600; // milliseconds that a phone gets to turn back upright once the page no longer fills the screen, and after which nobody waits for it to say so
 const MEANT = 700; // milliseconds on the gas that close a page which is still busy
+class Again extends Error {} // the same tap once more will do
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 let looks, now = null; // the page that is there
 /** The phone's own way back closes the page, and not the game. The step in the history stays for the next page: to take it out would come too late for one that opens at once. */
@@ -55,14 +56,16 @@ export function lay(hud, { head, says, alt, shape, todo }, note) {
     },
     /** what: for the phone's own list of apps and people. On Android it does not go together with a page that fills the screen: both who pressed there on 24 Dec 2026 had to leave the game, 7 and 15 seconds
         later. So the page gets smaller first, and larger again once this one is closed: before that the next tap would be spent on it, and the list wants a tap of its own. Some phones never say how it
-        went. Nothing waits for that: one touch and we are back. */
+        went. Nothing waits for that: one touch and we are back. On 26 Dec 2026 Chrome refused
+        two of the four who came out of the whole screen for it, and nobody else; why, we don't know. One of them tapped once more, with the page small already, and it went: so we ask for that. */
     async hand(what) {
-      if (document.fullscreenElement) {
+      const full = !!document.fullscreenElement;
+      if (full) {
         narrow = true;
         await Promise.race([document.exitFullscreen().catch(() => {}), nap(STUCK)]);
         await nap(TURNS);
       }
-      const from = performance.now(), back = () => (card.away = false), told = (how) => (back(), note('handed', { how, secs: Math.round((performance.now() - from) / 100) / 10 }));
+      const from = performance.now(), back = () => (card.away = false), told = (how) => (back(), note('handed', { how, secs: Math.round((performance.now() - from) / 100) / 10, ...(full && { full }) }));
       if (hud.card === card) card.away = true;
       addEventListener('pointerdown', back, { once: true, capture: true });
       try {
@@ -70,7 +73,7 @@ export function lay(hud, { head, says, alt, shape, todo }, note) {
         told('sent');
       } catch (err) {
         told(err.name === 'AbortError' ? 'shut' : err.name);
-        throw err;
+        throw full && err.name === 'NotAllowedError' ? new Again() : err;
       } finally {
         removeEventListener('pointerdown', back, { capture: true });
       }
@@ -95,7 +98,7 @@ export function lay(hud, { head, says, alt, shape, todo }, note) {
     b.disabled = true;
     b.onclick = async () => {
       note('sent', id);
-      const done = await act().catch((err) => (err.name === 'AbortError' ? '' : 'Δεν έγινε. Δοκιμάστε αλλιώς.')); // closed the phone's own list
+      const done = await act().catch((err) => (err.name === 'AbortError' ? '' : err instanceof Again ? 'Πατήστε ξανά' : 'Δεν έγινε. Δοκιμάστε αλλιώς.')); // the first: closed the phone's own list
       if (!done) return;
       text.textContent = done;
       setTimeout(() => (text.textContent = label), 2500);
@@ -131,7 +134,7 @@ export async function receipt(hud, { ride, line }, note) {
   const copied = async () => ((await copy(link)) ? 'Αντιγράφηκε' : (prompt('Ο σύνδεσμος:', link), ''));
   const post = (at, what) => async () => void open(`${at}?${new URLSearchParams(what())}`, '_blank', 'noopener');
   const story = () => card.hand({ files: [tall] }).then(() => card.close('sent'));
-  const friend = () => card.hand({ text, url: link }).then(() => card.close('sent'), (err) => (err.name === 'AbortError' ? '' : copied())); // closed the list, or there was none
+  const friend = () => card.hand({ text, url: link }).then(() => card.close('sent'), (err) => (err.name === 'AbortError' || err instanceof Again ? Promise.reject(err) : copied())); // closed the list, or there was none
   const card = lay(hud, {
     head: 'Στείλτε την σε φίλο', says: 'Όποιος έχει τον σύνδεσμο βλέπει αυτή την εικόνα και τίποτε άλλο.', alt: 'Η απόδειξη της κούρσας', shape: '1200 / 630',
     todo: TOUCH

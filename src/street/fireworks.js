@@ -1,13 +1,14 @@
-// The turn of the year over the Acropolis and Lycabettus. Which shell goes up when, and what it becomes, is a list in season.js: from the city's
+// The turn of the year over the city: in Athens over the Acropolis and Lycabettus. Which shell goes up when, and what it becomes, is a list in season.js: from the city's
 // clock everybody sees the same ones at the same moment. All of them are one batch of points that the card moves by itself; the page only says how
 // old each shell is. The first salvo falls into the late afternoon, so it leaves coloured smoke; at night there is hardly any of it.
 import * as THREE from 'three';
-import { aloft, KINDS, SHELLS, until } from '../game/season.js';
+import { LOOK } from '#look';
+import { aloft, KINDS, shells, until } from '../game/season.js';
 import { EYES } from '../picture/quad.js';
 import { U } from '../world/materials.js';
 
 const SLOTS = 32, SOUND = 343; // shells at once, at most; metres a second
-const LAST = SHELLS.at(-1).at + 20;
+const SHELLS = shells(LOOK.life.rockets), LAST = SHELLS.at(-1).at + 20;
 
 export class Fireworks {
   constructor(street) {
@@ -47,7 +48,7 @@ export class Fireworks {
           } else if (F.w < 0.) { // on the way up: a spark with a short tail
             float t = 1. + (F.w - info.y * .3) / T.w; t = clamp(t, 0., 1.);
             p = mix(F.xyz, T.xyz, 1. - (1. - t) * (1. - t)) + d * .5;
-            lit = info.w < .05 && F.w > -T.w ? (1. - info.y) * 1.4 : 0.; size = 1.8;
+            lit = info.w < .05 && F.w > -T.w ? (1. - info.y) * .3 : 0.; size = 1.8; // a dozen of them lie on one another
             vC = vec4(vec3(1., .74, .4), 0.);
           } else {
             float speed = .86 + .14 * w, k = 1.5, g = 9.;
@@ -63,6 +64,8 @@ export class Fireworks {
             if (kind == 4.) c = mix(c, vec3(1., .95, .8), .8 * smoothstep(.7, 1.1, F.w) * step(.6, w));
             vC = vec4(mix(c, vec3(1.), .8 * smoothstep(.2, 0., F.w)), 0.);
             size = 1.9 + .8 * w + 5. * smoothstep(.12, 0., F.w);
+            // at first all of them are on one spot, a thousand lights in one: each is dimmer until they are apart, or the eye closes to that corner and a dark box stands round the burst (squint in view.js)
+            float apart = 1. - exp(-k * F.w); lit *= clamp(apart * apart * 6., .004, 1.);
           }
           vec4 v = viewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * v;
@@ -91,7 +94,7 @@ export class Fireworks {
     if (now < -12 || now > LAST) return void (this.mesh.visible &&= this.st.frame < 4);
     if (playing && now > 0 && !this.noted) (this.noted = true), this.g.record.note('fireworks');
     this.hear(now);
-    const up = aloft(now), { from, to, hue, hue2 } = this.uni, set = (v, a, w) => v.set(a[0], a[1], a[2], w);
+    const up = aloft(SHELLS, now), { from, to, hue, hue2 } = this.uni, set = (v, a, w) => v.set(a[0], a[1], a[2], w);
     for (const v of from.value) v.w = -99;
     for (const s of up) {
       const i = s.n % SLOTS;

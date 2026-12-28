@@ -7,9 +7,10 @@ import { U } from '../world/materials.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { ZEBRA } from '../game/nav.js';
 import { dressed, quarter, theirs } from '../world/quarters.js';
-import { LEAN } from '../level.js';
+import { KEEN, LEAN, SMALL } from '../level.js';
 import { Passenger } from '../cab/passenger.js';
 import { far, near, posed, SEAT } from './body.js';
+import { together } from './together.js';
 
 const pick = (a, r = Math.random) => a[Math.floor(r() * a.length)];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -129,7 +130,7 @@ export function pool(geo, mat, max, rings = CLOSE | MIDDLE, outside = true) {
   mesh.customDepthMaterial = shade;
   mesh.count = 0;
   if (outside) follow(mesh);
-  return { mesh, a };
+  return { mesh, a, geo: g, send: together(mesh, { instanceMatrix: mesh.instanceMatrix, ...a }, SMALL) };
 }
 const _g = pose({}, []), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _l = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(0, 0, 1);
 /** A colour in one number: a card takes no more than sixteen values for each point, and legs need some of them. */
@@ -152,11 +153,10 @@ export function write(pl, i, p, y) {
 export function flush(pl, n) {
   pl.mesh.count = n;
   pl.mesh.visible = n > 0;
-  pl.mesh.instanceMatrix.needsUpdate = true;
-  for (const k in pl.a) pl.a[k].needsUpdate = true;
+  if (n) pl.send(n);
 }
 
-const DETAILED = LEAN ? 17 : 30; // metres: whoever is further away is a simpler figure
+const DETAILED = LEAN ? 17 : 30 * KEEN; // metres: whoever is further away is a simpler figure
 export class People {
   constructor(scene, mats, city, nav, count) {
     Object.assign(this, { city, nav, count });
@@ -176,7 +176,7 @@ export class People {
       s.uniforms.uTime = { value: 0 };
       shader(s);
     };
-    this.rider = pool(posed(this.pool.mesh.geometry, [[0.62, 0.95, 0.35], [0.5, 1.15, 0.15]], true), mat, 1, 0, false);
+    this.rider = pool(posed(this.pool.geo, [[0.62, 0.95, 0.35], [0.5, 1.15, 0.15]], true), mat, 1, 0, false);
     casts(this.rider.mesh, 0);
     cabin.add(this.rider.mesh);
     this.passenger = new Passenger(cabin);
@@ -193,9 +193,9 @@ export class People {
     return e.sides[sgn > 0 ? 0 : 1];
   }
   /** A point on that pavement; lane 0 is by the kerb, 1 by the houses. */
-  spot(e, sgn, s, lane, shy = 0) {
-    const P = this.path(e, sgn), [x, z, dx, dz] = this.nav.at(e, s, 1);
-    const o = sgn * (e.hw + Math.min(P[3] + 0.35, Math.max(P[2] - 0.1, P[2] + (P[3] - P[2]) * lane + shy)));
+  spot(e, sgn, s, lane, shy = 0, P = this.nav.beyond(e, sgn) || this.path(e, sgn)) {
+    const near = P.at(-2), far = P.at(-1), [x, z, dx, dz] = this.nav.at(e, s, 1);
+    const o = sgn * (e.hw + Math.min(far + 0.35, Math.max(near - 0.1, near + (far - near) * lane + shy)));
     return [x - dz * o, z + dx * o, dx, dz];
   }
   /** Standing room at the kerb near a place on a street, for people waiting for a cab. */
@@ -211,7 +211,7 @@ export class People {
         if (!this.path(e, sgn)) turned = -1;
       }
     }
-    const P = this.path(e, sgn * turned), q = this.spot(e, sgn * turned, Math.min(Math.max(s, P[0] + 0.5), P[1] - 0.5), P[3] > P[2] ? Math.min(1, Math.max(0, (extra - 0.38) / (P[3] - P[2]))) : 0);
+    const P = this.path(e, sgn * turned), q = this.spot(e, sgn * turned, Math.min(Math.max(s, P[0] + 0.5), P[1] - 0.5), P[3] > P[2] ? Math.min(1, Math.max(0, (extra - 0.38) / (P[3] - P[2]))) : 0, 0, P);
     return [q[0], q[1], q[2] * turned, q[3] * turned];
   }
 
@@ -325,7 +325,7 @@ export class People {
     for (const r of p.link.roads) {
       const from = r.from / 1.3, till = (r.to + 0.6) / 1.3;
       if (r.sig) {
-        if ([0, from, till].some((s) => nav.signal(r.e, r.node === r.e.b ? 1 : -1, t + s) !== 2)) return false;
+        if (![0, from, till].every((s) => nav.walk(r.e, r.node === r.e.b ? 1 : -1, t + s))) return false;
         continue;
       }
       const [mx, mz] = nav.at(r.e, r.s, 1), hurry = p.wait > 9;
@@ -378,6 +378,7 @@ export class People {
     this.cab = player;
     const c = Math.cos(player.h), s = Math.sin(player.h);
     this.near = [...this.city.around(player.x, player.z, 60)];
+    const stands = Math.abs(player.v) < 1 && this.nav.offRoad(player.x, player.z); // on the pavement: at a petrol station, say, whose pumps are right behind it
     for (let i = W.length - 1; i >= 0; i--) {
       const p = W[i];
       const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
@@ -433,15 +434,17 @@ export class People {
           const l = (x - tx) * px + (z - tz) * pz, need = r + 0.36;
           if (Math.abs(l) < need) { const w = l > 0 ? l - need : l + need; if (Math.abs(w) > Math.abs(want)) want = w; }
         };
-        for (const c of this.near) for (const S of [c.solid, c.d?.spots]) if (S) for (let k = 0; k < S.length; k += 3) if (Math.abs(S[k] - p.x) < 3.2 && Math.abs(S[k + 1] - p.z) < 3.2) dodge(S[k], S[k + 1], S[k + 2]);
+        for (const c of this.near) for (const S of [c.solid, c.d?.spots, c.d?.soft]) if (S) for (let k = 0; k < S.length; k += 3) if (Math.abs(S[k] - p.x) < 3.2 && Math.abs(S[k + 1] - p.z) < 3.2) dodge(S[k], S[k + 1], S[k + 2]);
         for (const o of this.others) if (Math.abs(o.x - p.x) < 3.2 && Math.abs(o.z - p.z) < 3.2) dodge(o.x, o.z, 0.45);
         for (const o of W) if (o !== p && Math.abs(o.x - p.x) < 2.4 && Math.abs(o.z - p.z) < 2.4) dodge(o.x, o.z, 0.2), (slow = Math.min(slow, this.behind(p, o, fx, fz)));
+        if (stands) { const f = -dx * fx - dz * fz, l = (player.x - tx) * px + (player.z - tz) * pz; if (f > 0 && f < 4.4 && Math.abs(l) < 1.35 + 1.35 * Math.abs(c * px + s * pz)) this.enter(p, p.e, p.sgn, p.s, -p.dir); } // nobody walks through it
         p.shy += (Math.max(-1.2, Math.min(1.2, want)) - p.shy) * Math.min(1, dt * 3);
         [tx, tz] = this.spot(p.e, p.sgn, p.s, p.lane, p.shy);
       }
       // jump clear of the cab
       const u = dx * c + dz * s, w = -dx * s + dz * c;
       const fast = Math.abs(player.v);
+      if (stands && Math.abs(w) < 1.2 && Math.abs(u) < 2.7) { const k = (Math.sign(w) || 1) * dt * 3; (p.x -= s * k), (p.z += c * k); }
       if (Math.abs(w) < 1.75 && u * Math.sign(player.v || 1) > -2.6 && Math.abs(u) < 3 + fast * 0.75 && fast > 1) {
         const k = Math.sign(w) || 1;
         p.dodge = 0.9;

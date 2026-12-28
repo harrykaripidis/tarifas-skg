@@ -8,7 +8,7 @@ import { inPublic, whole } from './whole.mjs';
 
 const { small: BOX } = CITY;
 /** How the coast goes on beyond the last square, on the map: metres to the south for each to the west, and [x, z] from the southern edge. */
-const { west, south } = { athens: { west: -0.3, south: [33_000, 60_000] }, thessaloniki: { west: 0.35, south: [0, 700] } }[CITY.id];
+const { west, south } = { athens: { west: -0.1, south: [33_000, 60_000] }, thessaloniki: { west: 0.35, south: [0, 700] } }[CITY.id];
 const LINE = 9; // where a street keeps its points
 const SEA = 7; // in cover.bin
 const metres = (flat) => Array.from({ length: flat.length / 2 }, (_, i) => [flat[i * 2] / 10, flat[i * 2 + 1] / 10]);
@@ -66,8 +66,9 @@ function rings(is, nx, nz, least) {
 }
 
 const cover = readFileSync(inPublic(`${CITY.south ? 'south' : 'map'}/cover.bin`)), into = (v, n) => Math.min(Math.max(v, 0), n - 1), { nx: NX, nz: NZ, x0: WEST, z0: NORTH } = COAST;
-/** Is this the sea? Beyond the edges it goes on as it is there. */
-const wet = (i, j) => cover[into(j, NZ) * NX + into(i, NX)] === SEA;
+/** Is this the sea? Beyond the edges it goes on as it is there, but the moles of a port at the western edge do not go on as strips of land. */
+const wet = (i, j) => (i < 0 ? shore >= 0 && j >= shore : cover[into(j, NZ) * NX + into(i, NX)] === SEA);
+const shore = Array.from({ length: NZ }, (_, j) => wet(0, j)).indexOf(true);
 /** The sea for the maps in the game and in /admin, in metres: [x, z, x, z, ...] for each ring, and the holes in it are islands and moles. */
 function sea() {
   const OUT = 60_000; // one more square all around, and that one is large

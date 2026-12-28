@@ -1,5 +1,5 @@
 // What a street seller has at a red light, as it is once it is in the cab: a scented tree at the mirror, a magnet on the taximeter, and company for the dog under the rear window (back.js).
-// And a paper cone of chestnuts from the street, which gets emptier with every passenger who takes one.
+// And a paper cone of chestnuts from the street, which gets emptier with every passenger who takes one. The potato is from us, for whoever we give it to.
 // Fetched by own.js for those who have bought any of it. All of it wears the shaders the cab has already, so nothing has to be compiled for it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -118,6 +118,84 @@ function nuts() {
   return all;
 }
 
+// ---------------------------------------------------------------- the potato
+const SPUD = { h: 0.082, r: 0.029 };
+const LIME = '#c9ee1c', SILVER = '#c3c8cb', NAVY = '#131b33', GOLD = '#d2a33a';
+/** Where its skin is. a: how far round, 0 is the middle of the face; t: how high, from 0 to 1; off: how far outside, for what it wears. */
+function spud(a, t, off = 0) {
+  const c = 2 * t - 1, r = (SPUD.r * (1.04 - 0.13 * t) + 0.0011 * Math.sin(2 * a + 5 * t) + 0.0008 * Math.sin(3 * a - 7 * t)) * Math.max(0, 1 - Math.abs(c) ** 2.5) ** 0.5 + off;
+  return [Math.sin(a) * r + 0.003 * Math.sin(3 * t), t * SPUD.h + off * c, Math.cos(a) * r * 0.9];
+}
+/** A cloth or a skin on it: from the height `from(a)` to `to(a)`. Its picture goes once round, with the face in the middle, and from the foot to the top. */
+function round(from, to, off, nu = 48, nv = 28) {
+  const g = new THREE.PlaneGeometry(1, 1, nu, nv), { position: p, uv } = g.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const a = (uv.getX(i) - 0.5) * 2 * Math.PI, t = from(a) + (to(a) - from(a)) * uv.getY(i);
+    p.setXYZ(i, ...spud(a, t, off)), uv.setY(i, t);
+  }
+  g.computeVertexNormals();
+  const { normal: n } = g.attributes;
+  for (let j = 0; j <= nv; j++) { // no seam at the back
+    const l = j * (nu + 1), r = l + nu, v = new THREE.Vector3(n.getX(l) + n.getX(r), n.getY(l) + n.getY(r), n.getZ(l) + n.getZ(r)).normalize();
+    n.setXYZ(l, ...v), n.setXYZ(r, ...v);
+  }
+  return g;
+}
+/** Bored, with a moustache, a driver's cap and the vest that has to be in every car. Nobody sells it. */
+function potato() {
+  const all = new THREE.Group(), body = new THREE.Group(), W = 1024, H = 512, X = (a) => (a / (2 * Math.PI) + 0.5) * W, Y = (t) => (1 - t) * H;
+  all.add(body);
+  const skin = canvas(W, H), { g } = skin;
+  g.fillStyle = '#c99f62', g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 420; i++) { // blotches and pores, always the same ones
+    const x = (i * 379) % W, y = (i * 211 + ((i * i) % 97)) % H, big = i % 6 === 0;
+    g.fillStyle = big ? (i % 4 ? 'rgba(226,190,128,.22)' : 'rgba(140,98,50,.16)') : 'rgba(92,60,28,.5)';
+    g.beginPath(), g.ellipse(x, y, big ? 26 + (i % 19) : 1.6 + (i % 3) * 0.8, big ? 15 + (i % 11) : 1.4, i, 0, 7), g.fill();
+  }
+  g.strokeStyle = 'rgba(96,62,30,.75)', g.lineWidth = 4, g.lineCap = 'round';
+  for (const [a, t] of [[1.05, 0.62], [-1.2, 0.7], [2.3, 0.6], [-2.4, 0.75]]) g.beginPath(), g.arc(X(a), Y(t), 11, 0.3, 2.6), g.stroke(); // its eyes, as a potato has them
+  g.lineWidth = 6, g.strokeStyle = '#7a4a2c', g.beginPath(), g.moveTo(X(-0.17), Y(0.475)), g.quadraticCurveTo(X(0.02), Y(0.485), X(0.2), Y(0.462)), g.stroke(); // the mouth: not impressed
+  mesh(round(() => 0, () => 1, 0), stuff({ map: skin.t, roughness: 0.78, specularIntensity: 0.5 }), body);
+
+  const white = stuff({ color: 0xf4f1e8, roughness: 0.2, clearcoat: 0.7 }), black = stuff({ color: 0x0d0b0a, roughness: 0.25, clearcoat: 0.6 }), lid = stuff({ color: 0xb98c52, roughness: 0.75 }), hair = stuff({ color: 0x24170f, roughness: 0.85 });
+  const on = (a, t, off) => new THREE.Vector3(...spud(a, t, off));
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Group();
+    eye.position.copy(on(s * 0.36, 0.655, -0.0022)), (eye.rotation.y = s * 0.2);
+    mesh(new THREE.SphereGeometry(0.0066, 20, 14), white, eye, false);
+    mesh(new THREE.SphereGeometry(0.0033, 14, 10).scale(1, 1, 0.45).translate(-0.0014, -0.0008, 0.0059), black, eye, false); // both look at the driver
+    mesh(new THREE.SphereGeometry(0.0072, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(0.32), lid, eye, false); // half shut: it has been on since six
+    mesh(puff(0.0078, 0.0017, 0.0022, 1, 1, 16, 10).rotateZ(-s * 0.16).translate(0, 0.0094, 0.0038), hair, eye, false);
+    body.add(eye);
+    mesh(puff(0.0088, 0.0031, 0.003, 1, 1, 18, 10).rotateZ(-s * 0.3).rotateY(s * 0.28).translate(...on(s * 0.26, 0.525, 0.0012)), hair, body, false); // half a moustache
+  }
+  mesh(puff(0.0042, 0.0046, 0.0044, 1, 1, 16, 12).translate(...on(0, 0.592, 0.0014)), stuff({ color: 0xc08e52, roughness: 0.7 }), body, false);
+
+  const vest = canvas(W, H), v = vest.g;
+  v.fillStyle = LIME, v.fillRect(0, 0, W, H);
+  v.fillStyle = SILVER, v.fillRect(0, Y(0.31), W, 24), v.fillRect(0, Y(0.2), W, 24);
+  v.fillStyle = '#7f9a10', v.fillRect(X(0) - 2, 0, 4, H); // the zip
+  const neck = (a) => 0.36 + 0.11 * THREE.MathUtils.smoothstep(Math.abs(a), 0.05, 0.95);
+  const cloth = stuff({ map: vest.t, roughness: 0.6, side: THREE.DoubleSide });
+  mesh(round(() => 0.07, neck, 0.0016, 64, 12), cloth, body);
+
+  const cap = new THREE.Group(), of = (l) => new THREE.LatheGeometry(l.map(([x, y]) => new THREE.Vector2(x, y)), 36), navy = stuff({ color: NAVY, roughness: 0.8 }), gold = stuff({ color: GOLD, metalness: 0.9, roughness: 0.3 });
+  cap.position.set(...spud(0, 0.795).map((n, k) => (k === 1 ? n : k ? 0 : 0.0022))), cap.rotation.set(-0.1, 0, -0.13);
+  mesh(of([[0.0243, 0], [0.0249, 0.0085], [0.0325, 0.0175], [0.0322, 0.0196], [0.026, 0.0226], [0.012, 0.0242], [0, 0.0245]]).scale(1, 1, 0.95), navy, cap);
+  mesh(of([[0.0251, 0.0058], [0.0256, 0.0064], [0.0258, 0.0078], [0.0253, 0.0086]]).scale(1, 1, 0.95), gold, cap, false);
+  const peak = new THREE.RingGeometry(0.0236, 0.0375, 32, 4, Math.PI * 1.17, Math.PI * 0.66), { position: q } = peak.attributes;
+  for (let i = 0; i < q.count; i++) { // as wide as the cap at both ends, and it falls towards its edge
+    const x = q.getX(i), y = q.getY(i), r = Math.hypot(x, y), far = ((r - 0.0236) / 0.0139) * Math.max(0, Math.sin((Math.atan2(-y, x) / Math.PI - 0.17) / 0.66 * Math.PI)) ** 0.6, w = 0.0236 + far * 0.0139;
+    q.setXYZ(i, (x / r) * w, 0.0012 - far * 0.0058, (-y / r) * w * 0.95);
+  }
+  peak.computeVertexNormals();
+  mesh(peak, stuff({ color: 0x0b0c10, roughness: 0.12, clearcoat: 1, side: THREE.DoubleSide }), cap);
+  mesh(puff(0.0046, 0.0046, 0.0014, 1, 1, 18, 10).rotateX(-0.6).translate(0, 0.0132, 0.0278), gold, cap, false);
+  body.add(cap);
+  Object.assign(all.userData, { body });
+  return all;
+}
+
 // ---------------------------------------------------------------- where it goes
 /** x: ahead, y: up, z: to the right of the middle of the cab; turn: towards the driver, lean: back. up: on a phone held upright, which sees less to the right. */
 const BEHIND = { at: [0.705, 1.03, 0.025], turn: 0.2, lean: 0.05 }; // stuck behind the taximeter, next to the magnet
@@ -126,17 +204,20 @@ const PLACE = {
   magnet: { at: [0.6665, 1.0075, -0.055], turn: 0.34, lean: 0.12 }, // on top of the taximeter
   dog: { at: [0.742, 0.905, 0.25], turn: 0.55, up: { at: [0.635, 0.906, -0.183], turn: 0.2 } }, // to the right of the icon, or between the dials and the taximeter
   nuts: TOUCH ? BEHIND : { at: [0.476, 0.868, 0.062], turn: 0.3, lean: -0.25, up: BEHIND }, // its tip between the slats of a vent, to the right of the driver's arm. On a phone the pedals are there
+  potato: { at: [0.725, 0.903, 0.24], turn: 0.4, up: { at: [0.64, 0.904, -0.183], turn: 0.2 } }, // where the dog would be. fine.js makes room for it as well
+  beside: { at: [0.725, 0.903, 0.45], turn: 0.55, up: { at: [0.76, 0.955, 0.03], turn: 0.25 } }, // and where it goes if there is a dog: on a phone it looks over the taximeter
 };
 
 export class Trinkets {
   constructor(cabin, view) {
-    Object.assign(this, { cabin, view, made: {}, up: cabin.camera.aspect < 1 });
+    Object.assign(this, { cabin, view, made: {}, up: cabin.camera.aspect < 1, dog: bought.has.has('dog') });
     this.swing = { a: 0, va: 0, b: 0, vb: 0, w: 0, vw: 0 }; // the tree: forward, sideways, and round its string
     this.nod = { a: 0, va: 0, b: 0, vb: 0 }; // the head: up and down, and to the sides
+    this.rock = { a: 0, va: 0, b: 0, vb: 0 }; // the potato, on its round foot: forward, and sideways
   }
   /** Makes one of them and hands it to the card. It is seen once `update` says so. */
   async make(id) {
-    const { cabin } = this, thing = id === 'dog' ? await inSteps(dog()) : { tree, magnet, nuts }[id](cabin.mat), g = new THREE.Group();
+    const { cabin } = this, thing = id === 'dog' ? await inSteps(dog()) : { tree, magnet, nuts, potato }[id](cabin.mat), g = new THREE.Group();
     g.add(thing);
     this.put(id, g);
     thing.visible = false;
@@ -147,15 +228,15 @@ export class Trinkets {
   }
   /** Where it is seen: that depends on how the picture is held. */
   put(id, g) {
-    const { at, turn, lean = 0 } = (this.up && PLACE[id].up) || PLACE[id];
+    const place = PLACE[id === 'potato' && this.dog ? 'beside' : id], { at, turn, lean = 0 } = (this.up && place.up) || place;
     g.position.set(...at);
     g.userData.turn = FACE - turn + (id === 'dog' ? -Math.PI / 2 : 0); // it looks where the others have their right side
     g.children[0].rotation.set(-lean, g.userData.turn, 0, 'YXZ');
   }
   update(dt, car, has) {
-    const { tree, magnet, dog, nuts } = this.made, d = Math.min(dt, 0.033), { swing: S, nod: N, cabin } = this, { accel, lateral } = car;
-    const up = cabin.camera.aspect < 1, turned = up !== this.up;
-    this.up = up;
+    const { tree, magnet, dog, nuts, potato } = this.made, d = Math.min(dt, 0.033), { swing: S, nod: N, cabin } = this, { accel, lateral } = car;
+    const up = cabin.camera.aspect < 1, pet = has.has('dog'), turned = up !== this.up || pet !== this.dog;
+    (this.up = up), (this.dog = pet);
     for (const [id, g] of Object.entries(this.made)) (g.children[0].visible = has.has(id)), turned && this.put(id, g);
     if (tree) {
       // lighter than the beads next to it: it swings faster, and turns on its string
@@ -181,6 +262,13 @@ export class Trinkets {
       N.va += (-N.a * 150 - N.va * 2.2 + accel * 7.5 - (springs?.push || 0) * 5 + shake) * d, (N.a = clamp(N.a + N.va * d, -0.55, 0.4));
       N.vb += (-N.b * 110 - N.vb * 2.2 - lateral * 5) * d, (N.b = clamp(N.b + N.vb * d, -0.5, 0.5));
       dog.children[0].userData.head.rotation.set(N.b * 0.5, N.b, N.a);
+    }
+    if (potato) {
+      // it leans forward when the cab brakes and out of every bend, and stands up again by itself
+      const R = this.rock, { body } = potato.children[0].userData, bump = (Math.random() - 0.5) * Math.min(Math.abs(car.v), 14) * 0.25;
+      R.va += (-R.a * 130 - R.va * 3 + accel * 2.6 + bump) * d, (R.a = clamp(R.a + R.va * d, -0.2, 0.2));
+      R.vb += (-R.b * 130 - R.vb * 3 + lateral * 2.6) * d, (R.b = clamp(R.b + R.vb * d, -0.22, 0.22));
+      body.rotation.set(R.a, 0, R.b);
     }
   }
 }

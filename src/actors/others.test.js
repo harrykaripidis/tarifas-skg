@@ -72,6 +72,15 @@ test('a horn is heard once, and somebody who leaves fades away', () => {
   o.update(0.3, US), (left = o.near.length), o.update(0.4, US), o.update(0.1, US);
   assert.deepEqual([left, o.near.length], [1, 0]);
 });
+test('an open palm is seen once, and not from somebody who has been muted', () => {
+  const seen = [], o = new Others(new Clock(() => 0, 1000), { len: 4.6 }), cab = (n, f) => [n, 0, 0, 0, 0, f, 0];
+  o.onPalm = (c) => seen.push(c.licence);
+  o.hear({ now: 1000, cabs: [cab(2, 0), cab(3, 0)] });
+  o.mute(3), o.mute(99);
+  for (const [t, f] of [[1100, 32], [1200, 33], [1300, 1], [1400, 32]]) o.hear({ now: t, cabs: [cab(2, f), cab(3, f)] });
+  assert.deepEqual(seen, [2, 2]);
+  assert.equal(FLAG.palm & (FLAG.fine - 1), FLAG.palm, 'the city passes it on');
+});
 test('a list of those nearby says nothing about the others, a whole one does', () => {
   const o = new Others(new Clock(() => 0, 1000), { len: 4.6 }), far = [3, 2000, 0, 0, 0, 0, 0], close = [2, 50, 0, 0, 0, 0, 0], there = () => (o.update(0.4, US), o.update(0.4, US), [...o.all.keys()]);
   o.hear({ now: 1000, cabs: [close, far] });
@@ -84,14 +93,21 @@ test('every page has the same hour and the same weather, and it rains now and th
   assert.equal(hourAt(Date.UTC(2026, 11, 22, 17)), 17); // seven in the evening in Athens
   assert.equal(hourAt(Date.UTC(2026, 11, 22, 17, 5)), 23); // five minutes later it is night
   assert.equal(hourAt(Date.UTC(2026, 11, 22, 17, 20)), 17);
-  let wet = 0, n = 0, dry = 0, longest = 0;
+  assert.equal(hourAt(Date.UTC(2027, 0, 1, 18, 45)), 18); // since 27 December a day takes three times as long: a quarter of an hour later it is midnight
+  assert.equal(hourAt(Date.UTC(2027, 0, 1, 19)), 0);
+  let wet = 0, n = 0, dry = 0, longest = 0, showers = 0;
+  const days = Array(7).fill(0);
   for (let t = 0; t < 7 * 86400; t += 10, n++) {
     const { cover, rain } = skyAt(Date.UTC(2026, 11, 22) + t * 1000);
     assert.ok(cover >= 0 && cover <= 1 && rain >= 0 && rain <= 1);
+    if (rain && dry) showers++;
+    if (rain) days[Math.floor(t / 86400)] += 10 / 86400;
     rain ? (wet++, (dry = 0)) : (longest = Math.max(longest, (dry += 10)));
   }
-  assert.ok(wet / n > 0.1 && wet / n < 0.18, `rains ${wet / n}`);
-  assert.ok(longest < 40 * 60, `${longest / 60} minutes dry`);
+  assert.ok(wet / n > 0.04 && wet / n < 0.052, `rains ${wet / n}`);
+  assert.ok(days.every((d) => d > 0.04 && d < 0.052), `rains ${days}`); // as much on one day as on another
+  assert.ok(longest < 70 * 60, `${longest / 60} minutes dry`);
+  assert.ok((wet * 10) / showers > 2 * 60, `${(wet * 10) / showers} seconds of rain at a time`); // seldom, but not just a few drops
 });
 test('the clock is set by whatever came quickest, and never runs backwards', () => {
   let ms = 0, was = 0;

@@ -6,9 +6,10 @@ import { rows } from './db';
 export type Live = { n: number; cabs: [x: number, z: number][] };
 
 /** A shift reports every half minute; whoever has not for longer than that has left or is not touching anything. */
+export const HERE = sql`seen_at > now() - interval '75 seconds'`;
 export async function live(city: string = FIRST): Promise<Live> {
   const l = await rows<{ x: number | null; z: number | null }>(sql`
-    select distinct on (player_id) x, z from sessions where city = ${city} and seen_at > now() - interval '75 seconds' order by player_id, seen_at desc`);
+    select distinct on (player_id) x, z from sessions where city = ${city} and ${HERE} order by player_id, seen_at desc`);
   return { n: l.length, cabs: l.flatMap(({ x, z }): Live['cabs'] => (x === null || z === null ? [] : [[x, z]])) };
 }
 

@@ -18,10 +18,10 @@ let preferred = 0;
 const UA = 'map-fetch/1.0';
 const RELATION = 1370736;
 // Bounding box of the municipality, padded by ~150 m.
-const BBOX = SOUTH ? { s: 37.8450, w: 23.6100, n: 37.9700, e: 23.7920 } : { s: 37.9475, w: 23.6855, n: 38.0342, e: 23.7920 };
+const BBOX = SOUTH ? { s: 37.8450, w: 23.6010, n: 37.9700, e: 23.7920 } : { s: 37.9475, w: 23.6855, n: 38.0342, e: 23.7920 };
 // [box, tiles across, tiles down]. In the south two of them: today's map fills the corner between.
 const PARTS = SOUTH
-  ? [['w', { s: 37.9180, w: 23.6100, n: 37.9700, e: 23.6880 }, 3, 2], ['s', { s: 37.8450, w: 23.6880, n: 37.9500, e: 23.7920 }, 4, 5]]
+  ? [['w', { s: 37.9180, w: 23.6010, n: 37.9700, e: 23.6880 }, 3, 2], ['s', { s: 37.8450, w: 23.6880, n: 37.9500, e: 23.7920 }, 4, 5]]
   : [['', BBOX, 4, 4]];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

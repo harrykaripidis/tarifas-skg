@@ -3,13 +3,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Driver, Id } from '@/lib/city';
+import type { AtRank, Driver, Id } from '@/lib/city';
 import type { Done } from '@/lib/stats';
 import { MAP } from '@/src/cities/load.js';
 import { NAME } from '@/src/game/fine.js';
 import { FIRST, remember } from '@/src/cities/signs.js';
 import { send, stand } from '@/src/game/sent.js';
 import type { Overview } from '@/src/ui/overview.js';
+import { Only, useEdits } from '../only';
 import { Acts, Who } from '../player';
 import { at, euro, n1 } from '../say';
 
@@ -37,7 +38,7 @@ const Plate = ({ t }: { t: Driver }) => <i className={'plate' + (t.idle || t.awa
 
 /** From here an admin drives, in another tab. The place goes along in the browser, not in the address: a link that starts somewhere else would soon be everybody's. */
 const Go = ({ city, spot, children, plain }: { city: Id; spot: Spot | null; children: string; plain?: boolean }) =>
-  spot ? <a className={plain ? 'plain' : 'go'} href={city === FIRST ? '/' : `/admin/in/${city}?drive`} target="_blank" title="Ανοίγει το παιχνίδι σε άλλη καρτέλα. Χρειάζεστε ελεύθερη άδεια ή κωδικό, όπως όλοι." onClick={() => (send(spot, city), remember(city))}>{children}</a> : <p className="soft">Εδώ κοντά δεν υπάρχει ανοιχτός δρόμος για να ξεκινήσετε.</p>;
+  !useEdits() ? null : spot ? <a className={plain ? 'plain' : 'go'} href={city === FIRST ? '/' : `/admin/in/${city}?drive`} target="_blank" title="Ανοίγει το παιχνίδι σε άλλη καρτέλα. Χρειάζεστε ελεύθερη άδεια ή κωδικό, όπως όλοι." onClick={() => (send(spot, city), remember(city))}>{children}</a> : <p className="soft">Εδώ κοντά δεν υπάρχει ανοιχτός δρόμος για να ξεκινήσετε.</p>;
 
 /** Whether they have paid. Who drives for nothing and never has gets no sign. */
 const Signs = ({ d: { bought, pass } }: { d: Cabbie }) => (
@@ -51,7 +52,10 @@ const Signs = ({ d: { bought, pass } }: { d: Cabbie }) => (
 const lasts = (pass: Cabbie['pass'], paid: boolean) => (pass ? [!pass.paid && `${pass.kind}${pass.name ? `: ${pass.name}` : ''}`, `πάσο ως ${at(pass.until, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}`] : [paid && 'με κωδικό']);
 
 const Rest = ({ children }: { children: (string | false | null | undefined)[] }) => { const all = children.filter(Boolean).join(' · '); return all && <p className="soft small">{all[0].toUpperCase() + all.slice(1)}</p>; };
-const Said = ({ id }: { id: string }) => <Link href={`/admin/wireless?player=${id}#log`}>Τι έχει πει στον ασύρματο</Link>;
+const Said = ({ id }: { id: string }) => <Link href={`/admin/wireless/said?player=${id}#log`}>Τι έχει πει στον ασύρματο</Link>;
+
+/** The city whose map this page has loaded. There is only one for each page (src/here/page.js): with another one on top of it the sea of one city would lie over the streets of the other. */
+let mine: Id | null = null;
 
 /** Everything that goes on in the city right now, on the map of the game, and beside it everybody who drives. What is picked, on either of them, is blue on both, and its line in the list opens: there is what one can do about it. drivers: who they are, as the server last said; the map asks more often where they are. */
 export function City({ city, drivers, radio }: { city: Id; drivers: Cabbie[]; radio: boolean }) {
@@ -62,12 +66,13 @@ export function City({ city, drivers, radio }: { city: Id; drivers: Cabbie[]; ra
   for (const d of drivers) known.current.add(d.id);
 
   useEffect(() => {
+    if ((mine ??= city) !== city) return location.reload(); // from one city to the next, also with the browser's own buttons: Next has kept the page
     let gone = false, t: ReturnType<typeof setInterval>;
     async function look() {
       if (document.hidden || !map.current) return;
-      const res = await fetch('/admin/cabs').catch(() => null); // no line for a moment: the last picture stays
+      const res = await fetch(`/admin/cabs?city=${city}`).catch(() => null); // no line for a moment: the last picture stays
       if (!res?.ok || gone) return;
-      const news: { now: number; taxis: Driver[] | null } = await res.json(), first = !map.current.taxis.size;
+      const news: { now: number; taxis: Driver[] | null; ranks?: AtRank[] } = await res.json(), first = !map.current.taxis.size;
       if (news.taxis) map.current.hear(news);
       if (first && !map.current.picked) map.current.everybody();
       setSaid(news.taxis);
@@ -93,7 +98,7 @@ export function City({ city, drivers, radio }: { city: Id; drivers: Cabbie[]; ra
       box.current?.replaceChildren();
       setState('');
     };
-  }, [router]);
+  }, [router, city]);
 
   /** Somebody has picked something on the map. */
   function choose(what: Picked) {
@@ -138,7 +143,7 @@ export function City({ city, drivers, radio }: { city: Id; drivers: Cabbie[]; ra
   const shown = taxis.filter((t) => String(t.licence).startsWith(asked)).sort((a, b) => +(String(b.licence) === asked) - +(String(a.licence) === asked) || a.since - b.since), found = asked && shown[0]?.id; // whoever has been driving the longest first, and before them the one with just this number
   const m = map.current;
   if (m) (m.picked = picked), (m.mouse = mouse || found || null);
-  const time = m?.now || 0, events: Event[] = m?.events || [], info = new Map(drivers.map((d) => [d.id, d])), driving = taxis.filter((d) => !d.idle && !d.away).length, payers = drivers.filter((d) => d.bought).length;
+  const time = m?.now || 0, events: Event[] = m?.events || [], checks = m?.checks.length || 0, info = new Map(drivers.map((d) => [d.id, d])), driving = taxis.filter((d) => !d.idle && !d.away).length, payers = drivers.filter((d) => d.bought).length;
   const street = (t: Driver) => (!t.at ? 'Μόλις ξεκινάει' : (m && m.street(...t.at)) || 'Στον δρόμο');
   const taxi = on ? taxis.find((d) => d.id === on) : null, event = picked?.event !== undefined ? events.find((e) => e.id === picked.event) : null;
   const move = (e: KeyboardEvent) => { // up and down in the list
@@ -241,7 +246,8 @@ export function City({ city, drivers, radio }: { city: Id; drivers: Cabbie[]; ra
           <li><i className="shut" />Κλειστός δρόμος</li>
           <li><i className="crowd" />Πορεία</li>
           <li><i className="tram" />Τραμ</li>
-          {m && <li className="soft">Στην πόλη είναι {clock(m.hour)}{m.rains && ' και βρέχει'}. Πατήστε όπου θέλετε στον χάρτη για να οδηγήσετε από εκεί.</li>}
+          {checks > 0 && <li><i className="check" />Αλκοτέστ, {checks} τώρα</li>}
+          {m && <li className="soft">Στην πόλη είναι {clock(m.hour)}{m.rains && ' και βρέχει'}.<Only> Πατήστε όπου θέλετε στον χάρτη για να οδηγήσετε από εκεί.</Only></li>}
         </ul>
       </footer>
     </section>

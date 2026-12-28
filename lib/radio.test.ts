@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import BOOK from '../public/voices/voices.json';
+import { fresh } from './fresh';
 
 // a database of its own, in memory
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
 const { db } = await import('./db'), { players } = await import('../db/schema'), { address, aired, daily, drop, keep, KEPT, lastBreak, length, radioAdverts, recording, spots, turnOn, wasHeard, wasOpened, wentOut } = await import('./radio');
 
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
 });
 /** 128 kbit at 44100: 417 bytes, 26 milliseconds each. */
 const mp3 = (secs: number, fill = 0) => Buffer.concat(Array.from({ length: Math.round((secs * 44100) / 1152) }, () => Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0]), Buffer.alloc(413, fill)])));
@@ -61,6 +61,16 @@ test('it is changed with or without another recording, and its address goes with
   assert.notEqual(a.hash, hash);
   assert.deepEqual([a.on, a.gain], [true, 8]); // a page can send any number
   assert.match((await keep({ id: 'nobody', name: 'Άλλη' }))!, /πια/);
+});
+test('one can be for a single city, whose city server alone knows of it, and it stays so until somebody says otherwise', async () => {
+  const [{ id, name, city }] = await radioAdverts(), where = async () => (await Promise.all([spots(), spots('thessaloniki')])).map((l) => l.length);
+  assert.deepEqual([city, await where()], [null, [1, 1]]); // as those from before there was a choice
+  assert.match((await keep({ id, name, city: 'atlantis' }))!, /πόλη/);
+  assert.equal(await keep({ id, name, city: 'thessaloniki' }), null);
+  assert.equal(await keep({ id, name }), null); // another name, for example
+  assert.deepEqual([(await radioAdverts())[0].city, await where()], ['thessaloniki', [0, 1]]);
+  assert.equal(await keep({ id, name, city: null }), null);
+  assert.deepEqual([(await radioAdverts())[0].city, await where()], [null, [1, 1]]);
 });
 test('everybody who heard it to the end counts once each time, and the city server reads when it last went out', async () => {
   const d = await db(), [a, b, stranger] = ['a', 'b', 'c'].map((c) => `${c.repeat(8)}-0000-4000-8000-000000000000`), [{ id }] = await radioAdverts(), at = Date.now() - 100_000;

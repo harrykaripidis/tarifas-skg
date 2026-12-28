@@ -1,0 +1,1 @@
+ALTER TABLE "talks" ADD COLUMN "back" timestamp with time zone;

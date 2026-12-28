@@ -1,5 +1,6 @@
 // The trains of the old line, grey with a green band, in its stations in the open. src/game/train.js says when.
 import * as THREE from 'three';
+import { LOOK } from '#look';
 import { CAR, CARS, train } from '../game/train.js';
 import { SMALL } from '../level.js';
 import { Build, Frame, IRON, PLAIN, SHEET } from './build.js';
@@ -46,7 +47,8 @@ export class Trains {
         x: o.mid[n & ~1], z: o.mid[(n & ~1) + 1] };
     });
     const M = new THREE.Matrix4();
-    this.kinds = [['', 0], ['ΠΕΙΡΑΙΑΣ', 1], ['ΠΕΙΡΑΙΑΣ', -1], ['ΚΗΦΙΣΙΑ', 1], ['ΚΗΦΙΣΙΑ', -1]].map(([to, end]) => {
+    const ends = LOOK.metro.ends; // none where all of it is under the ground
+    this.kinds = (ends.length ? [['', 0], ...ends.flatMap((to) => [[to, 1], [to, -1]])] : []).map(([to, end]) => {
       const m = new THREE.InstancedMesh(car(end, to, cell), mat, 2 * CARS);
       (m.count = 0), (m.visible = false), (m.frustumCulled = false), casts(m, SMALL ? 0 : CLOSE).receiveShadow = true;
       for (let i = 0; i < 2 * CARS; i++) m.setMatrixAt(i, M);
@@ -56,12 +58,12 @@ export class Trains {
     });
     this.M = M;
   }
-  /** t: the time all of town goes by. */
+  /** t: the time all of town goes by. still: they are on strike (src/street/walkout.js). */
   update(x, z, t) {
     let o = null, d = SEEN;
     for (const s of this.stations) { const far = Math.hypot(s.x - x, s.z - z); if (far < d) (d = far), (o = s); }
     for (const m of this.kinds) m.count = 0;
-    if (o) for (const way of [1, -1]) {
+    if (o && !this.still) for (const way of [1, -1]) {
       const long = o.s1 - o.s0, a = train(o.at, way, long, t);
       if (a) for (let i = 0; i < CARS; i++) this.put(o, way, a.s - (i + 0.5) * CAR, i === 0 ? 1 : i === CARS - 1 ? -1 : 0, (o.cars ??= Array.from({ length: 2 * CARS }, () => ({})))[way > 0 ? i : CARS + i]);
     }

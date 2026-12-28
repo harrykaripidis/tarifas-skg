@@ -3,13 +3,13 @@
 // the roof and the mirror. So there is always one that can be seen from there as well, mostly across the junction.
 const DEG = 180 / Math.PI;
 export const HEAD = 2.95; // metres from the pavement to the middle of the lights
-const EYES = { back: 2.54, up: 1.2, left: 0.37 }; // of the driver, from the front bumper: EYE in src/cab/cabin.js
+export const EYES = { back: 2.54, up: 1.2, left: 0.37 }; // of the driver, from the front bumper: EYE in src/cab/cabin.js
 
-/** Is something in sight from the driver's seat, looking straight on? Metres from the eyes: ahead, to the right, up. */
-export function inSight(ahead, right, up) {
+/** Is something in sight from the driver's seat, looking straight on? Metres from the eyes: ahead, to the right, up. slack: degrees more on every side, for what is only just in sight. */
+export function inSight(ahead, right, up, slack = 0) {
   const side = Math.atan2(right, ahead) * DEG, high = Math.atan2(up, Math.hypot(ahead, right)) * DEG;
-  if (ahead < 4 || side < -15 || side > 25.5) return false; // the pillar, and the beads that hang from the mirror
-  return high < (side < 17.5 ? 20 : 8.5); // the roof; on the right the mirror is lower
+  if (ahead < 4 || side < -15 - slack || side > 25.5 + slack * 2) return false; // the pillar, and the beads that hang from the mirror
+  return high < (side < 17.5 ? 20 : 8.5) + slack; // the roof; on the right the mirror is lower
 }
 
 /** stops: from Nav.lights(), with `pts`: the way from where one enters the street to the junction, `lanes`: metres from the middle of the

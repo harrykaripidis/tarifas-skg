@@ -1,34 +1,35 @@
 // What the lit panels of the bus shelters advertise, unless /admin says otherwise. None of it exists. Each is drawn 512 wide and 789 high, the shape of the panel.
 export const W = 512, H = 789;
-const SANS = '"Helvetica Neue", Roboto, Arial, sans-serif', COND = '"Helvetica Neue", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
+const SANS = '"Helvetica Neue", Roboto, Arial, sans-serif';
+export const COND = '"Helvetica Neue", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
 
 /** One line, as large as asked or as fits. */
-function put(g, text, x, y, size, color, { font = SANS, weight = 700, wide = W - 56, align = 'center' } = {}) {
+export function put(g, text, x, y, size, color, { font = SANS, weight = 700, wide = W - 56, align = 'center' } = {}) {
   g.textAlign = align;
   do g.font = `${weight} ${size}px ${font}`;
   while (g.measureText(text).width > wide && size-- > 12);
   g.fillStyle = color;
   g.fillText(text, x, y);
 }
-const box = (g, x, y, w, h, color, r = 0) => {
+export const box = (g, x, y, w, h, color, r = 0) => {
   g.fillStyle = color;
   g.beginPath();
   g.roundRect(x, y, w, h, r);
   g.fill();
 };
-const disc = (g, x, y, r, color) => {
+export const disc = (g, x, y, r, color) => {
   g.fillStyle = color;
   g.beginPath();
   g.arc(x, y, r, 0, 7);
   g.fill();
 };
-const shade = (g, ...stops) => {
+export const shade = (g, ...stops) => {
   const s = g.createLinearGradient(0, 0, 0, H);
   for (const [at, c] of stops) s.addColorStop(at, c);
   g.fillStyle = s;
   g.fillRect(0, 0, W, H);
 };
-const shape = (g, color, ...pts) => {
+export const shape = (g, color, ...pts) => {
   g.fillStyle = color;
   g.beginPath();
   pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
@@ -360,7 +361,7 @@ export const LIMIT = 400_000;
 /** The bus stops with a shelter, which is where the panels are. They are numbered street by street, from 0 (tools/stops.mjs). */
 export const SHELTERS = 913;
 /** Those of the southern suburbs have numbers of their own (tools/build-map.mjs): the first one, and how many. They take their places among those of the centre, so what follows holds for them too. */
-export const SOUTHERN = [4000, 788];
+export const SOUTHERN = [4000, 793];
 export const ALL = SHELTERS + SOUTHERN[1];
 /** Every shelter has a place among all of them, n * STEP % SHELTERS, far from those of its neighbours, so that a percentage is spread over the whole city. No common divisor, or two would have the same place. */
 export const STEP = 565;

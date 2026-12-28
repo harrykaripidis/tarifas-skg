@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import type Stripe from 'stripe';
+import { fresh } from './fresh';
 
 // a database of its own, in memory, and keys that are none
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
@@ -8,8 +9,7 @@ const { db } = await import('./db'), { checkout, claim, grant, hear, revoke, sal
 const { default: S } = await import('stripe');
 
 before(async () => {
-  const { migrate } = await import('drizzle-orm/pglite/migrator');
-  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await fresh();
 });
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', HOUR = 3600_000;
 const paid = (n: number, who = A, more = {}) => ({ id: `cs_test_somepayment${n}`, payment_status: 'paid', client_reference_id: who, metadata: { what: 'tarifas-24h' }, amount_total: 200, payment_intent: `pi_${n}`, ...more }) as unknown as Stripe.Checkout.Session;
@@ -46,25 +46,31 @@ const till = (not: (p: Stripe.Checkout.SessionCreateParams) => Error | false = (
 const PASS = { hours: 4, cents: 120, fine: false }, URL = { url: 'https://checkout.stripe.com/x' }, no = (message: string) => new S.errors.StripeInvalidRequestError({ message, type: 'invalid_request_error' });
 test('the page at Stripe has our name and picture, and there is one all the same if Stripe does not take them', async () => {
   const good = till(), bad = till((p) => !!p.branding_settings && no('no branding here')), cut = till(() => new S.errors.StripeConnectionError({ message: 'gone', type: 'api_error' }));
-  assert.deepEqual(await checkout(A, PASS, false, good.at), URL);
+  assert.deepEqual(await checkout(A, PASS, false, undefined, good.at), URL);
   assert.match(good.asked[0].branding_settings!.display_name!, /^Ταρίφας/);
-  assert.deepEqual(await checkout(A, PASS, false, bad.at), URL);
+  assert.deepEqual(await checkout(A, PASS, false, undefined, bad.at), URL);
   const { branding_settings: _, expires_at: __, ...rest } = good.asked[0], { expires_at: ___, ...plain } = bad.asked[1];
   assert.deepEqual([bad.asked.length, plain], [2, rest]);
-  await assert.rejects(checkout(A, PASS, false, cut.at));
+  await assert.rejects(checkout(A, PASS, false, undefined, cut.at));
   assert.equal(cut.asked.length, 1, 'the line is cut: asking twice does not help');
+});
+test('whoever pays comes back to the city where they were', async () => {
+  const { asked, at } = till();
+  await checkout(A, PASS, false, undefined, at), await checkout(A, PASS, false, 'thessaloniki', at);
+  const [athens, other] = asked.map((p) => [p.success_url!, p.cancel_url!].map((u) => decodeURI(u).replace(/^https?:\/\/[^/]+/, '')));
+  assert.deepEqual([athens, other], [['/?pay={CHECKOUT_SESSION_ID}', '/'], ['/thessaloniki?pay={CHECKOUT_SESSION_ID}', '/thessaloniki']]);
 });
 test('whoever pays on a page of ours stays there, and without the key for it, or if Stripe says no, there is still the page at Stripe', async () => {
   const good = till(), bad = till((p) => !!p.ui_mode && no('not with Managed Payments'));
-  assert.deepEqual(await checkout(A, PASS, true, good.at), URL, 'there is no key');
+  assert.deepEqual(await checkout(A, PASS, true, undefined, good.at), URL, 'there is no key');
   process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_abc';
-  assert.deepEqual(await checkout(A, PASS, false, good.at), URL, 'an old page, that does not know how');
-  assert.deepEqual(await checkout(A, PASS, true, good.at), { id: 'cs_test_1', secret: 'cs_test_1_secret_x', key: 'pk_test_abc' });
+  assert.deepEqual(await checkout(A, PASS, false, undefined, good.at), URL, 'an old page, that does not know how');
+  assert.deepEqual(await checkout(A, PASS, true, undefined, good.at), { id: 'cs_test_1', secret: 'cs_test_1_secret_x', key: 'pk_test_abc' });
   const { ui_mode, redirect_on_completion, return_url, success_url, cancel_url, branding_settings: { icon, display_name } = {} } = good.asked[2];
   assert.deepEqual([icon, display_name], [undefined, good.asked[1].branding_settings!.display_name], 'our name, and no picture: Stripe refuses it there');
   assert.deepEqual([ui_mode, redirect_on_completion, success_url, cancel_url], ['embedded_page', 'if_required', undefined, undefined]);
   assert.match(return_url!, /\?pay=\{CHECKOUT_SESSION_ID\}$/); // a card whose bank wants a page of its own comes back like before
-  assert.deepEqual(await checkout(A, PASS, true, bad.at), URL);
+  assert.deepEqual(await checkout(A, PASS, true, undefined, bad.at), URL);
   assert.deepEqual(bad.asked.map((p) => [!!p.ui_mode, !!p.branding_settings]), [[true, true], [true, false], [false, true]]);
   for (const wrong of ['sk_test_none', 'rk_test_abc', 'pk_live_abc', 'whsec_none', '']) assert.equal(shown(wrong), '', 'nothing else gets out: ' + wrong);
   delete process.env.STRIPE_PUBLISHABLE_KEY;
