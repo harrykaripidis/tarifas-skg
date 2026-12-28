@@ -113,7 +113,19 @@ function Stop-AllChildren {
 }
 
 function Invoke-Stop {
+  $ts = $null
+  $cmd = Get-Command tailscale -ErrorAction SilentlyContinue
+  if ($cmd) { $ts = $cmd.Source } elseif (Test-Path -LiteralPath 'C:\Program Files\Tailscale\tailscale.exe') { $ts = 'C:\Program Files\Tailscale\tailscale.exe' }
+  $funnelOn = $false
+  if ($ts) { try { $funnelOn = ((& $ts funnel status 2>&1 | Out-String) -match 'Funnel on') } catch {} }
+  $stopFunnel = {
+    if ($funnelOn) {
+      try { & $ts funnel reset *> $null } catch {}
+      Say 'Turned off the Tailscale Funnel (the public link no longer answers).' 'Green'
+    }
+  }
   if (-not (Test-Path -LiteralPath $RunFile)) {
+    & $stopFunnel
     Say "No friends session is recorded as running." 'Yellow'
     return
   }
@@ -129,6 +141,7 @@ function Invoke-Stop {
       $killed++
     }
   }
+  & $stopFunnel
   Say "Stopped $killed friends-mode process(es)." 'Green'
 }
 
