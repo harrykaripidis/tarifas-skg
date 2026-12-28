@@ -19,3 +19,6 @@ public/packed
 public/pieces
 public/*/pieces
 __pycache__
+# friends mode: downloaded cloudflared.exe, tunnel known_hosts, logs
+friends/.cache
+friends/.logs

@@ -143,7 +143,7 @@ export default {
   tended: (x, z) => x > -45 && x < 80 && z > -45 && z < 80,
   peaks: [['Επταπύργιο', ...at(1810, -1300)], ['Άγιος Δημήτριος', ...at(618, -681)], ['Τούμπα', ...at(3100, 2100)], ['Πανόραμα', ...at(7600, 4900)], ['Σέιχ Σου', ...at(3700, 0)]],
   /** Olympus stands far away, and everybody knows its outline: tools/hills.mjs. */
-  ridges: 0.0025,
+  ridges: 0.004,
   // the same places, said the same way, as `places` in src/cities/thessaloniki/talk.js
   famous: [
     ['Λευκός Πύργος', '', 'στον Λευκό Πύργο', 'the White Tower'],
@@ -326,3 +326,4 @@ export default {
   ],
   landmarks: LANDMARKS,
 };
+

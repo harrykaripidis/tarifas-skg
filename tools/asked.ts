@@ -87,6 +87,7 @@ export async function asked(): Promise<Line[]> {
   for (const l of nav.places.landmarks.filter(goes)) {
     if (OWN?.skip.includes(l[0])) continue;
     const [street] = called(nav.names[l[3]]), text = named(asksPlace(l[0], street));
+    if (OWN && !HAD.has(text)) continue; // a new landmark without a recording is not asked for
     names.set(text, line(text, read(named(asksPlace(kind(said(l[0]), l[2]), STREET[street] ?? street))), PAIRS[by(l[0]) % 2]));
   }
 
@@ -96,6 +97,7 @@ export async function asked(): Promise<Line[]> {
     const [street] = nav.names[name], at = town(nav.towns?.[t], x / 10, z / 10)?.[1], south = t !== undefined;
     if (!/^\d{1,3}$/.test(no) || !/^[Α-ΩΆΈΉΊΌΎΏα-ωάέήίόύώϊϋΐΰ ]{4,}$/.test(street) || !street.split(' ').every((w: string) => w.length < 4 || /[άέήίόύώΐΰΆΈΉΊΌΎΏ]/.test(w)) || /^(Πλατεία|Παράδρομος) /.test(street) || (south && !at) || (here && !(here.has(e) && nav.edges[e].name === name))) continue; // names that no voice reads right, and those that need another word before them
     const text = named(asksDoor(street, no, at));
+    if (OWN && !HAD.has(text)) continue; // a new address without a recording is not asked for
     doors.set(text, doors.has(text) ? null : { text, big: nav.edges[e].cls < 4, south }); // two of the same name: nobody would know which
   }
   const all = [...doors.values()].filter((d) => d !== null).map((d) => [by(d.text), d] as const).sort((a, b) => a[0] - b[0]).map((r) => r[1]), some = new Map<string, string>();

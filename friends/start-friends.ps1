@@ -1,0 +1,596 @@
+#requires -Version 5.1
+<#
+  Tarifas Thessaloniki - Friends mode (free multiplayer over the internet)
+
+  Starts everything on this PC:
+    - the web app            (Next.js, 127.0.0.1:5180, its own PGlite DB in .data\db)
+    - the Thessaloniki city  (127.0.0.1:5191, its own PGlite DB in .data\city-db)
+    - a small local proxy    (127.0.0.1:8080): /city* -> city server, everything else -> web app
+    - a free public tunnel   (Cloudflare quick tunnel via cloudflared.exe, or serveo.net over SSH as fallback)
+
+  and prints one https link to send to friends. No accounts, no paid plans. Keep the window open while
+  playing; press Ctrl+C to stop everything. Run with -Stop to clean up a previous session whose window was
+  closed by force.
+
+  Examples:
+    start-friends.bat                          (auto: Cloudflare quick tunnel; serveo.net if Cloudflare DNS is slow)
+    start-friends.bat -Tunnel serveo           (force serveo.net over SSH - starts in seconds)
+    start-friends.bat -Tunnel cloudflared      (force Cloudflare quick tunnel, wait as long as needed)
+    start-friends.bat -Tunnel none             (local only: http://localhost:8080/thessaloniki)
+    start-friends.bat -NoOpen                  (do not open the browser automatically)
+    start-friends.bat -Stop                    (stop a leftover session)
+#>
+[CmdletBinding()]
+param(
+  [int]$ProxyPort = 8080,
+  [int]$WebPort = 5180,
+  [int]$CityPort = 5191,
+  [ValidateSet('auto', 'cloudflared', 'serveo', 'none')]
+  [string]$Tunnel = 'auto',
+  [int]$TunnelWait = 45,
+  [int]$Licences = 0,
+  [switch]$NoTunnel,
+  [switch]$NoOpen,
+  [switch]$SkipCheck,
+  [switch]$Stop
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+$FriendsDir = $PSScriptRoot
+$Root = Split-Path -Parent $FriendsDir
+$CacheDir = Join-Path $FriendsDir '.cache'
+$LogDir = Join-Path $FriendsDir '.logs'
+$RunFile = Join-Path $CacheDir 'run.json'
+$CloudflaredExe = Join-Path $CacheDir 'cloudflared.exe'
+$CloudflaredUrl = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe'
+$Launcher = Join-Path $FriendsDir 'with-env.mjs'
+$Selftest = Join-Path $FriendsDir 'selftest.mjs'
+
+Set-Location -LiteralPath $Root
+New-Item -ItemType Directory -Force -Path $CacheDir, $LogDir | Out-Null
+
+$script:Children = New-Object System.Collections.Generic.List[hashtable]
+
+function Say([string]$Message, [string]$Color = 'Gray') { Write-Host $Message -ForegroundColor $Color }
+function Step([string]$Message) { Write-Host "==> $Message" -ForegroundColor Cyan }
+
+function Test-PortBusy([int]$Port) {
+  foreach ($addr in @('127.0.0.1', '::1')) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+      $task = $client.ConnectAsync($addr, $Port)
+      if ($task.Wait(300) -and $client.Connected) { return $true }
+    } catch {
+    } finally {
+      try { $client.Close() } catch {}
+    }
+  }
+  return $false
+}
+
+function Save-RunState {
+  $pids = [ordered]@{}
+  foreach ($c in $script:Children) {
+    if ($c.Process -and -not $c.Process.HasExited) { $pids[$c.Name] = $c.Process.Id }
+  }
+  $state = [ordered]@{ startedAt = (Get-Date).ToString('o'); root = $Root; pids = $pids }
+  try { $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $RunFile -Encoding UTF8 } catch {}
+}
+
+function Stop-ChildProcess($child) {
+  if (-not $child) { return }
+  try { [void]$script:Children.Remove($child) } catch {}
+  $p = $child.Process
+  if ($p) {
+    $exited = $false
+    try { $exited = $p.HasExited } catch { $exited = $true }
+    if (-not $exited) {
+      try { & taskkill.exe /PID $p.Id /T /F *> $null } catch {}
+      try { if (-not $p.HasExited) { & taskkill.exe /PID $p.Id /T /F *> $null } } catch {}
+      try { $null = $p.WaitForExit(3000) } catch {}
+    }
+  }
+  Save-RunState
+}
+
+function Stop-AllChildren {
+  for ($i = $script:Children.Count - 1; $i -ge 0; $i--) {
+    $child = $script:Children[$i]
+    $p = $child.Process
+    if ($p) {
+      $exited = $false
+      try { $exited = $p.HasExited } catch { $exited = $true }
+      if (-not $exited) {
+        try { & taskkill.exe /PID $p.Id /T /F *> $null } catch {}
+      }
+    }
+  }
+  $script:Children.Clear()
+}
+
+function Invoke-Stop {
+  if (-not (Test-Path -LiteralPath $RunFile)) {
+    Say "No friends session is recorded as running." 'Yellow'
+    return
+  }
+  $state = Get-Content -LiteralPath $RunFile -Raw | ConvertFrom-Json
+  $killed = 0
+  $pids = @()
+  foreach ($prop in $state.pids.PSObject.Properties) { $pids += @{ Name = $prop.Name; Id = [int]$prop.Value } }
+  Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
+  foreach ($entry in $pids) {
+    $p = Get-Process -Id $entry.Id -ErrorAction SilentlyContinue
+    if ($p -and ($p.ProcessName -in @('node', 'cloudflared', 'ssh', 'cloudflared.exe'))) {
+      try { & taskkill.exe /PID $entry.Id /T /F *> $null } catch {}
+      $killed++
+    }
+  }
+  Say "Stopped $killed friends-mode process(es)." 'Green'
+}
+
+if ($Stop) {
+  Invoke-Stop
+  exit 0
+}
+
+function Start-Child {
+  param(
+    [string]$Name,
+    [string]$FilePath,
+    [string[]]$ArgumentList,
+    [string]$LogBase = $Name,
+    [string]$StdinFile = ''
+  )
+  $out = Join-Path $LogDir "$LogBase.out.log"
+  $err = Join-Path $LogDir "$LogBase.err.log"
+  Remove-Item -LiteralPath $out, $err -Force -ErrorAction SilentlyContinue
+  $sp = @{
+    FilePath = $FilePath; ArgumentList = $ArgumentList; WorkingDirectory = $Root; PassThru = $true
+    WindowStyle = 'Hidden'; RedirectStandardOutput = $out; RedirectStandardError = $err
+  }
+  if ($StdinFile) { $sp.RedirectStandardInput = $StdinFile }
+  $p = Start-Process @sp
+  $child = @{ Name = $Name; Process = $p; Out = $out; Err = $err }
+  $script:Children.Add($child)
+  Save-RunState
+  return $child
+}
+
+function ConvertTo-Spec([string]$Cmd, [string[]]$CmdArgs, [hashtable]$EnvVars, [bool]$UseShell = $false) {
+  $spec = @{ cmd = $Cmd; args = @($CmdArgs); env = $EnvVars; shell = $UseShell } | ConvertTo-Json -Depth 6 -Compress
+  return [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($spec))
+}
+
+# Runs a command in the foreground with extra env vars (including empty ones), output on this console.
+function Invoke-WithEnv {
+  param([string]$Cmd, [string[]]$CmdArgs, [hashtable]$EnvVars, [bool]$UseShell = $false)
+  $b64 = ConvertTo-Spec $Cmd $CmdArgs $EnvVars $UseShell
+  & node $Launcher $b64 2>&1 | Out-Host
+  return $LASTEXITCODE
+}
+
+# Starts a Node service in the background; the PID recorded is the wrapper node process, its child is killed with the tree.
+function Start-NodeService {
+  param([string]$Name, [string[]]$NodeArgs, [hashtable]$EnvVars)
+  $b64 = ConvertTo-Spec 'node' $NodeArgs $EnvVars $false
+  # relative launcher path: Start-Process joins arguments with spaces and the repo path may contain spaces
+  return Start-Child -Name $Name -FilePath 'node' -ArgumentList @('friends/with-env.mjs', $b64) -LogBase $Name
+}
+
+function Read-LogText($child) {
+  $text = ''
+  foreach ($f in @($child.Out, $child.Err)) {
+    if (Test-Path -LiteralPath $f) {
+      try { $text += "`n" + (Get-Content -LiteralPath $f -Raw -ErrorAction SilentlyContinue) } catch {}
+    }
+  }
+  return $text
+}
+
+function Get-ChildExitTail($child) {
+  $lines = @()
+  foreach ($f in @($child.Err, $child.Out)) {
+    if (Test-Path -LiteralPath $f) {
+      $t = Get-Content -LiteralPath $f -Tail 6 -ErrorAction SilentlyContinue
+      if ($t) { $lines += $t }
+    }
+  }
+  return ($lines -join ' | ')
+}
+
+function Wait-TunnelUrl($child, [string]$Pattern, [int]$TimeoutSec) {
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  while ((Get-Date) -lt $deadline) {
+    if ($child.Process.HasExited) {
+      throw "The tunnel process exited (code $($child.Process.ExitCode)). $(Get-ChildExitTail $child)"
+    }
+    foreach ($f in @($child.Out, $child.Err)) {
+      if (Test-Path -LiteralPath $f) {
+        try {
+          $m = Select-String -LiteralPath $f -Pattern $Pattern -AllMatches -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($m) { return $m.Matches[0].Value.Trim().TrimEnd('.', ',', ')') }
+        } catch {}
+      }
+    }
+    Start-Sleep -Milliseconds 400
+  }
+  return $null
+}
+
+function Test-DohPublished([string]$HostName) {
+  foreach ($endpoint in @("https://dns.google/resolve?name=$HostName&type=A", "https://cloudflare-dns.com/dns-query?name=$HostName&type=A")) {
+    try {
+      $r = Invoke-RestMethod -Uri $endpoint -Headers @{ accept = 'application/dns-json' } -TimeoutSec 6 -ErrorAction Stop
+      if ($r.Status -eq 0 -and $r.Answer) {
+        $answers = @($r.Answer) | Where-Object { $_.type -in 1, 5, 28 }
+        if ($answers) { return $true }
+      }
+    } catch {}
+  }
+  return $false
+}
+
+function Wait-Published($tunnel, [int]$TimeoutSec) {
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  $shown = Get-Date
+  while ((Get-Date) -lt $deadline) {
+    if ($tunnel.Provider -ne 'cloudflared') { return $true }
+    if ($tunnel.Process.HasExited) { return $false }
+    if (Test-DohPublished $tunnel.Host) { return $true }
+    if (((Get-Date) - $shown).TotalSeconds -ge 10) {
+      $shown = Get-Date
+      Say "    still waiting for Cloudflare to publish $($tunnel.Host) in DNS..." 'DarkGray'
+    }
+    Start-Sleep -Milliseconds 1500
+  }
+  return $false
+}
+
+function Ensure-Cloudflared {
+  if (-not (Test-Path -LiteralPath $CloudflaredExe)) {
+    Step "Downloading cloudflared.exe (one time, about 55 MB) from Cloudflare's official GitHub release..."
+    $tmp = "$CloudflaredExe.download"
+    try {
+      Invoke-WebRequest -Uri $CloudflaredUrl -OutFile $tmp -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop
+      Move-Item -LiteralPath $tmp -Destination $CloudflaredExe -Force
+    } catch {
+      Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+      throw "Could not download cloudflared: $($_.Exception.Message)"
+    }
+  }
+  try { & $CloudflaredExe --version *> $null } catch {}
+  if ($LASTEXITCODE -ne 0) {
+    Remove-Item -LiteralPath $CloudflaredExe -Force -ErrorAction SilentlyContinue
+    throw "cloudflared.exe could not run (it was removed, so the next run downloads it again)."
+  }
+}
+
+function Start-CloudflaredTunnel {
+  Ensure-Cloudflared
+  Step "Starting Cloudflare quick tunnel (free, no account)..."
+  $c = Start-Child -Name 'tunnel' -FilePath $CloudflaredExe -ArgumentList @('tunnel', '--url', "http://127.0.0.1:$ProxyPort", '--no-autoupdate') -LogBase 'tunnel'
+  $url = Wait-TunnelUrl -Child $c -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -TimeoutSec 40
+  if (-not $url) {
+    Stop-ChildProcess $c
+    throw "cloudflared did not print a trycloudflare.com address within 40 seconds. $(Get-ChildExitTail $c)"
+  }
+  $c['Url'] = $url
+  $c['Host'] = ([uri]$url).Host
+  $c['Provider'] = 'cloudflared'
+  return $c
+}
+
+function Start-ServeoTunnel {
+  $ssh = Get-Command ssh -ErrorAction SilentlyContinue
+  if (-not $ssh) { return $null }
+  Step "Starting serveo.net tunnel over SSH (free, no account)..."
+  $empty = Join-Path $CacheDir 'empty.txt'
+  if (-not (Test-Path -LiteralPath $empty)) { [System.IO.File]::WriteAllText($empty, '') }
+  # No BatchMode: serveo.net lets anonymous users in through keyboard-interactive with an empty answer; stdin is an
+  # empty file, so it cannot hang waiting for a person. ServerAlive* + ExitOnForwardFailure keep the tunnel honest.
+  $sshArgs = @(
+    '-o', 'StrictHostKeyChecking=accept-new', '-o', 'UserKnownHostsFile=friends/.cache/known_hosts_serveo',
+    '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3', '-o', 'ExitOnForwardFailure=yes',
+    '-o', 'ConnectTimeout=20', '-R', "80:127.0.0.1:$ProxyPort", 'serveo.net'
+  )
+  $c = Start-Child -Name 'tunnel' -FilePath $ssh.Source -ArgumentList $sshArgs -LogBase 'tunnel' -StdinFile $empty
+  $url = Wait-TunnelUrl -Child $c -Pattern 'https://[a-z0-9-]+(\.[a-z0-9-]+)*\.serveousercontent\.com' -TimeoutSec 30
+  if (-not $url) {
+    Stop-ChildProcess $c
+    return $null
+  }
+  $c['Url'] = $url
+  $c['Host'] = ([uri]$url).Host
+  $c['Provider'] = 'serveo'
+  return $c
+}
+
+function Test-ProxyReady {
+  try {
+    $r = Invoke-RestMethod -Uri "http://127.0.0.1:$ProxyPort/__friends/ping" -TimeoutSec 5 -ErrorAction Stop
+    return ($r.ok -eq $true)
+  } catch { return $false }
+}
+function Test-WebReady {
+  try {
+    $r = Invoke-WebRequest -Uri "http://127.0.0.1:$ProxyPort/thessaloniki" -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop
+    return ($r.StatusCode -eq 200)
+  } catch { return $false }
+}
+function Test-CityReady {
+  try {
+    $r = Invoke-RestMethod -Uri "http://127.0.0.1:$ProxyPort/city" -TimeoutSec 10 -ErrorAction Stop
+    return ($r.open -eq $true)
+  } catch { return $false }
+}
+function Test-PublicReady([string]$Url) {
+  try {
+    $r = Invoke-RestMethod -Uri "$Url/city" -UserAgent 'tarifas-friends-check' -Headers @{ accept = 'application/json' } -TimeoutSec 12 -ErrorAction Stop
+    return ($r.open -eq $true)
+  } catch { return $false }
+}
+
+function Wait-For {
+  param([string]$What, [int]$TimeoutSec, [scriptblock]$Condition)
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  $shown = Get-Date
+  while ((Get-Date) -lt $deadline) {
+    foreach ($c in @($script:Children)) {
+      if ($c.Process.HasExited) {
+        throw "The $($c.Name) process stopped unexpectedly (exit code $($c.Process.ExitCode)). $(Get-ChildExitTail $c)"
+      }
+    }
+    try { if (& $Condition) { return $true } } catch {}
+    if (((Get-Date) - $shown).TotalSeconds -ge 15) {
+      $shown = Get-Date
+      Say "    still waiting for $What..." 'DarkGray'
+    }
+    Start-Sleep -Milliseconds 600
+  }
+  return $false
+}
+
+# ---------------------------------------------------------------------------------------------------------
+$exitCode = 0
+try {
+  # 1. Basics: Node 24+, dependencies, .next build, secrets, DBs
+  $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+  if (-not $nodeCmd) { throw "Node.js is not installed. Install Node.js 24 from https://nodejs.org/ and run this again." }
+  $nodeVersion = (& node --version).Trim()
+  $nodeMajor = [int](($nodeVersion -replace '^v', '').Split('.')[0])
+  if ($nodeMajor -lt 24) { throw "Node.js 24 or newer is required (found $nodeVersion)." }
+
+  if (-not (Test-Path -LiteralPath (Join-Path $Root 'node_modules\next\package.json'))) {
+    Step "Installing dependencies with npm ci (one time)..."
+    $code = Invoke-WithEnv -Cmd 'npm' -CmdArgs @('ci') -EnvVars @{} -UseShell $true
+    if ($code -ne 0) { throw "npm ci failed (exit code $code)." }
+  }
+
+  if (-not (Test-Path -LiteralPath (Join-Path $Root 'public\pieces\first.json')) -or -not (Test-Path -LiteralPath (Join-Path $Root 'public\thessaloniki\pieces\first.json'))) {
+    Step "Generating map pieces (first run only, this can take a few minutes)..."
+    $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/pieces.mjs', 'all') -EnvVars @{}
+    if ($code -ne 0) { throw "Generating map pieces failed (exit code $code)." }
+  }
+
+  if (-not (Test-Path -LiteralPath (Join-Path $Root '.next\BUILD_ID'))) {
+    Step "Building the web app for production (first run only, this can take a few minutes)..."
+    $buildEnv = @{ DATABASE_URL = ''; VERCEL = ''; NEXT_TELEMETRY_DISABLED = '1' }
+    $code = Invoke-WithEnv -Cmd 'npm' -CmdArgs @('run', 'build') -EnvVars $buildEnv -UseShell $true
+    if ($code -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $Root '.next\BUILD_ID'))) { throw "The production build failed (npm run build exited with $code)." }
+  }
+
+  # No leftover session from a forcibly closed window
+  if (Test-Path -LiteralPath $RunFile) {
+    $prev = $null
+    try { $prev = Get-Content -LiteralPath $RunFile -Raw | ConvertFrom-Json } catch {}
+    $alive = @()
+    if ($prev -and $prev.pids) {
+      foreach ($prop in $prev.pids.PSObject.Properties) {
+        $p = Get-Process -Id ([int]$prop.Value) -ErrorAction SilentlyContinue
+        if ($p -and ($p.ProcessName -in @('node', 'cloudflared', 'ssh', 'cloudflared.exe'))) { $alive += "$($prop.Name) (PID $($prop.Value))" }
+      }
+    }
+    if ($alive.Count -gt 0) {
+      throw "A friends session is still running: $($alive -join ', '). Close its window, or run: start-friends.bat -Stop"
+    }
+    Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
+  }
+
+  # Ports must be free
+  $busy = @()
+  foreach ($pair in @(@('web app', $WebPort), @('city server', $CityPort), @('proxy', $ProxyPort))) {
+    if (Test-PortBusy ([int]$pair[1])) { $busy += "$($pair[0]) port $($pair[1])" }
+  }
+  if ($busy.Count -gt 0) {
+    throw "Port already in use: $($busy -join ', '). Close the program using it (or stop an old friends session with: start-friends.bat -Stop) and try again."
+  }
+
+  # Shared cookie signing secret: .data\secret (created once, used by web and city server alike)
+  $dataDir = Join-Path $Root '.data'
+  New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+  $secretFile = Join-Path $dataDir 'secret'
+  if (-not (Test-Path -LiteralPath $secretFile)) {
+    Step "Creating .data\secret (shared by web and city server)..."
+    $hex = (& node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))").Trim()
+    [System.IO.File]::WriteAllText($secretFile, $hex)
+  }
+
+  # Two separate PGlite databases: web uses .data\db, city server uses .data\city-db (PGlite allows one process per folder)
+  if (-not (Test-Path -LiteralPath (Join-Path $dataDir 'db'))) {
+    Step "Preparing the web database (.data\db)..."
+    $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/db.mjs') -EnvVars @{ DATABASE_URL = ''; LOCAL_DB = '.data/db' }
+    if ($code -ne 0) { throw "Could not prepare .data\db (tools/db.mjs exited with $code)." }
+  }
+  if (-not (Test-Path -LiteralPath (Join-Path $dataDir 'city-db'))) {
+    Step "Preparing the city database (.data\city-db)..."
+    $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/db.mjs') -EnvVars @{ DATABASE_URL = ''; LOCAL_DB = '.data/city-db' }
+    if ($code -ne 0) { throw "Could not prepare .data\city-db (tools/db.mjs exited with $code)." }
+  }
+
+  # 2. Public tunnel first, so SITE_URL and the proxy know the public hostname
+  $public = $null
+  if ($NoTunnel -or $Tunnel -eq 'none') {
+    Step "Local-only mode: no public tunnel (http://localhost:$ProxyPort/thessaloniki)"
+  } elseif ($Tunnel -eq 'serveo') {
+    $public = Start-ServeoTunnel
+    if (-not $public) { throw "Could not start a serveo.net tunnel. Check your internet connection and that OpenSSH (ssh) is installed." }
+  } elseif ($Tunnel -eq 'cloudflared') {
+    $public = Start-CloudflaredTunnel
+    Say "    Waiting for Cloudflare to publish $($public.Host) in DNS..." 'DarkGray'
+    $wait = [Math]::Max($TunnelWait, 600)
+    if (-not (Wait-Published -Tunnel $public -TimeoutSec $wait)) {
+      throw "Cloudflare assigned $($public.Host) but its DNS record did not become visible. Try again, or run: start-friends.bat -Tunnel serveo"
+    }
+  } else {
+    $cf = $null
+    try { $cf = Start-CloudflaredTunnel } catch { Say "    Cloudflare quick tunnel failed: $($_.Exception.Message)" 'Yellow' }
+    if ($cf) {
+      Say "    Waiting for Cloudflare to publish $($cf.Host) in DNS..." 'DarkGray'
+      $published = Wait-Published -Tunnel $cf -TimeoutSec $TunnelWait
+      if ($published) {
+        $public = $cf
+      } elseif ($cf.Process.HasExited) {
+        Stop-ChildProcess $cf
+      } else {
+        Say "    Cloudflare's quick-tunnel DNS is slow right now (known Cloudflare issue: new trycloudflare.com names can take minutes to appear)." 'Yellow'
+        $sv = $null
+        try { $sv = Start-ServeoTunnel } catch { Say "    serveo.net tunnel failed: $($_.Exception.Message)" 'Yellow' }
+        if ($sv) {
+          Stop-ChildProcess $cf
+          $public = $sv
+          Say "    Using serveo.net for this session instead." 'Yellow'
+        } else {
+          Say "    serveo.net fallback is not available (ssh not found); continuing to wait for Cloudflare (up to 10 minutes)..." 'Yellow'
+          if (-not (Wait-Published -Tunnel $cf -TimeoutSec 600)) { throw "Cloudflare did not publish $($cf.Host) in DNS. Check your internet connection, or try again." }
+          $public = $cf
+        }
+      }
+    }
+    if (-not $public) {
+      $sv = $null
+      try { $sv = Start-ServeoTunnel } catch { Say "    serveo.net tunnel failed: $($_.Exception.Message)" 'Yellow' }
+      if (-not $sv) { throw "Could not start a free tunnel (Cloudflare quick tunnel and serveo.net both failed). Check your internet connection." }
+      $public = $sv
+    }
+  }
+
+  $publicUrl = ''
+  $publicHost = ''
+  if ($public) {
+    $publicUrl = $public.Url.TrimEnd('/')
+    $publicHost = $public.Host
+    Say "    Tunnel ready: $publicUrl  ($($public.Provider))" 'Green'
+  } else {
+    $publicUrl = "http://localhost:$ProxyPort"
+  }
+
+  # 3. Local proxy, web app and city server
+  Step "Starting local proxy on 127.0.0.1:$ProxyPort..."
+  $null = Start-NodeService -Name 'proxy' -NodeArgs @('friends/proxy.mjs') -EnvVars @{
+    PROXY_PORT = "$ProxyPort"; WEB_PORT = "$WebPort"; CITY_PORT = "$CityPort"; PUBLIC_HOST = $publicHost
+  }
+  if (-not (Wait-For -What 'the proxy' -TimeoutSec 20 -Condition { Test-ProxyReady })) { throw "The local proxy did not answer on port $ProxyPort. See friends\.logs\proxy.err.log." }
+
+  Step "Starting web app on 127.0.0.1:$WebPort..."
+  $webEnv = @{
+    SITE_URL = $publicUrl; DATABASE_URL = ''; LOCAL_DB = '.data/db'; VERCEL = ''; CITY_URL = ''
+    NEXT_TELEMETRY_DISABLED = '1'
+  }
+  $null = Start-NodeService -Name 'web' -NodeArgs @('node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', "$WebPort") -EnvVars $webEnv
+
+  Step "Starting Thessaloniki city server on 127.0.0.1:$CityPort (it loads the map and traffic, this can take a few seconds)..."
+  $cityEnv = @{
+    CITY_ID = 'thessaloniki'; CITY_PORT = "$CityPort"; CITY_HOST = '127.0.0.1'; LOCAL_DB = '.data/city-db'
+    DATABASE_URL = ''; VERCEL = ''; CITY_URL = ''; CITY_FROM = ''
+  }
+  if ($Licences -gt 0) { $cityEnv['CITY_LICENCES'] = "$Licences" }
+  $null = Start-NodeService -Name 'city' -NodeArgs @('node_modules/tsx/dist/cli.mjs', 'server/index.ts') -EnvVars $cityEnv
+
+  Step "Waiting for the web app and the city server..."
+  if (-not (Wait-For -What 'the web app' -TimeoutSec 120 -Condition { Test-WebReady })) { throw "The web app did not answer at http://127.0.0.1:$ProxyPort/thessaloniki. See friends\.logs\web.err.log and web.out.log." }
+  if (-not (Wait-For -What 'the city server (loading the map and traffic)' -TimeoutSec 180 -Condition { Test-CityReady })) { throw "The city server did not open on http://127.0.0.1:$ProxyPort/city. See friends\.logs\city.err.log and city.out.log." }
+
+  # 4. Wait for the public link to reach the city, then run the end-to-end check through it
+  $link = ''
+  if ($public) {
+    Step "Waiting for the public link to reach the game..."
+    if (-not (Wait-For -What "the public link $publicUrl" -TimeoutSec 120 -Condition { Test-PublicReady $publicUrl })) {
+      throw "The tunnel $publicUrl did not reach the game within 2 minutes. Stop with Ctrl+C and run again (the tunnel address may simply be slow to resolve)."
+    }
+    $link = "$publicUrl/thessaloniki"
+    # serveo.net shows a "Continue to Site" warning page to browsers on free tunnels; this query parameter is what
+    # that page's button sends. It sets a one-year skip cookie and redirects to /thessaloniki, so friends go straight in.
+    if ($public.Provider -eq 'serveo') { $link = "$publicUrl/thessaloniki?serveo-skip-browser-warning=true" }
+    if (-not $SkipCheck) {
+      Step "Checking the public link end to end (web, city server, two simulated players over WebSocket)..."
+      & node $Selftest $publicUrl
+      if ($LASTEXITCODE -ne 0) { throw "The end-to-end check through the public link failed. Look at the FAIL lines above and in friends\.logs\." }
+    }
+  } else {
+    $link = "http://localhost:$ProxyPort/thessaloniki"
+    if (-not $SkipCheck) {
+      Step "Checking the local stack end to end..."
+      & node $Selftest "http://127.0.0.1:$ProxyPort"
+      if ($LASTEXITCODE -ne 0) { throw "The end-to-end check failed. Look at the FAIL lines above and in friends\.logs\." }
+    }
+  }
+
+  # 5. Ready
+  $providerName = 'local only (no tunnel)'
+  if ($public) {
+    if ($public.Provider -eq 'cloudflared') { $providerName = 'Cloudflare quick tunnel (free, no account)' }
+    elseif ($public.Provider -eq 'serveo') { $providerName = 'serveo.net SSH tunnel (free, no account)' }
+  }
+  $licencesShown = 20
+  if ($Licences -gt 0) { $licencesShown = $Licences }
+  Say ''
+  Say '============================================================' 'Green'
+  Say '  Tarifas Thessaloniki - FRIENDS MODE IS LIVE' 'Green'
+  Say '============================================================' 'Green'
+  Say ''
+  Say '  Share this link with your friends:' 'White'
+  Say "      $link" 'Yellow'
+  Say ''
+  if ($public) {
+    Say '  Same city on this PC (local, no tunnel needed):' 'White'
+    Say "      http://localhost:$ProxyPort/thessaloniki" 'Gray'
+    Say ''
+  }
+  Say "  Tunnel:    $providerName" 'Gray'
+  Say "  City:      Thessaloniki ($licencesShown licences, about $licencesShown drivers at once)" 'Gray'
+  Say '  Friends need: nothing to install - just open the link in a browser (phone or PC).' 'Gray'
+  Say ''
+  Say '  KEEP THIS WINDOW OPEN while you play. Press Ctrl+C to stop the game and close the link.' 'Yellow'
+  Say '  Logs: friends\.logs\     Tunnel addresses are random and change every run.' 'DarkGray'
+  Say '============================================================' 'Green'
+  Say ''
+
+  if (-not $NoOpen) {
+    try { Start-Process $link } catch {}
+  }
+
+  # 6. Supervise until Ctrl+C, a child dies, or another terminal runs -Stop
+  while ($true) {
+    Start-Sleep -Milliseconds 1000
+    if (-not (Test-Path -LiteralPath $RunFile)) { break } # stopped with -Stop
+    foreach ($c in @($script:Children)) {
+      if ($c.Process.HasExited) {
+        if (-not (Test-Path -LiteralPath $RunFile)) { break }
+        throw "The $($c.Name) process stopped unexpectedly (exit code $($c.Process.ExitCode)). $(Get-ChildExitTail $c)"
+      }
+    }
+  }
+} catch {
+  Say ''
+  Say "[ERROR] $($_.Exception.Message)" 'Red'
+  Say "Logs are in: $LogDir" 'DarkGray'
+  $exitCode = 1
+} finally {
+  if ($script:Children.Count -gt 0) { Say 'Stopping friends mode...' 'DarkGray' }
+  Stop-AllChildren
+  Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
+}
+exit $exitCode

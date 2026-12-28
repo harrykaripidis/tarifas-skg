@@ -1,0 +1,108 @@
+# Friends mode (free multiplayer over the internet)
+
+Play Tarifas Thessaloniki together with friends: everyone drives in the **same city** (you see each other's cabs,
+share the traffic, the queue and the licences). Free, no accounts, no paid plans. Everything runs on this PC and
+is shared through a free temporary HTTPS tunnel.
+
+## Start it
+
+Double-click **`start-friends.bat`** in the repository root (or run it from a terminal).
+
+It will:
+
+1. Check Node.js 24, install dependencies / build the app / generate map pieces **only if missing** (first run can
+   take a few minutes; later runs are quick).
+2. Prepare two small local databases: `.data\db` (web app) and `.data\city-db` (city server). PGlite only allows one
+   process per folder, so they are kept apart. `.data\db` is never opened by the city server.
+3. Start a free public tunnel (no account):
+   - **Cloudflare quick tunnel** via `cloudflared.exe` (downloaded once into `friends\.cache\`, about 55 MB, from
+     Cloudflare's official GitHub release). Normally the `https://<random>.trycloudflare.com` address works within
+     seconds.
+   - If Cloudflare does not publish the new address in DNS within 45 seconds (a known Cloudflare quick-tunnel delay,
+     [cloudflared#1835](https://github.com/cloudflare/cloudflared/issues/1835)), the script automatically falls back to
+     a **serveo.net** tunnel over SSH (`https://<random>.serveousercontent.com`), which needs no download and no
+     account and starts in a couple of seconds. (localhost.run was tested and rejected: it worked for plain pages but
+     stalled the 10-per-second city WebSocket stream, so it is not used.)
+4. Start the local pieces:
+   - web app (Next.js production server, `127.0.0.1:5180`, `SITE_URL=https://<tunnel>`)
+   - Thessaloniki city server (`127.0.0.1:5191`, `CITY_ID=thessaloniki`, `LOCAL_DB=.data/city-db`)
+   - local reverse proxy (`127.0.0.1:8080`, `friends/proxy.mjs`): `/city` and `/city/*` (HTTP + WebSocket) go to the
+     city server, everything else goes to the web app, so one HTTPS origin serves both.
+5. Check the public link end to end (`friends/selftest.mjs`: `/` -> 307 `/thessaloniki`, page 200, city open, two
+   simulated players get a cookie from `/talk/join`, join over `wss://<tunnel>/city/thessaloniki`, get a licence and
+   leave again).
+6. Print the link to share, e.g. `https://<random>.trycloudflare.com/thessaloniki`, and open it in your browser.
+
+**Keep the window open while you play.** Press **Ctrl+C** to stop everything (web, city, proxy, tunnel).
+
+## What friends need
+
+Nothing to install. They open the shared `https://.../thessaloniki` link in any modern browser (phone or PC) and
+drive. No account, no signup, no app. The link works for people outside your Wi-Fi.
+
+## Options
+
+```
+start-friends.bat                          auto: Cloudflare quick tunnel; serveo.net if Cloudflare DNS is slow
+start-friends.bat -Tunnel cloudflared      force Cloudflare quick tunnel (wait up to 10 minutes for its DNS)
+start-friends.bat -Tunnel serveo           force serveo.net over SSH (starts in seconds)
+start-friends.bat -Tunnel none             local only: http://localhost:8080/thessaloniki
+start-friends.bat -Licences 40             more than the default 20 drivers at once (max 150 in the game)
+start-friends.bat -NoOpen                  do not open the browser automatically
+start-friends.bat -SkipCheck               skip the end-to-end self-check before printing the link
+start-friends.bat -Stop                    stop a leftover session (e.g. after its window was closed by force)
+```
+
+Ports can be changed with `-ProxyPort`, `-WebPort`, `-CityPort` (defaults 8080, 5180, 5191).
+
+The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.1) and Node.js 24+.
+
+## Limits to know
+
+- **Your PC must stay on** with the friends window open; it is the server. If it sleeps or closes, the link dies.
+- **The link is temporary and random every run.** It changes each time you start friends mode, so send the new link
+  after a restart. Free tunnels have no uptime guarantee (serveo.net and trycloudflare are shared free services).
+- **Cloudflare quick tunnels are having DNS delays right now** (new `trycloudflare.com` names can take minutes to
+  appear, see [cloudflared#1835](https://github.com/cloudflare/cloudflared/issues/1835)). The script waits 45 s for
+  Cloudflare and then uses serveo.net instead, so you still get a working link in under a minute. Use
+  `-Tunnel serveo` to skip the Cloudflare wait, or `-Tunnel cloudflared` to insist on Cloudflare.
+- **serveo.net links carry `?serveo-skip-browser-warning=true`** at the end. Serveo shows a "Continue to Site"
+  warning page to browsers on free tunnels; that parameter is exactly what its button sends, so the first visit sets
+  a cookie and goes straight to `/thessaloniki` without the warning page. Keep the parameter when you share the link.
+  Cloudflare links have no such parameter.
+- **Only the Thessaloniki city is exposed** (the fork's front door). The Vercel deployment
+  (`https://tarifas-skg.vercel.app`) is unchanged and stays solo-only, because Vercel cannot host the WebSocket city
+  server.
+- **Core multiplayer works**: shared city, seeing other cabs, traffic, licences/queue, taxi ranks, bump/fault,
+  saved player progress in the local database. Extras that depend on the production Postgres or paid AI keys
+  (radio with moderation, paid passes/codes, leaderboard sync, admin settings) are off or limited in friends mode.
+  The city runs with its default settings (20 licences, radio off).
+- The web app's `SITE_URL` is set to the https tunnel, so the player cookie is marked `Secure`; it works on the
+  https link (and on `http://localhost` in Chromium-based browsers). If you use `-Tunnel none`, `SITE_URL` is
+  `http://localhost:8080` and the cookie is a normal one.
+- Friends mode always forces `DATABASE_URL=""` for its processes, so a real Postgres in `.env.keys` is ignored and
+  the local PGlite folders are used. `SESSION_SECRET` from `.env.keys` (or the generated `.data\secret`) is shared by
+  web and city server, which is what makes player cookies valid in the city.
+- First run of `cloudflared.exe` may trigger a Windows SmartScreen/antivirus prompt (it is Cloudflare's official
+  binary). Nothing else is downloaded.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `start-friends.bat` | double-click launcher (calls `friends\start-friends.ps1`) |
+| `friends/start-friends.ps1` | the orchestrator: checks, tunnel, services, readiness checks, link, cleanup |
+| `friends/proxy.mjs` | local reverse proxy (HTTP + WebSocket upgrade) in front of web and city servers |
+| `friends/selftest.mjs` | end-to-end check through the local proxy or the public tunnel URL |
+| `friends/with-env.mjs` | tiny launcher so empty env vars (like `DATABASE_URL=""`) reach the child processes |
+| `friends/.cache/` | downloaded `cloudflared.exe`, SSH known_hosts files, `run.json` (ignored by git) |
+| `friends/.logs/` | logs of web, city, proxy and tunnel for the current/last run (ignored by git) |
+
+## If something goes wrong
+
+- Logs are in `friends\.logs\` (`web.out.log`, `web.err.log`, `city.*.log`, `proxy.*.log`, `tunnel.*.log`).
+- "Port already in use": close the other program on 5180/5191/8080, or run `start-friends.bat -Stop` to stop a
+  leftover friends session.
+- Test the current stack manually: `node friends\selftest.mjs http://127.0.0.1:8080` (local) or
+  `node friends\selftest.mjs https://<tunnel>`.
+- The public link can be reused locally on this PC as `http://localhost:8080/thessaloniki`.
