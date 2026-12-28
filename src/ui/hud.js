@@ -5,7 +5,6 @@ import { Menu } from './menu.js';
 import { Options } from './options.js';
 import { TOUCH, hold } from './touch.js';
 import { SYSTEM, leave } from './where.js';
-import { PRICES } from '../game/bought.js';
 import { signed } from '../game/doors.js';
 import { brief } from '../game/onair.js';
 import { SWAP } from '../game/remarks.js';
@@ -502,24 +501,73 @@ export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [],
   }
   return { X, Z, words };
 }
-/** The cab, larger than life, the way it is standing. */
-function cab(g, a, b, h, size = 1) {
+/** The driver's own cab on the paper: a bold red arrow where it is and which way it faces, with a halo so it stands out from names and other markers at any zoom. */
+function cab(g, a, b, h) {
   g.save();
   g.translate(a, b);
-  g.scale(size, size);
-  g.fillStyle = 'rgba(218,46,28,.18)';
+  g.fillStyle = 'rgba(218,46,28,.16)';
   g.beginPath();
-  g.arc(0, 0, 46, 0, 7);
+  g.arc(0, 0, 36, 0, 7);
   g.fill();
-  g.rotate(h);
-  g.fillStyle = '#da2e1c';
-  g.strokeStyle = '#fff';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(21, 0), g.lineTo(-13, 14), g.lineTo(-7, 0), g.lineTo(-13, -14);
-  g.closePath();
+  g.strokeStyle = 'rgba(255,255,255,.8)';
+  g.lineWidth = 1.5;
   g.stroke();
+  g.rotate(h);
+  g.beginPath();
+  g.moveTo(26, 0), g.lineTo(-16, 17), g.lineTo(-9, 0), g.lineTo(-16, -17);
+  g.closePath();
+  g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(22,21,15,.55)';
+  g.lineWidth = 8.5;
+  g.stroke();
+  g.strokeStyle = '#fff';
+  g.lineWidth = 5.5;
+  g.stroke();
+  g.fillStyle = HERE;
   g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(0, 0, 3.6, 0, 7);
+  g.fill();
+  g.restore();
+}
+/** A compass rose on the paper, its north pointing up: the map has x to the east and z to the south. turn (radians clockwise) would follow a map that turns. */
+export function rose(g, a, b, r = 25, turn = 0) {
+  const s = r / 25, C = 3.6, N = [0, -9.8], E = [16, C], S = [0, 17.5], W = [-16, C], NE = [4.2, 0.6], SE = [4.2, 6.6], SW = [-4.2, 6.6], NW = [-4.2, 0.6];
+  g.save();
+  g.translate(a, b);
+  g.fillStyle = 'rgba(247,241,225,.94)';
+  g.strokeStyle = '#a58e63';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(0, 0, r, 0, 7);
+  g.fill();
+  g.stroke();
+  g.scale(s, s);
+  if (turn) g.rotate(turn);
+  g.strokeStyle = '#bfa77a';
+  g.lineWidth = 1.2;
+  g.lineCap = 'butt';
+  g.beginPath();
+  for (const d of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) g.moveTo(Math.cos(d) * 18.5, Math.sin(d) * 18.5), g.lineTo(Math.cos(d) * 21.8, Math.sin(d) * 21.8);
+  g.stroke();
+  const tri = (p, q, ink) => (g.beginPath(), g.moveTo(p[0], p[1]), g.lineTo(q[0], q[1]), g.lineTo(0, C), g.closePath(), (g.fillStyle = ink), g.fill());
+  tri(N, NW, '#a3271b'), tri(N, NE, '#e34c31'); // north in red
+  tri(E, NE, '#3d3423'), tri(E, SE, '#a18d64');
+  tri(S, SE, '#3d3423'), tri(S, SW, '#a18d64');
+  tri(W, SW, '#3d3423'), tri(W, NW, '#a18d64');
+  g.fillStyle = '#f7f1e1';
+  g.strokeStyle = 'rgba(61,52,35,.5)';
+  g.lineWidth = 0.8;
+  g.beginPath();
+  g.arc(0, C, 1.9, 0, 7);
+  g.fill();
+  g.stroke();
+  g.font = `800 12px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#b3261e';
+  g.fillText('N', 0, -16.6);
   g.restore();
 }
 /** Where it has been folded. */
@@ -748,6 +796,27 @@ export class PaperMap {
     if (this.turned !== this.nav.shut.turn || this.led !== this.guide?.routes || (this.where() && this.ring !== ring)) this.draw(); // a street has closed or opened meanwhile, the GPS has another way, or the cab has rolled out of its circle
     this.over();
   }
+  /** Pixels: how big the compass rose is, a little smaller on a phone. */
+  compassR(W, H) {
+    return W < 480 || H < 320 ? 20 : 25;
+  }
+  /** Middle of the compass rose on the paper: the top right corner, clear of the button that closes the map and of what it says. */
+  compassAt(W, H) {
+    const r = this.compassR(W, H);
+    return [W - r - 14, r + 14];
+  }
+  /** The compass rose, on top of the paper. North is up: see rose. */
+  compass(g, W, H) {
+    const r = this.compassR(W, H), [a, b] = this.compassAt(W, H);
+    rose(g, a, b, r);
+  }
+  /** The word on the driver's own cab: under it, or over it when the edge or the compass is in the way. */
+  mine(g, a, b, W, H) {
+    g.font = `800 15px ${FONT}`;
+    const half = (g.measureText('Είστε εδώ').width + 18) / 2 + 8, x = Math.min(Math.max(a, half), W - half), [cx, cy] = this.compassAt(W, H), away = this.compassR(W, H) + 42;
+    const free = (y) => y > 20 && y < H - 20 && Math.hypot(x - cx, y - cy) > away;
+    this.label(g, 'Είστε εδώ', x, [b + 54, b - 54].find(free) ?? Math.min(Math.max(b + 54, 22), H - 22), HERE);
+  }
   over() {
     const { g } = this, { x, z, k } = this.view, W = this.c.width / this.pr, H = this.c.height / this.pr, { drawn } = this, by = k / drawn.k;
     if (x !== drawn.x || z !== drawn.z || k !== drawn.k) (g.fillStyle = '#efe6cf'), g.fillRect(0, 0, W, H);
@@ -768,7 +837,14 @@ export class PaperMap {
       g.fillStyle = PLATE.ink;
       g.fillText(c.licence, a, b + 1);
     }
-    if (this.guide && !this.here) cab(g, (this.car.x - x) * k + W / 2, (this.car.z - z) * k + H / 2, this.car.h, 0.7); // it knows where it is
+    // the driver's own cab: where it is and which way it faces, on top of the paper and of every other sign
+    const me = this.here || this.car;
+    if (me) {
+      const a = (me.x - x) * k + W / 2, b = (me.z - z) * k + H / 2;
+      if (a > -48 && a < W + 48 && b > -48 && b < H + 48) cab(g, a, b, me.h || 0);
+      if (a > -20 && a < W + 20 && b > -20 && b < H + 20) this.mine(g, a, b, W, H);
+    }
+    this.compass(g, W, H);
   }
   /** What the GPS has in mind, in pen: the way, and the pin that the driver has put there. */
   way(g, X, Z) {
@@ -798,17 +874,8 @@ export class PaperMap {
     if (!this.sea) void this.shore();
     this.turned = this.nav.shut.turn;
     const { X, Z, words } = chart(g, this.nav, this.view, [W, H], { sea: this.sea, known: [...this.known.on.values()], shut: this.nav.shut.on });
-    const round = this.where();
-    if (round) {
-      g.fillStyle = 'rgba(218,46,28,.13)';
-      g.strokeStyle = HERE;
-      g.lineWidth = 3;
-      g.setLineDash([10, 7]);
-      g.beginPath(), g.arc(X(round.x), Z(round.z), round.r * k, 0, 7), g.fill(), g.stroke();
-      g.setLineDash([]);
-    }
+    this.where(); // keeps the rough circle of the cab up to date for turn() and update(); the cab itself is drawn in over()
     const ranks = this.ranks?.() || [], touch = document.body.classList.contains('touch'), [one, two] = touch ? [108, 84] : [H - 59, H - 37]; // where the map says something, twice at most: on a touch screen the pedals stand over the lower edge, so what the map says is under the button that closes it
-    const tags = [[110, 45, 110, 30], [Math.min(W / 2, 240), (one + two) / 2, Math.min(W / 2, 240), 20]]; // where that button and something written stand already, as in words
     this.atlas?.draw(g, this.view, [W, H], { words: [...words, [170, (one + two) / 2, 170, 22], [105, H - 16, 100, 8]], posts: ranks.map((s) => [X(s.x), Z(s.z), k > 0.3 ? 19 : 7, 8]) });
     for (const s of ranks) rank(g, X(s.x), Z(s.z), k);
     for (const { mid, title } of this.nav.shut.on) this.label(g, title, X(mid.x), Z(mid.z) - 24, '#b3261e');
@@ -826,7 +893,6 @@ export class PaperMap {
       }
       g.stroke();
       this.label(g, this.mark.el, a, b - 42, PEN);
-      tags.push([a, b - 42, 60, 13]);
     }
     if (this.from && !this.here && (this.mark || !this.guide)) {
       const a = X(this.from.x), b = Z(this.from.z), under = this.mark && Math.abs(X(this.mark.x) - a) < 130 && Math.abs(Z(this.mark.z) - b) < 80; // two ends close together
@@ -838,17 +904,6 @@ export class PaperMap {
       g.fill();
       g.stroke();
       this.label(g, this.from.el, a, b + (under ? 30 : -28), '#16150f');
-      tags.push([a, b + (under ? 30 : -28), 75, 13]);
-    }
-    if (round && Math.abs(X(round.x) - W / 2) < W / 2 + round.r * k) {
-      const a = Math.min(Math.max(X(round.x), 85), W - 85), b = Z(round.z), r = round.r * k + 19;
-      const free = (y) => y > 20 && y < H - 20 && !tags.some(([u, v, w, h]) => Math.abs(u - a) < w + 78 && Math.abs(v - y) < h + 16);
-      this.label(g, 'Είστε κάπου εδώ', a, [b + r, b - r].find(free) ?? Math.min(Math.max(b - r, 150), b + r), HERE); // under it, or over it, or in it when there is more of it than of the paper
-    }
-    if (this.here) {
-      const a = X(this.here.x), b = Z(this.here.z);
-      cab(g, a, b, this.here.h);
-      this.label(g, 'Είστε εδώ', a, b + 38, HERE); // below: the name of the place is above
     }
     folds(g, W, H);
     g.fillStyle = 'rgba(61,52,35,.7)';
@@ -864,9 +919,6 @@ export class PaperMap {
       g.fillText(t, 16, low);
     };
     if (this.guide?.free && !this.guide.goal && !this.pinned) say('Πατήστε όπου θέλετε να σας πάει το GPS', one, PEN);
-    // the circle is only roughly where they are, while the others show up with a number. Whoever looks at the one in /admin is not on it
-    // and how one gets a GPS is what drivers ask each other most of all. Upright, a phone has room for the short of it
-    if (this.car && !this.guide && !this.here) say(W > 620 ? `Πού ακριβώς είστε το δείχνει το GPS. Το πουλάει κάποιος πελάτης, ${PRICES.gps} €` : `Το GPS δείχνει πού ακριβώς: ${PRICES.gps} €, από πελάτη`, one, '#16150f');
     if (this.known.on.size && this.known.ready) {
       const { n, of } = this.known;
       const many = n === 1 ? 'ένας δρόμος' : `${n} δρόμοι`;

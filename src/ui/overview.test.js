@@ -69,12 +69,9 @@ const drawn = (more) => {
   m.draw();
   return { m, said, has: (t) => said.some((s) => s.includes(t)) };
 };
-test('only the map of somebody who drives says roughly where they are, and what shows it exactly', () => {
+test('neither the cab nor the GPS pitch is baked into the paper: they are drawn over it (see map.test.js)', () => {
   const car = { x: 0, z: 0, h: 0 }, both = ({ has }) => [has('Είστε κάπου εδώ'), has('ακριβώς')];
-  assert.deepEqual(both(drawn({ car })), [true, true]);
-  assert.deepEqual(both(drawn({})), [false, false], 'the one in /admin');
-  assert.deepEqual(both(drawn({ car, here: car })), [false, false], 'the first map of a shift shows the cab');
-  assert.deepEqual(both(drawn({ car, guide: { line: () => [] } })), [false, false], 'and so does a GPS');
+  for (const more of [{ car }, {}, { car, here: car }, { car, guide: { line: () => [] } }]) assert.deepEqual(both(drawn(more)), [false, false]);
 });
 test('a ride opens with both its ends and the circle on it', () => {
   const car = { x: 100, z: 100, h: 0 }, { m } = drawn({ car, from: { x: 100, z: 100 }, mark: { x: 100, z: 900 } }), { x, z, k } = m.both(), c = m.ring;

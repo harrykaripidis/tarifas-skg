@@ -242,6 +242,14 @@ export class Overview extends PaperMap {
     this.follow();
     if (!this.asked) this.turned === shut.turn ? this.over() : this.draw(); // a street has closed or opened
   }
+  /** Down in the corner, a little smaller: the buttons stand at the top right of this map. */
+  compassR(W, H) {
+    return W < 480 || H < 320 ? 19 : 23;
+  }
+  compassAt(W, H) {
+    const r = this.compassR(W, H);
+    return [W - r - 12, H - r - 12];
+  }
   over() {
     super.over();
     const g = this.c.getContext('2d'), { x, z, k } = this.view, W = this.c.width / this.pr, H = this.c.height / this.pr, { picked, now } = this;
@@ -309,6 +317,7 @@ export class Overview extends PaperMap {
       g.beginPath(), g.moveTo(17, 0), g.lineTo(-11, 11), g.lineTo(-6, 0), g.lineTo(-11, -11), g.closePath();
       (g.strokeStyle = '#fff'), (g.lineWidth = 5), g.stroke(), (g.fillStyle = BLUE), g.fill(), g.restore();
     }
+    this.compass(g, W, H); // over the cabs too
   }
 }
 /** Who waits at a taxi rank, in words. */
