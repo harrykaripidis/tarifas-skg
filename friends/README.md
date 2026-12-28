@@ -104,6 +104,7 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
 | `friends/start-friends.ps1` | the orchestrator: checks, tunnel, services, readiness checks, link, cleanup |
 | `friends/proxy.mjs` | local reverse proxy (HTTP + WebSocket upgrade) in front of web and city servers |
 | `friends/selftest.mjs` | end-to-end check through the local proxy or the public tunnel URL |
+| `friends/watch.mjs` | detached watchdog: if the friends window is closed by force, stops the children and turns the tunnel off |
 | `friends/with-env.mjs` | tiny launcher so empty env vars (like `DATABASE_URL=""`) reach the child processes |
 | `friends/.cache/` | downloaded `cloudflared.exe`, SSH known_hosts files, `run.json` (ignored by git) |
 | `friends/.logs/` | logs of web, city, proxy and tunnel for the current/last run (ignored by git) |

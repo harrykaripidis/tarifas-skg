@@ -77,7 +77,7 @@ function Save-RunState {
   foreach ($c in $script:Children) {
     if ($c.Process -and -not $c.Process.HasExited) { $pids[$c.Name] = $c.Process.Id }
   }
-  $state = [ordered]@{ startedAt = (Get-Date).ToString('o'); root = $Root; pids = $pids }
+  $state = [ordered]@{ startedAt = (Get-Date).ToString('o'); root = $Root; owner = $PID; pids = $pids }
   try { $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $RunFile -Encoding UTF8 } catch {}
 }
 
@@ -482,7 +482,11 @@ try {
     if ($code -ne 0) { throw "Could not prepare .data\city-db (tools/db.mjs exited with $code)." }
   }
 
-  # 2. Public tunnel first, so SITE_URL and the proxy know the public hostname
+  # 2. Public tunnel first, so SITE_URL and the proxy know the public hostname.
+  # Watchdog: if the window is closed by force the script's finally never runs. This detached watcher then stops
+  # the recorded child processes and turns the public tunnel off, so nothing is left running or reachable.
+  $null = Start-Child -Name 'watch' -FilePath 'node' -ArgumentList @('friends/watch.mjs', "$PID") -LogBase 'watch'
+
   $public = $null
   if ($NoTunnel -or $Tunnel -eq 'none') {
     Step "Local-only mode: no public tunnel (http://localhost:$ProxyPort/thessaloniki)"
