@@ -20,12 +20,24 @@ if not exist "node_modules" (
     if errorlevel 1 goto :npmfail
 )
 
+rem PGlite allows only one process per database, so the city server runs only with a real Postgres from .env.keys.
+node -e "import('./lib/keys.ts').then(({keyring})=>process.exit(keyring()('DATABASE_URL')?0:1))" >nul 2>nul
+if errorlevel 1 goto :chosesolo
+set "SOLO="
+set "GAME_URL=http://localhost:5180/thessaloniki"
+goto :chosen
+
+:chosesolo
+set "SOLO=1"
+set "GAME_URL=http://localhost:5180/thessaloniki?alone"
+
+:chosen
 rem If the web app is already listening, just open it.
-powershell -NoProfile -Command "$c = New-Object Net.Sockets.TcpClient; try { $c.Connect('localhost', 5180); $c.Close(); exit 0 } catch { exit 1 }"
+node -e "const s=require('net').connect(5180,'localhost');s.on('connect',()=>{s.destroy();process.exit(0)});s.on('error',()=>process.exit(1))" >nul 2>nul
 if not errorlevel 1 (
-    echo The game is already running. Opening http://localhost:5180/thessaloniki ...
-    start "" "http://localhost:5180/thessaloniki"
-    timeout /t 3 /nobreak >nul
+    echo The game is already running. Opening %GAME_URL% ...
+    start "" "%GAME_URL%"
+    node -e "setTimeout(()=>{}, 3000)"
     exit /b 0
 )
 
@@ -54,35 +66,38 @@ if not exist "public\thessaloniki\pieces\first.json" goto :pieces
 goto :piecesok
 
 :pieces
-echo Generating map pieces for Athens and Thessaloniki (first run only, this can take a few minutes)...
+echo Generating map pieces for Athens and Thessaloniki. First run only, this can take a few minutes...
 node tools\pieces.mjs all
 if errorlevel 1 goto :piecesfail
 
 :piecesok
-echo Starting Thessaloniki city server on port 5191...
-start "Tarifas City Server" /D "%~dp0" cmd /k "set CITY_ID=thessaloniki&& npm run city"
+if defined SOLO (
+    echo No Postgres DATABASE_URL in .env.keys: starting in solo mode, without the city server.
+) else (
+    echo Starting Thessaloniki city server on port 5191...
+    start "Tarifas City Server" /D "%~dp0" cmd /k "set CITY_ID=thessaloniki&& npm run city"
+)
 
 echo Starting web app on port 5180...
 start "Tarifas Web App" /D "%~dp0" cmd /k "npx next dev -H localhost -p 5180"
 
 echo Waiting for the web app to listen on port 5180 ...
-powershell -NoProfile -Command "for ($i = 0; $i -lt 90; $i++) { $c = New-Object Net.Sockets.TcpClient; try { $c.Connect('localhost', 5180); $c.Close(); exit 0 } catch { Start-Sleep -Milliseconds 1000 } }; exit 1"
+node -e "const net=require('net');const trys=()=>new Promise(r=>{const s=net.connect(5180,'localhost');s.setTimeout(1500,()=>{s.destroy();r(false)});s.on('connect',()=>{s.destroy();r(true)});s.on('error',()=>r(false))});(async()=>{for(let i=0;i<90;i++){if(await trys())process.exit(0);await new Promise(r=>setTimeout(r,1000))}process.exit(1)})()"
 if errorlevel 1 goto :slow
 
-start "" "http://localhost:5180/thessaloniki"
+start "" "%GAME_URL%"
 echo.
-echo The game is opening in your browser: http://localhost:5180/thessaloniki
-echo Keep the "Tarifas City Server" and "Tarifas Web App" windows open while you play.
-echo Close those two windows to stop the game.
-timeout /t 8 /nobreak >nul
+echo The game is opening in your browser: %GAME_URL%
+echo Keep the server window or windows open while you play. Close them to stop the game.
+node -e "setTimeout(()=>{}, 8000)"
 exit /b 0
 
 :slow
 echo.
 echo The web app did not start listening on port 5180 within 90 seconds.
-echo Check the "Tarifas City Server" and "Tarifas Web App" windows for errors.
+echo Check the "Tarifas Web App" window for errors.
 echo Opening the browser anyway...
-start "" "http://localhost:5180/thessaloniki"
+start "" "%GAME_URL%"
 pause
 exit /b 1
 

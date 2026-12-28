@@ -20,7 +20,7 @@ CITY_ID=thessaloniki npm run city   # in a second window: Thessaloniki multiplay
 - Solo mode without the city server: `?alone`, and automatically on `*.vercel.app`.
 - Every built city stays open, without waiting for an admin to open it (`lib/cities.ts`).
 - Social media links/popups (Instagram, Twitter/X, Facebook share buttons) are removed from the UI; site metadata and copy point to Thessaloniki.
-- `start-windows.bat` and `start-skg.sh` are fixed launchers: they check Node 24, install dependencies, prepare the database (recovering from a corrupt one), build missing map pieces for both cities, start the Thessaloniki city server and the web app, and open `http://localhost:5180/thessaloniki`.
+- `start-windows.bat` and `start-skg.sh` are fixed launchers: they check Node 24, install dependencies, prepare the database (recovering from a corrupt one), build missing map pieces for both cities, start the web app and open the game in the browser. By default they start in solo mode (`?alone`), because the local PGlite database allows only one process; if `DATABASE_URL` for a real Postgres is set in `.env.keys`, they also start the Thessaloniki city server for multiplayer.
 - Vercel git deployments are enabled (`vercel.json`).
 - Thessaloniki map data and city modules (`public/thessaloniki/map`, `src/cities/thessaloniki/`) come from upstream and are updated by merging `upstream/main`; rebuild pieces with `node tools/pieces.mjs all` when the map changes.
 
