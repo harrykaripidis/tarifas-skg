@@ -482,6 +482,24 @@ export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [],
     g.fillText(t, a, b - 11);
     words.push([a, b - 7, w / 2, 12]);
   }
+  // names of the outskirts and the airport, so one finds them also when the map is far out
+  if (CITY.mapLabels?.length) {
+    g.font = `700 ${k > SMALL ? 14 : 12}px ${FONT}`;
+    for (const [name, lx, lz] of CITY.mapLabels) {
+      const a = X(lx), b = Z(lz), t = name.toUpperCase(), w = g.measureText(t).width;
+      if (a < -60 || a > W + 60 || b < -30 || b > H + 30 || !free(a, b, w * 0.5)) continue;
+      g.lineWidth = 3.5;
+      g.strokeStyle = '#f7f1e1';
+      g.strokeText(t, a, b);
+      g.fillStyle = '#8a6f42';
+      g.fillText(t, a, b);
+      g.beginPath();
+      g.arc(a, b - 13, 2.2, 0, 7);
+      g.fillStyle = '#8a6f42';
+      g.fill();
+      words.push([a, b, w / 2, 9]);
+    }
+  }
   g.font = `600 11.5px ${FONT}`;
   for (const e of [...best.values()].sort((a, b) => a.cls - b.cls || b.len - a.len)) {
     const [mx, mz, dx, dz] = nav.at(e, e.len / 2, 1), a = X(mx), b = Z(mz), t = nav.names[e.name][0], w = g.measureText(t).width;
