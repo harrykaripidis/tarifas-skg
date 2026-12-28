@@ -17,6 +17,7 @@ import { tend } from '../src/world/portrait.js';
 import { inCity, inPublic, whole } from './whole.mjs';
 
 export const LONG = [26, 22, 19], DEEP = [16, 14.5, 13, 11.5, 10.5]; // metres: a plot along its street and away from it, the first that fits
+const SHOP = 4; // metres at the back of a plot that the shop takes, as in src/game/stations.js
 const FAR = 42; // metres from the middle of the plot to the real station
 const APART = 9, CORNER = 6; // metres from a stop line and from a junction
 const BLOCK = 60, WIDE = [3.3, 7.5], ALONG = 10, WALL = 6.4; // metres, for those on the pavement: from the real station, how wide the pavement is, how much of it is theirs along the street, and how long the wall is
@@ -69,11 +70,13 @@ function free(x, z, dx, dz, long, deep, e) {
   if (town.poles.some((p) => u(p.x, p.z) > -0.4 && u(p.x, p.z) < long + 0.4 && v(p.x, p.z) > -0.6 && v(p.x, p.z) < deep + 0.3)) return false; // the wooden ones, with their wires
   // no other street runs through it
   for (const { e: o, k } of nav.hash.query(x0 - 12, z0 - 12, x1 + 12, z1 + 12)) if (o !== e && !(o.up && Math.abs(liftAt(o, o.len / 2)) > 4)) { const A = o.pts[k - 1], B = o.pts[k], n = Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1])); for (let t = 0; t <= n; t++) { const a = A[0] + ((B[0] - A[0]) * t) / n, c = A[1] + ((B[1] - A[1]) * t) / n, U = u(a, c), V = v(a, c); if (U > -o.hw - 1 && U < long + o.hw + 1 && V > -0.5 && V < deep + o.hw + 0.4) return false; } }
-  for (const k of pieces) {
+  const around = new Set([...pieces].flatMap((k) => { const [i, j] = k.split('_').map(Number); return [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => `${i + a}_${j + b}`)); })); // a house belongs to the piece that its middle is in, and may reach into this one
+  for (const k of around) {
     const [i, j] = k.split('_').map(Number), p = fixed(i, j), w = town.piece(i, j);
-    if (!p || !w) return false;
+    if (!p || !w) { if (pieces.has(k)) return false; continue; }
     for (const [a, c, r] of p.posts) if (u(a, c) > -r && u(a, c) < long + r && v(a, c) > -r && v(a, c) < deep + r) return false;
-    for (const [a, c, d, f] of w.walls.query(x0, z0, x1, z1)) { const n = Math.ceil(Math.hypot(d - a, f - c) / 0.25); for (let t = 0; t <= n; t++) { const X = a + ((d - a) * t) / n, Z = c + ((f - c) * t) / n; if (u(X, Z) > -0.2 && u(X, Z) < long + 0.2 && v(X, Z) > -0.3 && v(X, Z) < deep + 0.2) return false; } }
+    const back = pieces.has(k) ? deep + 0.2 : deep - SHOP; // behind the shop a corner of the next piece's houses does no harm
+    for (const [a, c, d, f] of w.walls.query(x0, z0, x1, z1)) { const n = Math.ceil(Math.hypot(d - a, f - c) / 0.25); for (let t = 0; t <= n; t++) { const X = a + ((d - a) * t) / n, Z = c + ((f - c) * t) / n; if (u(X, Z) > -0.2 && u(X, Z) < long + 0.2 && v(X, Z) > -0.3 && v(X, Z) < back) return false; } }
     for (const [a, c] of spots) if (p.houses.some((h) => pointInRing(a, c, h)) || p.wet.some((h) => pointInRing(a, c, h))) return false;
   }
   return true;

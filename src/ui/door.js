@@ -136,7 +136,7 @@ export class Door {
   waiting({ place, soon, eta, pass }, extra, sale, held, news, to, brings, first) {
     if (soon) return this.show('calling', { head: 'Η πόλη μόλις ξανάνοιξε.', says: ['Όσοι οδηγούσαν παίρνουν πρώτοι πίσω τα ταξί τους. Μπαίνετε σε λίγα δευτερόλεπτα.'], back: 'Αρχική σελίδα' });
     this.code.hidden = held;
-    const friends = brings && !first && '<a href="/filoi" target="_blank">Φέρτε τρεις φίλους</a> και το πάσο είναι δωρεάν για 3 μέρες.';
+    const friends = brings && !first && '<a href="/filoi" target="_blank">Φέρτε τρεις φίλους</a> και το πάσο είναι δωρεάν για 24 ώρες.';
     const pick = !!sale?.pick && !pass; // what a pass brings, and the friends, stand with the choice itself then
     const told = first && !pass ? 'Σας έστειλε φίλος, γι’ αυτό μπήκατε μπροστά.' : news && `<b>Νέο:</b> <a href="${pageOf(news)}" target="_blank">${esc(news.title)}</a>`;
     // a new city, in its first hours: the queue does not move, so there is no place in it to speak of
@@ -155,14 +155,14 @@ export class Door {
     this.town(pass ? null : to);
     this.buy(sale, !pass, pick, friends);
   }
-  /** The licence, for whoever comes with a pass or out of the queue. until: when their pass ends, and the code of it. plain: they do not talk to the passengers. short: they have read it before. */
+  /** The licence, for whoever comes with a pass or out of the queue. until: when their pass ends. code: it has one, which does not stand here: this page comes up by itself, and others may be watching. plain: they do not talk to the passengers. short: they have read it before. */
   offer(licence, until, code, plain, short) {
     this.show('offer', {
       sign: licence, head: until ? `Η άδειά σας είναι η ${licence}, ως ${till(until)}.` : `Ήρθε η σειρά σας. Η άδειά σας είναι η ${licence}.`,
       says: [
         until ? !short && 'Μένει δική σας και αν λείψετε.' : 'Αν λείψετε 3 λεπτά και περιμένει κόσμος, περνάει στον επόμενο.',
         !plain && !short && 'Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.',
-        until && code && `Ο κωδικός σας είναι <b>${code}</b>. Με αυτόν παίζετε και από άλλη συσκευή.`,
+        until && code && 'Παίζετε και από άλλη συσκευή, με τον κωδικό σας. Τον βρίσκετε στην αρχική σελίδα.',
       ],
       go: 'Πάμε',
     });
@@ -182,10 +182,10 @@ export class Door {
     const e = this.text.querySelector('.hurry') || this.text.appendChild(Object.assign(document.createElement('p'), { className: 'hurry' }));
     e.textContent = secs === null ? '' : `Περιμένει κόσμος. Η άδεια μένει δική σας για ${secs}″ ακόμη.`;
   }
-  /** until: an admin does not let them in before that. A time that is years away is for good. near: it is not them that we keep out, and we do not say until when. */
-  out(why, until) {
+  /** until: an admin does not let them in before that. A time that is years away is for good. near: it is not them that we keep out, and we do not say until when. kept: for so many seconds they get the place in the queue back that they had. */
+  out(why, until, kept) {
     const near = why === 'near', [head, says] = OUT[until && !near ? 'banned' : why], ends = until && !near && until - Date.now() < 366 * 86400e3 && `Μπορείτε να ξαναμπείτε ${till(until)}.`;
-    this.show('out', { head, says: [ends, says], go: until ? '' : why === 'elsewhere' ? 'Να συνεχίσω εδώ' : 'Ξανά στην πόλη', back: 'Αρχική σελίδα' });
+    this.show('out', { head, says: [ends, says, kept && `<b>Σας κρατάμε τη θέση στην ουρά ως ${till(Date.now() + kept * 1000)}.</b> Πατήστε το κουμπί μόλις γυρίσετε.`], go: until ? '' : kept ? 'Γύρισα' : why === 'elsewhere' ? 'Να συνεχίσω εδώ' : 'Ξανά στην πόλη', back: 'Αρχική σελίδα' });
   }
   /** The other cabs, while somebody waits. */
   cabs(list) {

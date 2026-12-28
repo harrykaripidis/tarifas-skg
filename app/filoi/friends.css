@@ -40,6 +40,9 @@ p + .send { margin-top: 12px; }
 .ticket { position: relative; margin-bottom: 14px; padding: 16px 20px; background: var(--paper); color: var(--ink); rotate: -.6deg; }
 .ticket b { display: block; font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
 .ticket .code { position: relative; margin-top: 12px; padding-top: 12px; border-top: 2px dashed; font-size: 27px; font-weight: 900; letter-spacing: .03em; color: var(--red); border-color: var(--ink); }
+.ticket .code { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.ticket .code span { display: flex; gap: 6px; }
+.ticket .code button { min-width: 94px; min-height: 40px; padding: 0 8px; border: 2px solid; background: none; color: var(--ink); font: 800 13.5px Commissioner, sans-serif; letter-spacing: 0; cursor: pointer; }
 .code::before, .code::after { content: ''; position: absolute; top: -10px; width: 18px; height: 18px; border-radius: 9px; background: var(--cab); }
 .code::before { left: -29px; }
 .code::after { right: -29px; }

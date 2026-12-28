@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 import * as G from './geo.mjs';
 import { brimmed, ENDS, settle, unfold } from '../src/world/hills-shape.js';
 import { CITY } from '#here';
+import { drawn } from './west.mjs';
 import { inCity, inPublic, says } from './whole.mjs';
 
-const { RIM = {} } = await says('rim-map.js'), RAW = new URL(`../data/raw/${CITY.files}beyond.json`, import.meta.url), { CENTRE, SOUTH, WHOLE, CELL, central, makeHeight, rnd, tintIndex } = G, hyp = Math.hypot;
+const { RIM = {} } = await says('rim-map.js'), RAW = new URL(`../data/raw/${CITY.files}beyond.json`, import.meta.url), { CENTRE, SOUTH, WEST, WHOLE, CELL, central, makeHeight, rnd, tintIndex } = G, hyp = Math.hypot;
 const SQUARE = 1000, THIN = 600, RING = 1100, LEFT = 0.35, EDGE = 3; // metres; from THIN to RING there are fewer and fewer of them, down to this share. Those of the edge itself count as so far away
 const FLOOR = 3.1, ROUND = 2250; // metres: and so far beyond the map we look at the land
 
@@ -17,7 +18,7 @@ const on = ({ x0, z0, nx, nz }) => (x, z) => x >= x0 && x <= x0 + (nx - 1) * CEL
 
 /** How high the land lies that hills.js draws, round about the map. */
 export function land() {
-  const b = fs.readFileSync(inCity('hills/shape.bin')), { points: p, sides } = unfold(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), here = makeHeight(metres('map')), there = SOUTH && makeHeight(metres('south'), SOUTH), city = on(CENTRE), suburbs = SOUTH ? on(SOUTH) : () => false, brim = brimmed(ENDS.at(-1)), own = (x, z) => (central(x, z) ? here : there)(x, z);
+  const b = fs.readFileSync(inCity('hills/shape.bin')), { points: p, sides } = unfold(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), here = makeHeight(metres('map')), there = SOUTH && makeHeight(metres('south'), SOUTH), middle = on(CENTRE), corner = WEST ? on(WEST) : () => false, city = (x, z) => middle(x, z) || corner(x, z), suburbs = SOUTH ? on(SOUTH) : () => false, brim = brimmed(ENDS.at(-1)), own = (x, z) => (central(x, z) ? here : there)(x, z);
   const high = Array.from({ length: p.length / 3 }, (_, k) => settle(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], (x, z) => city(x, z) || suburbs(x, z), own, brim)), hash = new G.Hash(500);
   for (const s of sides) for (let k = 0; k < s.length; k += 3) {
     const t = [0, 1, 2].map((e) => [p[s[k + e] * 3], p[s[k + e] * 3 + 2], high[s[k + e]]]), xs = t.map((q) => q[0]), zs = t.map((q) => q[1]), box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
@@ -53,14 +54,17 @@ function* inside() {
   }
 }
 
+/** In the box that came to the centre later, but not in one of its pieces. */
+const blank = (x, z) => on(WEST)(x, z) && !drawn(x, z);
 export function write() {
   const all = JSON.parse(fs.readFileSync(RAW, 'utf8')), H = land(), squares = new Map(), away = ({ x0, z0, nx, nz }, x, z) => hyp(Math.max(x0 - x, 0, x - x0 - (nx - 1) * CELL), Math.max(z0 - z, 0, z - z0 - (nz - 1) * CELL));
   for (const [height, storeys, ring, rim] of [...all, ...inside()]) {
-    const b = box(ring), far = rim ? EDGE : Math.min(away(CENTRE, b.x, b.z), SOUTH ? away(SOUTH, b.x, b.z) : 1e9), seed = Math.round(b.x * 3 + b.z * 7919) >>> 0;
+    const b = box(ring), far = rim || (WEST && blank(b.x, b.z)) ? EDGE : Math.min(away(CENTRE, b.x, b.z), SOUTH ? away(SOUTH, b.x, b.z) : 1e9, WEST ? away(WEST, b.x, b.z) : 1e9), seed = Math.round(b.x * 3 + b.z * 7919) >>> 0;
     if (b.area < 30 || !(far > EDGE - 1) || far > RING || rnd(seed, 5) > 1 - (1 - LEFT) * Math.max(0, (far - THIN) / (RING - THIN))) continue;
     // it goes down to where the land is lowest under it, and is as high as it should be where that is highest
-    const c = Math.cos(b.turn), s = Math.sin(b.turn), under = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => H(b.x + (p * b.w * c - q * b.d * s) / 2, b.z + (p * b.w * s + q * b.d * c) / 2)), low = Math.min(...under), high = height || (storeys || floors(b.area, seed)) * FLOOR + 1;
+    const c = Math.cos(b.turn), s = Math.sin(b.turn), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [b.x + (p * b.w * c - q * b.d * s) / 2, b.z + (p * b.w * s + q * b.d * c) / 2]), under = corners.map((p) => H(...p)), low = Math.min(...under), high = height || (storeys || floors(b.area, seed)) * FLOOR + 1;
     if (Math.max(...under) < 0.3) continue; // the sea
+    if (WEST && on(WEST)(b.x, b.z) && corners.some((p) => drawn(...p))) continue; // it would reach into a piece, which has it already or has a street there
     const key = `${away(CENTRE, b.x, b.z) < RING ? 0 : 1}_${Math.floor(b.x / SQUARE)}_${Math.floor(b.z / SQUARE)}`, list = squares.get(key) || squares.set(key, []).get(key);
     list.push([Math.round(b.x * 5), Math.round(b.z * 5), Math.round(b.w * 10), Math.round(b.d * 10), Math.round(b.turn * 1000), Math.round((Math.min(high, 60) + Math.max(...under) - low) * 10), Math.round(low * 10), tintIndex(seed, 0)]);
   }

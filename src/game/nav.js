@@ -383,6 +383,17 @@ export class Nav {
     return !ROADS.level?.(x, z);
   }
 
+  /** Metres from the edge of the nearest street, and `far` if there is none so near. */
+  aside(x, z, far = 16) {
+    let least = far;
+    for (const { e, k } of this.hash.query(x - far, z - far, x + far, z + far)) {
+      const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
+      least = Math.min(least, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) - e.hw);
+    }
+    return least;
+  }
+
   /** Fastest legal route between two edge positions; returns { dist, legs:[{e,dir}] }. */
   route(from, heading, to) {
     const goal = to.e;

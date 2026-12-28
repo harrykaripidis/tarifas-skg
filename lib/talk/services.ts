@@ -20,8 +20,10 @@ import { RATE, SPEAKS, VOICE } from './voices';
 export const MODEL = 'claude-opus-5-6';
 /** Forty times cheaper, and good enough to give marks. */
 const SMALL = 'claude-haiku-5-5';
-/** Who can write a passenger's line, and under which name what they use is counted: each has its own price in lib/talk/prices.ts. Players hear MODEL. The others can be tried with try_passenger (lib/mcp.ts). */
-export const WRITERS = { [MODEL]: 'claude', 'claude-sonnet-5-6': 'sonnet', [SMALL]: 'haiku' } as const;
+/** A version before the newest Sonnet, for the same price, and the only large one that can do without thinking first. */
+const CALM = 'claude-sonnet-5-5';
+/** Who can write a passenger's line, and under which name what they use is counted: each has its own price in lib/talk/prices.ts. Players hear MODEL, or Sonnet while lib/writer.ts says so. All of them can be tried with try_passenger (lib/mcp.ts). */
+export const WRITERS = { [MODEL]: 'claude', 'claude-sonnet-5-6': 'sonnet', [CALM]: 'sonnet', [SMALL]: 'haiku' } as const;
 export type Writer = keyof typeof WRITERS;
 /** What can be tried with a writer. rules: in place of `passenger`. add: said once more at the very end. thinks: whether it may think first, which only the small one can leave out.
  *  mark: they write a few notes first, and what they say comes after this. Nobody hears the notes, aside gets them. */
@@ -134,12 +136,12 @@ export function services(key: (name: string) => string, spent: (what: string, n:
         marks: { absurd: ten(a.absurd), real: ten(a.real), taxi: ten(a.taxi), mean: a.mood.choice === 'cold' && a.mood.confidence > SURE },
       };
     },
-    /** The passenger's own words, piece by piece. begun: called when Claude has read it all and begins. It may think for a moment before the first word. The last one is only for trying something else than what players hear. */
+    /** The passenger's own words, piece by piece. begun: called when Claude has read it all and begins. It may think for a moment before the first word. The last one is for whoever is not written for as always (lib/writer.ts), and for trying something else. */
     async *think(q: Question, signal: AbortSignal, begun = () => {}, { model = MODEL, effort = 'low', rules = passenger(q.at), add = '', thinks = true, mark, aside }: Trial = {}) {
       const { kept, now: last } = scene(q), now = last + (add && '\n' + add), text = (t: string) => ({ type: 'text' as const, text: t }), cache_control = { type: 'ephemeral' as const }, system = [rules, ...(q.guide ? [`<role>${q.guide}</role>`] : [])];
       const s = (await client()).beta.messages.stream({
         // nobody stands in for the small one
-        ...(model === SMALL ? { model, ...(!thinks && { thinking: { type: 'disabled' as const } }) } : { ...ONCE, model }), max_tokens: 1500, output_config: { effort },
+        ...(model === SMALL ? { model, ...(!thinks && { thinking: { type: 'disabled' as const } }) } : { ...ONCE, model, ...(model === CALM && { thinking: { type: 'between_tools' as const } }) }), max_tokens: 1500, output_config: { effort },
         // two marks for the cache, or three. What is the same for every passenger and every player stays for an hour: it was read in anew after every five quiet minutes. So does what the first passenger of somebody new knows. This conversation so far stays for five minutes
         system: system.map((t) => ({ ...text(t), cache_control: { ...cache_control, ttl: '1h' as const } })),
         messages: [{ role: 'user', content: [...kept.map((t, i) => ({ ...text(t), ...(i === kept.length - 1 && { cache_control }) })), text(now)] }],

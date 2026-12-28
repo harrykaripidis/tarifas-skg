@@ -2,6 +2,7 @@
 import { CITY } from '#here';
 import { SIGNS } from '../cities/signs.js';
 import { euro } from './bits.js';
+import { secret } from './secret.js';
 
 const LOOK = 3000; // milliseconds between two looks at whether the other device has it
 const clock = (at) => new Date(at).toLocaleTimeString('el', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -50,8 +51,17 @@ export function gives(sheets, from, moves, note, type) {
       if (!e.isConnected) return;
       if (!is.code) return offer(name), void (says.textContent = why(is));
       here.hidden = true;
-      into.innerHTML = `<div class="hand">${svg}<div><p>${svg ? 'Δείξτε το στην κάμερα της άλλης συσκευής. Ή ανοίξτε εκεί' : 'Ανοίξτε στην άλλη συσκευή'} το ${location.host.replace(/^www\./, '')} και γράψτε στο «Έχω κωδικό»:</p><strong>${is.code}</strong></div></div>
+      const opens = `το ${location.host.replace(/^www\./, '')} και γράψτε στο «Έχω κωδικό»:`;
+      into.innerHTML = `<div class="hand"><div><p></p></div></div>
         <p>Ισχύει ${Math.round(is.left / 60e3)} λεπτά, για μία φορά. Μην τον δώσετε σε άλλον: όποιος τον γράψει παίρνει ό,τι έχετε.</p>`;
+      const hand = into.firstChild, how = hand.querySelector('p');
+      const say = (on) => { // the picture is the code as well, for every camera that sees this screen
+        hand.querySelector('.qr')?.remove();
+        if (on) hand.insertAdjacentHTML('afterbegin', svg);
+        how.textContent = on && svg ? `Δείξτε το στην κάμερα της άλλης συσκευής. Ή ανοίξτε εκεί ${opens}` : `${svg ? 'Με την «Εμφάνιση» βγαίνει και εικόνα για την κάμερα της άλλης συσκευής. Ή ανοίξτε εκεί' : 'Ανοίξτε στην άλλη συσκευή'} ${opens}`;
+      };
+      say(false);
+      how.after(secret(is.code, '', say));
       const end = performance.now() + is.left;
       looks = setInterval(() => (performance.now() < end ? void moves.look() : (offer('Βγάλτε καινούργιο'), (says.textContent = 'Ο κωδικός έληξε.'))), LOOK);
     };

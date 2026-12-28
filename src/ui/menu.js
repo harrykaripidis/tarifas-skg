@@ -10,12 +10,13 @@ import { CREST, bare, cap, el, esc, euro, keyList } from './bits.js';
 import { put } from './cabs.js';
 import { moving } from '../game/moves.js';
 import { codePage } from './code.js';
+import { secret } from './secret.js';
 import { gets, gives, why } from './move.js';
 import { news } from './news.js';
 import { buy, early, plainOne, ticket, till } from './pay.js';
 import { Sheets } from './sheet.js';
 import { TOUCH } from './touch.js';
-import { DEAF, beforehand, chrome, elsewhere, friend, handed, leave, posted, sentWord, stay } from './where.js';
+import { DEAF, beforehand, chrome, elsewhere, friend, handed, leave, posted, sentWord, stay, tuck, untuck } from './where.js';
 
 /** Whose game it is, at the foot of it. */
 const MAIL = 'hello@tarifas.cab';
@@ -271,9 +272,8 @@ export class Menu {
   letter(paid) {
     const code = posted(), move = handed();
     if (!(code || move) || DEAF) return; // there the way to Chrome takes it along
-    const u = new URL(location);
-    u.searchParams.delete('move');
-    history.replaceState(history.state, '', u.pathname + u.search);
+    tuck();
+    untuck();
     if (this.gone || this.sheets.e) return;
     if (move) void this.comes(this.at('.start'), move).then((wrong) => wrong && (this.need.textContent = wrong));
     else if (paid?.code !== code) this.page('code', this.at('.start'), code);
@@ -292,14 +292,8 @@ export class Menu {
     const { name, code, until, fine } = paid;
     e.classList.toggle('fine', !!name);
     e.innerHTML = `<p><b>${name ? CREST + esc(name) : think ? 'Παίζετε με κουβέντα' : 'Παίζετε χωρίς ουρά'}</b><span>ως ${till(name ? fine : until)}</span></p>
-      ${name && until - fine > 60e3 ? `<p class="then">Μετά συνεχίζετε με το απλό πάσο, ως ${till(until)}.</p>` : ''}
-      ${code ? `<div><span>Πάσο για άλλη συσκευή</span><strong>${esc(code)}</strong><button>Αντιγραφή</button></div>` : ''}`;
-    const b = e.querySelector('button');
-    if (b) b.onclick = async () => {
-      if (!(await navigator.clipboard?.writeText(code).then(() => true, () => false))) return void prompt('Ο κωδικός σας:', code);
-      b.textContent = 'Αντιγράφηκε';
-      setTimeout(() => (b.textContent = 'Αντιγραφή'), 3000);
-    };
+      ${name && until - fine > 60e3 ? `<p class="then">Μετά συνεχίζετε με το απλό πάσο, ως ${till(until)}.</p>` : ''}`;
+    if (code) e.append(secret(code, 'Πάσο για άλλη συσκευή'));
   }
   /** What one can buy from here, as tickets. Each grows into the page about it, which is fetched only now, with the one for paying behind it: whoever has nothing to buy never hears of them. */
   offer({ passes, fine, paid }) {

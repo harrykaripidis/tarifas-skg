@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chrome, closed, named, other, outside, posted, said, system } from './where.js';
+import { chrome, closed, named, other, outside, handed, posted, said, system, tuck, untuck } from './where.js';
 
 test('an app is called by its name on Android too, where all of them say that they are a web view', () => {
   const android = (more) => `Mozilla/5.0 (Linux; Android 14; SM-A546B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36 ${more}`;
@@ -15,6 +15,16 @@ test('the code from a letter waits in the address, and goes along to Chrome, whe
   assert.deepEqual(['/#code=AEHK-3479', '/?q=light#code=AEHK-3479', '/?code=AEHK-3479', '/#x', '/'].map(at), [
     ['AEHK-3479', 'intent://www.tarifas.cab/?code=AEHK-3479'], ['AEHK-3479', 'intent://www.tarifas.cab/?q=light&code=AEHK-3479'], ['', 'intent://www.tarifas.cab/?code=AEHK-3479'], ['', 'intent://www.tarifas.cab/'], ['', 'intent://www.tarifas.cab/'],
   ]);
+});
+test('a code leaves the address before others can read it there, and waits for the menu', () => {
+  globalThis.history = { state: null, replaceState: (state, title, to) => (globalThis.location = new URL(to, location)) };
+  for (const [from, to, code, move] of [['/?q=light#code=AEHK-3479', '/?q=light', 'AEHK-3479', ''], ['/skg#move=ABC234', '/skg', '', 'ABC234'], ['/?move=ABC234', '/', '', 'ABC234'], ['/?q=light', '/?q=light', '', '']]) {
+    globalThis.location = new URL('https://www.tarifas.cab' + from);
+    tuck();
+    assert.deepEqual([String(location), posted(), handed()], ['https://www.tarifas.cab' + to, code, move]);
+    untuck();
+    assert.deepEqual([posted(), handed()], ['', '']);
+  }
 });
 test('the way out of X and Instagram takes along what the address says, and which app it was', () => {
   globalThis.location = new URL('https://www.tarifas.cab/?sent=AB12&browser=&fbclid=x1#code=AEHK-3479');

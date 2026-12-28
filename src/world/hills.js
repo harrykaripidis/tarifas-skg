@@ -2,7 +2,7 @@
 // hills-shape.js, the colours and the folds of the slopes from two pictures that tools/fetch-hills.py has made out of what a satellite saw.
 import * as THREE from 'three';
 import { LOOK } from '#look';
-import { CELL, CENTRE, SOUTH } from '../../tools/geo.mjs';
+import { CELL, CENTRE, SOUTH, WEST } from '../../tools/geo.mjs';
 import { SMALL } from '../level.js';
 import { sure, whole } from '../files.js';
 import { inSteps } from '../breathe.js';
@@ -11,7 +11,7 @@ import { brim, brimmed, ENDS, HALF, settle, squares, unfold } from './hills-shap
 import { spent } from './photo.js';
 import { Runs } from './runs.js';
 
-const on = ({ x0, z0, nx, nz }) => (x, z) => x >= x0 && x <= x0 + (nx - 1) * CELL && z >= z0 && z <= z0 + (nz - 1) * CELL, FIRST = on(CENTRE), SECOND = SOUTH && on(SOUTH);
+const on = ({ x0, z0, nx, nz }) => (x, z) => x >= x0 && x <= x0 + (nx - 1) * CELL && z >= z0 && z <= z0 + (nz - 1) * CELL, MIDDLE = on(CENTRE), CORNER = WEST ? on(WEST) : () => false, FIRST = (x, z) => MIDDLE(x, z) || CORNER(x, z), SECOND = SOUTH && on(SOUTH);
 
 /** The air between them and us is laid over the finished picture (view.js), where it knows how high something is. What three.js adds on a clear day would be the same haze
     a second time: it took all of Parnitha and half of Hymettus. In the rain it stays. */

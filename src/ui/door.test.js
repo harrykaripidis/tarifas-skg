@@ -23,6 +23,13 @@ test('the tab calls whoever looks at something else, for as long as it is their 
   door.close();
   assert.deepEqual([...titles()], ['Ταρίφας']);
 });
+test('whoever has missed their turn reads that their place is kept, if it is', () => {
+  const door = new Door(part());
+  door.out('late', undefined, 1800);
+  assert.match(door.text.innerHTML, /Σας κρατάμε τη θέση στην ουρά ως .*\d:\d\d/), assert.equal(door.go.textContent, 'Γύρισα');
+  door.out('late'); // a city from before
+  assert.doesNotMatch(door.text.innerHTML, /κρατάμε/), assert.equal(door.go.textContent, 'Ξανά στην πόλη');
+});
 test('a page with a choice is answered on its own, needs its mark for a yes, and what comes after it does not hear of it', () => {
   const door = new Door(part()), got = [], marks = [];
   door.onGo = (also) => got.push(['go', also]);

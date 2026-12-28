@@ -17,6 +17,7 @@ export const DAILY = 200; // the most passes in a day that friends can bring
 export const TASTES = 20000; // the most answers in a day that an admin can give away to those who are new. Each costs about 0.6 cents
 export const TUTORIALS = ['off', 'trial', 'all'] as const;
 export const PICKS = ['off', 'trial', 'all'] as const;
+export const SONNETS = ['off', 'trial', 'all'] as const;
 export const GIFTS = 500; // the most passes in a day that a passenger can leave
 export const MODES = ['open', 'paid', 'closed'] as const;
 export type Mode = (typeof MODES)[number];
@@ -40,6 +41,7 @@ export const Settings = z.object({
   tutorialShare: z.number().int().min(1).max(100).catch(100), // how many in a hundred of the new ones are in that trial. With more of them everybody who was in it stays where they were
   tutorialAnswers: z.number().int().min(0).max(TASTES).catch(2000), // and how many answers there are in a day from all these passengers together. With none left nobody new gets one until the next day
   pick: z.enum(PICKS).catch('off'), // the passes in the queue as a choice with one button (lib/pick.ts). off: nobody sees that. trial: one half of those who wait, and it is counted what both halves buy. all: everybody
+  sonnet: z.enum(SONNETS).catch('off'), // whether Sonnet writes what the passengers say, in place of Opus (lib/writer.ts). off: for nobody. trial: for one half of those who talk to them, and it is counted how both go on. all: for everybody
   gifts: z.number().int().min(0).max(GIFTS).catch(10), // how many passes for two hours one of the rare passengers leaves in a day, for all together (lib/gift.ts). 0: none, and he says nothing of it
   open: z.array(z.string()).catch([]), // the cities that everybody may see, besides the first (lib/cities.ts)
   members: z.boolean().catch(false), // only whoever has a pass drives in this one, for the first hours of a new city: nobody else gets a licence (server/city.ts). The others see it, and are offered a pass at its door

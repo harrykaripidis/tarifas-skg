@@ -61,7 +61,7 @@ function onMap(map) {
   return found;
 }
 test('the shelters are those of the map', () => {
-  const found = onMap('map'), south = onMap('south');
+  const all = new Map([...onMap('map'), ...onMap('south')]), [found, south] = [(s) => s < SOUTHERN[0], (s) => s >= SOUTHERN[0]].map((is) => new Map([...all].filter(([s]) => is(s))));
   assert.equal(found.size, SHELTERS);
   assert.deepEqual([Math.min(...south.keys()), Math.max(...south.keys()) - SOUTHERN[0] + 1, south.size, [...south.values()].flat().some(Boolean)], [...SOUTHERN, SOUTHERN[1], false]);
   assert.equal(new Set([...found.keys()].map((s) => (s * STEP) % SHELTERS)).size, SHELTERS);

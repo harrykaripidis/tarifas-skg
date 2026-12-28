@@ -2,6 +2,7 @@
 // Whatever keeps it from coming up, Stripe's own page is there in its place, as it always was. Only downloaded when somebody pays.
 import { esc } from './bits.js';
 import { fetchPass, go, leave, start, till as until } from './pay.js';
+import { secret } from './secret.js';
 import { fill, leave as small, whole } from './whole.js';
 
 const FROM = 'https://js.stripe.com/endive/stripe.js'; // it has to come from there
@@ -20,8 +21,8 @@ const LOOKS = `
 .sheet.till .page > [role=status]:empty { display: none; }
 .sheet.till .page > .else { margin-top: 18px; font-size: 13.5px; }
 .till .else button { padding: 8px 0; border: 0; background: none; color: inherit; font: 700 13.5px var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.till .code { display: grid; gap: 2px; margin-top: 20px; padding: 14px 18px 15px; background: var(--cab); font-size: 14px; font-weight: 600; }
-.till .code strong { font-size: 30px; line-height: 1.1; font-weight: 900; letter-spacing: .01em; user-select: text; -webkit-user-select: text; }
+.till .secret { column-gap: 14px; margin-top: 20px; padding: 14px 18px 15px; background: var(--cab); font-size: 14px; font-weight: 600; }
+.till .secret strong { font-size: 30px; }
 .till .on { display: block; width: 100%; min-height: 60px; margin-top: 22px; border: 0; background: var(--ink); color: var(--cab); font: 900 22px var(--text); letter-spacing: -.02em; cursor: pointer; }
 .till .on:hover { background: var(--red); color: #fff; }
 `;
@@ -98,7 +99,8 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
     if (!open) return can && late?.(can);
     has = can;
     page.innerHTML = `<h2>Πληρώθηκε.</h2><p role="status">${can ? `Το πάσο είναι δικό σας${end ? `, ως ${until(end)}` : ''}.` : esc(says || 'Το πάσο είναι δικό σας, αλλά η σύνδεση κόπηκε. Ανανεώστε τη σελίδα.')}</p>
-      ${code ? `<div class="code"><span>Πάσο για άλλη συσκευή</span><strong>${esc(code)}</strong></div>` : ''}<button class="on">${esc(can ? on : 'Πίσω')}</button>`;
+      ${code ? '<p>Για άλλη συσκευή έχετε έναν κωδικό. Σας έρχεται και με email, και τον βρίσκετε πάντα στην αρχική σελίδα.</p>' : ''}<button class="on">${esc(can ? on : 'Πίσω')}</button>`;
+    if (code) page.querySelector('.on').before(secret(code, 'Πάσο για άλλη συσκευή'));
     page.querySelector('.on').onclick = () => sheets.back();
   };
 

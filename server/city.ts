@@ -21,6 +21,7 @@ const S = 1000;
 export const T = {
   offer: 45 * S, // to take a licence, once somebody else is waiting
   patience: 300 * S, // the same while nobody is
+  kept: 1800 * S, // the place of whoever has missed their turn. Until 28 Dec 2026 they were last again, after two hours in the queue
   lost: 60 * S, // a licence is kept this long after the connection drops
   nap: 600 * S, // and a place in the queue this long: a phone that sleeps hangs up. After a minute the others do not count it any more
   blink: 10 * S, // an offer to somebody who is gone, when somebody else wants it
@@ -81,7 +82,7 @@ export type ToPlayer =
   | { t: 'seat'; licence: number }
   | { t: 'back'; licence: number; at: Spot | null } // in the cab you had, where we last saw it, if we did
   | { t: 'warn'; secs: number | null } // null: never mind
-  | { t: 'out'; why: Out; until?: number } // until: an admin keeps them out until then
+  | { t: 'out'; why: Out; until?: number; kept?: number } // until: an admin keeps them out until then. kept: so many seconds they have the place in the queue that they had, if they come back (late)
   | { t: 'ticket'; ticket: string }
   | { t: 'set'; licences: number; radio?: number; ears?: number; thanks?: true; listen?: Only; marks?: Mark[] | null; ranks?: AtRank[]; told?: { what: What; ears: number }; cut?: Kind | 'press'; channel?: Channel; there?: number; roomy?: true | 'all' } // since when. While the radio is off, not even its name goes out. ears: how many others would hear you on it, only to those who drive, and only when it has changed. listen: for now you hear it but may not speak, and why. It is not there for who may. marks: what colleagues have told of (reports.ts), null while that brings nothing. ranks: goes with it, if somebody has told of passengers at a taxi rank. told: you were the first to tell of it, and so many heard you. channel: which one you are on, only while there are two. Like listen it is in every one of these, or not there. there: how many would hear you on the second, only to those on the first and when it has changed: whoever cannot see that somebody is there does not go, and whoever went alone calls out and comes back. roomy: you keep singing or chattering on the first, and on the second there is room for it
   | { t: 'new'; list: (Omit<News, 'at'> & { ago: number })[] } // what is new in the game, the last one first. ago: milliseconds since it went out, because no two clocks agree
@@ -150,7 +151,7 @@ type Io = Partial<Pick<Around, 'there' | 'standing'>> & {
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
-type Rules = Omit<Settings, 'open' | 'friends' | 'rewards' | 'tastes' | 'gifts' | 'tutorial' | 'tutorialShare' | 'tutorialAnswers' | 'fine' | 'pick' | 'breaks' | 'speak' | 'tape' | 'thanks' | 'guard' | 'courting' | 'first' | 'banned' | 'members' | 'second'> & Partial<Pick<Settings, 'speak' | 'tape' | 'thanks' | 'banned' | 'members' | 'second'>>;
+type Rules = Omit<Settings, 'open' | 'friends' | 'rewards' | 'tastes' | 'gifts' | 'tutorial' | 'tutorialShare' | 'tutorialAnswers' | 'fine' | 'pick' | 'sonnet' | 'breaks' | 'speak' | 'tape' | 'thanks' | 'guard' | 'courting' | 'first' | 'banned' | 'members' | 'second'> & Partial<Pick<Settings, 'speak' | 'tape' | 'thanks' | 'banned' | 'members' | 'second'>>;
 /** Somebody who speaks. channel: 0 is both, for an admin. sent: how many tenths of a second have come from them. pieces: their words so far, if they are to be written down, and the same in better sound. */
 type Air = { id: string; licence: Voice; channel: Channel | 0; since: number; last: number; late: number; sent: number; pieces: Uint8Array[] | null; fine: Uint8Array[] };
 
@@ -179,6 +180,7 @@ export class City {
   took = 0; // milliseconds from asking the city before for everything until this one was open
   private back = new Set<string>(); // who has come back with a ticket since the restart: once is enough
   private tills = new Map<string, number>(); // who is about to pay, and since when
+  private missed = new Map<string, { since: number; until: number }>(); // who has not taken what they were offered: since when they had been in the queue, and until when that counts if they come back. Nothing is offered to them before they do, so no licence waits for them
   private returned = new Set<string>(); // payments whose money went back
   private news: News[] = [];
   private stands: Stands;
@@ -202,18 +204,18 @@ export class City {
   /** Everything the next city needs to go on from here (server/index.ts), as JSON can hold it. Who is on the radio at this moment has to press again. */
   save() {
     return {
-      born: this.born, back: [...this.back], tills: [...this.tills], quiet: [...this.quiet], ai: [...this.ai], enough: [...this.enough].map(([id, who]) => [id, [...who]] as const),
+      born: this.born, back: [...this.back], tills: [...this.tills], missed: [...this.missed], quiet: [...this.quiet], ai: [...this.ai], enough: [...this.enough].map(([id, who]) => [id, [...who]] as const),
       people: [...this.people.values()].map((p) => ({ ...p, muted: [...p.muted] })), reports: this.reports.save(), stands: this.stands.save(), second: this.second, airtime: this.airtime.save(),
     };
   }
   /** Goes on from there. Everybody has just been cut off, and calls again in a moment. */
-  load(was: Omit<Saved, 'reports' | 'ai' | 'second' | 'airtime'> & Partial<Saved>) {
+  load(was: Omit<Saved, 'reports' | 'ai' | 'second' | 'airtime' | 'missed'> & Partial<Saved>) {
     const now = this.io.now();
     this.born = was.born;
     this.moved = now;
     this.came = { drove: was.people.filter((p) => p.state === 'drive' && !p.lost).length, ms: [] };
     this.opens = Math.max(was.born + T.grace, now + T.pause);
-    this.back = new Set(was.back), this.tills = new Map(was.tills), this.quiet = new Map(was.quiet), this.ai = new Map(was.ai), this.enough = new Map(was.enough.map(([id, who]) => [id, new Set(who)]));
+    this.back = new Set(was.back), this.tills = new Map(was.tills), this.missed = new Map(was.missed), this.quiet = new Map(was.quiet), this.ai = new Map(was.ai), this.enough = new Map(was.enough.map(([id, who]) => [id, new Set(who)]));
     this.people = new Map(was.people.map((p) => [p.id, { ...this.person(p.id), ...p, muted: new Set(p.muted), lost: p.lost || now }]));
     this.second = was.second || 0, this.airtime.load(was.airtime);
     if (!this.second) for (const p of this.people.values()) p.channel = 1; // a version that knew only one has kept that word of ours, and nothing else about it
@@ -303,7 +305,9 @@ export class City {
       Object.assign(old, { paid, paying: false, busy: 0, lost: 0, two: false, told: '', ears: -1, there: -1, marks: '', ticketAt: 0, stands, top, first, line: '', board: '' });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
-      const p = { ...this.person(id), paid, stands, top, first };
+      const p = { ...this.person(id), paid, stands, top, first }, missed = this.missed.get(id);
+      if (missed && missed.until > now) p.since = missed.since;
+      this.missed.delete(id);
       this.restore(p, ticket);
       this.people.set(id, p);
       if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
@@ -348,11 +352,12 @@ export class City {
   }
   /** Whether there was anybody to send away. */
   out(id: string, why: Out) {
-    const until = this.barred(id);
+    const until = this.barred(id), p = this.people.get(id), kept = why === 'late' && !!p;
     this.over(id);
+    if (kept) this.missed.set(id, { since: p.since, until: this.io.now() + T.kept });
     const was = this.people.delete(id);
     if (!was && !until) return false;
-    this.io.send(id, { t: 'out', why, ...(until && { until }) });
+    this.io.send(id, { t: 'out', why, ...(until && { until }), ...(kept && { kept: T.kept / S }) });
     this.io.close(id);
     this.settle();
     return was;
@@ -516,6 +521,7 @@ export class City {
   tick() {
     const now = this.io.now();
     for (const p of [...this.people.values()]) if (p.lost && now - p.lost > (this.vip(p) ? T.tunnel : p.paying ? T.till : p.state === 'wait' ? T.nap : T.lost)) this.people.delete(p.id);
+    for (const [id, { until }] of this.missed) if (until <= now) this.missed.delete(id);
     // they are first in line again when they come back
     for (const p of this.all('offer')) if (p.lost && p.hurry && now - p.lost > T.blink) Object.assign(p, { state: 'wait', licence: 0, spawn: null, told: '', ticketAt: 0 });
     for (const p of this.all('offer')) if (p.hurry ? now - p.hurry > T.offer : now - p.offered > T.patience) this.out(p.id, 'late');

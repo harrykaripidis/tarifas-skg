@@ -1,8 +1,9 @@
 # What the satellite sees on the ground of the south, in data/raw/south/satellite.png: tools/infill.mjs puts no house where something grows.
-#   pip install numpy pillow rasterio && python tools/fetch-ground.py       half a minute, and it needs no key
+# With `west` the same picture goes into data/raw/west/ (tools/west.mjs).
+#   pip install numpy pillow rasterio && python tools/fetch-ground.py [west]       half a minute, and it needs no key
 # ESA WorldCover 2021 (CC BY 4.0, https://esa-worldcover.org), as in fetch-hills.py. The page names it under the map.
 # A grey picture, 10 m to a pixel, the first one at x = -9500, z = -7000: 10 trees, 20 scrub, 30 grass, 40 fields, 50 built or paved, 60 bare, 80 water, 90 wet ground.
-import math
+import math, sys
 from pathlib import Path
 import numpy as np
 import rasterio
@@ -19,4 +20,4 @@ with rasterio.open('/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.co
     t = f.transform
     i, j = ((lon - t.c) / t.a).astype(int), ((lat - t.f) / t.e).astype(int)
     a = f.read(1, window=((j.min(), j.max() + 1), (i.min(), i.max() + 1)))
-Image.fromarray(a[np.ix_(j - j.min(), i - i.min())]).save(Path(__file__).parent.parent / 'data/raw/south/satellite.png')
+Image.fromarray(a[np.ix_(j - j.min(), i - i.min())]).save(Path(__file__).parent.parent / f'data/raw/{"west" if "west" in sys.argv else "south"}/satellite.png')

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CITY } from '#here';
 
-const part = () => ({ textContent: '', offsetHeight: 0, children: {}, append() {}, remove() {}, addEventListener(is, f) { this[is] = f; }, querySelector(s) { return (this.children[s] ??= part()); } });
+const part = () => ({ textContent: '', offsetHeight: 0, children: {}, append() {}, before(e) { this.over = e; }, remove() {}, querySelectorAll: () => [part(), part()], addEventListener(is, f) { this[is] = f; }, querySelector(s) { return (this.children[s] ??= part()); } });
 const gone = [];
 let form, head = (e) => queueMicrotask(e.onload), tall;
 Object.assign(globalThis, {
@@ -49,7 +49,9 @@ test('whoever pays gets the pass on the same page, and the button leads back', a
   stands(v), loads(v);
   v.complete(), v.complete();
   await soon();
-  assert.match(page(v).innerHTML, /AEHK-3479[^]*Πίσω στο ταξί/);
+  assert.match(page(v).innerHTML, /με email[^]*Πίσω στο ταξί/);
+  assert.doesNotMatch(page(v).innerHTML, /AEHK|3479/); // others may be watching
+  assert.equal(page(v).children['.on'].over.children.strong.textContent, '••••-••••');
   page(v).children['.on'].onclick();
   assert.equal(await v.over, '');
   assert.deepEqual([v.got, v.then, v.late, v.dropped, v.notes], [1, 1, 0, 1, ['open', 'ready', 'paid', 'pass']]);
@@ -99,7 +101,7 @@ test('nobody is told that the pass is theirs before the game knows of it', async
   await soon();
   assert.match(page(v).innerHTML, /Μια στιγμή/);
   await new Promise((ok) => setTimeout(ok, 1600));
-  assert.match(page(v).innerHTML, /AEHK-3479/);
+  assert.match(page(v).innerHTML, /με email/);
   assert.deepEqual([v.got, v.asked.length], [2, 2]);
 });
 test('whoever closes the page before the form is there stays where they are', async () => {
@@ -121,7 +123,7 @@ test('the menu can sell before the game is there', async () => {
   assert.match(e[0].children['.page'].innerHTML, /Μια στιγμή/);
   Object.assign(hud, { onTill: (is) => told.push(is), onPaid: async (renew) => (told.push(renew), { paid: { code: 'AEHK-3479' } }) }), hears();
   await soon();
-  assert.match(e[0].children['.page'].innerHTML, /AEHK-3479/);
+  assert.match(e[0].children['.page'].innerHTML, /με email/);
   assert.deepEqual(told, ['open', 'paid', undefined, 'pass']);
 });
 test('without a form there is still the page at Stripe', async () => {

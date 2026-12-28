@@ -16,6 +16,8 @@ export const SERVER = [{ month: 128, since: '2026-12-27' }, { month: 64, since: 
 export const EMAILS = { month: 20, since: '2026-12-28' };
 /** And for the plan at ElevenLabs. Its credits come to about the same as VOICE and EAR, so it is not added to what was used: it is the least that a day costs, because credits that nobody uses are paid for too. */
 export const PLAN = { month: 100, since: '2026-12-25' };
+/** And for our own subscription to Claude. What the passengers say goes over the API and is paid for apart, so this comes on top of what was used. */
+export const MAKING = { month: 200, since: '2026-12-28' };
 /** Dollars for one euro. The European Central Bank had 1.0695 on 24 December 2026. */
 export const RATE = 1.07;
 /** Of every payment: the VAT that is in the price, which Stripe pays for us (that of Greece: hardly anybody buys from elsewhere), and what Stripe keeps, 1.5% for the card and 3.5% for being the seller (lib/pay.ts). */
@@ -47,10 +49,12 @@ export async function answer(): Promise<number | null> {
 const part = (month: number) => (month * 12) / 365 / RATE;
 /** What the machine, the copies and the letters cost on a day, in euros. */
 export const machine = (day: string) => part(SERVER.find((s) => day >= s.since)!.month + [COPIES, EMAILS].reduce((sum, { month, since }) => sum + (day >= since ? month : 0), 0));
+/** What our subscription to Claude costs on a day, in euros, whatever was used. */
+export const subscribed = (day: string) => (day >= MAKING.since ? part(MAKING.month) : 0);
 /** What ElevenLabs costs on a day, in euros. dollars: what was used. */
 export const voiced = (day: string, dollars: number) => Math.max(dollars / RATE, day >= PLAN.since ? part(PLAN.month) : 0);
 
-/** paid: what players paid, without what went back to them. voice: ElevenLabs, for speaking and for listening, at least the plan's part of the day. server: with the copies and the letters. */
+/** paid: what players paid, without what went back to them. claude: what was used, and our subscription. voice: ElevenLabs, for speaking and for listening, at least the plan's part of the day. server: with the copies and the letters. */
 export type Day = { day: string; sold: number; paid: number; vat: number; stripe: number; claude: number; voice: number; server: number; profit: number };
 /** The days one by one, or for 1 the last 24 hours by the hour (lib/period.ts). since: the first day of which we know anything. Those before it cost nothing here, but only because nobody has counted. */
 export async function money(days: number): Promise<{ list: Day[]; since: string | null }> {
@@ -65,7 +69,7 @@ export async function money(days: number): Promise<{ list: Day[]; since: string 
     since,
     list: sales.map(({ day, sold, cents }) => {
       const dollars = used(day), known = since && day >= since;
-      return left(day, sold, cents, { claude: dollars.claude / RATE, voice: known ? voiced(day, dollars.voice) : dollars.voice / RATE, server: known ? machine(day) : 0 });
+      return left(day, sold, cents, { claude: dollars.claude / RATE + (known ? subscribed(day) : 0), voice: known ? voiced(day, dollars.voice) : dollars.voice / RATE, server: known ? machine(day) : 0 });
     }),
   };
 }
@@ -81,7 +85,7 @@ function left(day: string, sold: number, cents: number, costs: Pick<Day, 'claude
   const paid = cents / 100, vat = paid - paid / (1 + VAT), stripe = sold * FEE.each + paid * FEE.part;
   return { day, sold, paid, vat, stripe, ...costs, profit: paid - vat - stripe - costs.claude - costs.voice - costs.server };
 }
-/** The last 24 hours. What was used is only counted by the day, so each of the two days is spread over its hours as its answers were, or evenly while it has none. The machine and the plan cost as much as on a whole day. */
+/** The last 24 hours. What was used is only counted by the day, so each of the two days is spread over its hours as its answers were, or evenly while it has none. The machine, the plan and the subscription cost as much as on a whole day. */
 async function hours(): Promise<{ list: Day[]; since: string | null }> {
   const { each, inside, name, of, start } = period(LAST24), date = (t: string) => sql.raw(`(${t} at time zone 'Europe/Athens')::date`), midnight = sql`(${date('g.at')}::timestamp at time zone 'Europe/Athens')`;
   const [list, used, since] = await Promise.all([
@@ -96,7 +100,8 @@ async function hours(): Promise<{ list: Day[]; since: string | null }> {
   ]);
   const spread = list.map((h) => { const all = used(h.day.slice(0, 10)); return { ...h, claude: all.claude * h.part, voice: all.voice * h.part }; });
   const voice = spread.reduce((sum, h) => sum + h.voice, 0), day = list.at(-1)!.day.slice(0, 10), all = since && day >= since ? voiced(day, voice) : voice / RATE;
-  return { since, list: spread.map((h) => left(h.day, h.sold, h.cents, { claude: h.claude / RATE, voice: voice > 0 ? (h.voice / voice) * all : (h.long / 24) * all, server: since && h.day >= since ? (machine(h.day.slice(0, 10)) * h.long) / 24 : 0 })) };
+  const fixed = (h: { day: string; long: number }, cost: (day: string) => number) => (since && h.day >= since ? (cost(h.day.slice(0, 10)) * h.long) / 24 : 0);
+  return { since, list: spread.map((h) => left(h.day, h.sold, h.cents, { claude: h.claude / RATE + fixed(h, subscribed), voice: voice > 0 ? (h.voice / voice) * all : (h.long / 24) * all, server: fixed(h, machine) })) };
 }
 /** All of them together. */
 export const total = (list: Day[]) => list.reduce((a, b) => (Object.fromEntries(Object.entries(a).map(([k, v]) => [k, k === 'day' ? '' : +v + +b[k as keyof Day]])) as Day), { day: '', sold: 0, paid: 0, vat: 0, stripe: 0, claude: 0, voice: 0, server: 0, profit: 0 });

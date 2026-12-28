@@ -235,15 +235,19 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .pass > p { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 14px; font-size: 14.5px; line-height: 1.4; font-weight: 600; }
 .pass b { font-size: 21px; line-height: 1.2; font-weight: 900; letter-spacing: -.025em; white-space: nowrap; }
 .pass > .then { font-size: 13px; font-weight: 500; }
-.pass > div { display: grid; grid-template-columns: 1fr auto; align-items: center; margin-top: 11px; padding-top: 10px; border-top: 2px dashed; }
-.pass div span { font-size: 12.5px; line-height: 1.3; font-weight: 600; }
-.pass div strong { grid-row: 2; font-size: 27px; line-height: 1.15; font-weight: 900; letter-spacing: .035em; white-space: nowrap; user-select: all; }
-.pass button { grid-area: 1 / 2 / 3; min-height: 44px; padding: 0 16px; border: 2px solid; background: none; color: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.secret:not(button) { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; } /* the code card; the hidden teleport button in the corner has the same class */
+.secret span { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.3; font-weight: 600; }
+.secret strong { font-size: 27px; line-height: 1.15; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: .035em; white-space: nowrap; user-select: all; -webkit-user-select: all; }
+.secret p { display: flex; gap: 6px; margin: 0; }
+.secret button { min-width: 92px; min-height: 44px; padding: 0 8px; border: 2px solid; background: none; color: inherit; font: 800 13.5px var(--text); cursor: pointer; }
+.pass .secret { margin-top: 11px; padding-top: 10px; border-top: 2px dashed; }
+.pass .secret strong { font-size: 23px; }
+@media (max-width: 720px) and (min-height: 521px) { :is(.pass, .till) .secret { grid-template-columns: 1fr; row-gap: 5px; } .pass .secret strong { font-size: 27px; } :is(.pass, .till) .secret button { flex: 1; } } /* the buttons under it: beside it there is no room for both */
 .pass button:hover { background: var(--ink); color: var(--paper); }
 .pass.fine { position: relative; padding-block: 18px 17px; background: linear-gradient(115deg, #17165a, #2a41a4 60%, #17165a); color: #f3e9d2; }
 .pass.fine::before { content: ''; position: absolute; inset: 5px 0; border: 3px double #e3c07a; border-width: 3px 0; pointer-events: none; }
 .pass.fine :is(b, strong) { color: #f6dda3; }
-.pass.fine > div { border-color: #e3c07a; }
+.pass.fine .secret { border-color: #e3c07a; }
 .pass.fine button { border-color: #e3c07a; color: #f6dda3; }
 .pass.fine button:hover { background: #f6dda3; color: #17165a; }
 
@@ -407,8 +411,10 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 /* where one types in a code, here and in the queue */
 .code form { display: grid; grid-template-columns: minmax(0, 1fr) auto; max-width: 420px; margin: 10px 0 4px; pointer-events: auto; }
 .code input { min-width: 0; height: 52px; padding: 0 14px; border: 2px solid #fffdf4; border-right: 0; border-radius: 0; background: #fffdf4; color: #16150f; font: 900 23px var(--text); letter-spacing: .05em; text-transform: uppercase; }
-.code input::placeholder { color: #a39d8a; opacity: 1; }
+.code form:not(.seen) input { -webkit-text-security: disc; }
+.code input::placeholder { color: #a39d8a; opacity: 1; -webkit-text-security: none; }
 .code form button { height: 52px; padding: 0 22px; border: 0; background: var(--cab); color: var(--ink); font: 900 18px var(--text); cursor: pointer; }
+.code form .eye, .door .code form .eye { grid-row: 2; justify-self: start; height: auto; min-height: 40px; padding: 6px 0; background: none; color: inherit; font: 700 14.5px var(--text); text-decoration: underline; text-underline-offset: 4px; }
 .code form button:disabled { opacity: .6; }
 .code .wrong { grid-column: 1 / -1; margin: 8px 0 0; }
 .page > .code form { margin-top: 24px; }
@@ -420,7 +426,8 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .move .hand { display: flex; align-items: center; gap: 20px; max-width: 520px; margin: 20px 0 14px; }
 .move .hand > div { flex: 1; }
 .move .hand p, .move .page > div > p { font-size: 16px; line-height: 1.42; font-weight: 500; text-wrap: pretty; }
-.move .hand strong { display: block; margin-top: 8px; color: var(--cab); font-size: 42px; line-height: 1; font-weight: 900; letter-spacing: .02em; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+.move .secret { grid-template-columns: 1fr; gap: 12px; margin-top: 8px; }
+.move .secret strong { color: var(--cab); font-size: 42px; line-height: 1; letter-spacing: .02em; }
 .move .qr { flex: none; width: 190px; background: #fffdf4; fill: var(--ink); shape-rendering: crispEdges; }
 .move .page > .wrong { margin-top: 12px; }
 .move .small button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -801,8 +808,10 @@ body:not(.geared) .with-gears { display: none !important; }
   .tick small { font-size: 12px; }
   .one .tick em { margin: 8px 0; }
   .pass { margin-bottom: 0; padding-block: 11px; }
-  .pass > div { margin-top: 7px; padding-top: 7px; }
-  .pass div strong { font-size: 22px; }
+  .pass .secret { margin-top: 7px; padding-top: 7px; }
+  .pass .secret { gap: 0 8px; }
+  .pass .secret strong { font-size: 19px; }
+  .pass .secret button { min-width: 0; min-height: 40px; padding: 0 5px; font-size: 12px; }
   .more { gap: 0 16px; margin-top: 4px; }
   .more :is(a, button) { padding: 5px 0; font-size: 13px; }
   .foot { font-size: 11.5px; }

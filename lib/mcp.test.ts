@@ -164,7 +164,7 @@ test('the pages that only show something', async () => {
   assert.match(news.news[0].recorded_voices, /^0 of [1-9]/);
   assert.deepEqual([news.news[0].recordings, (await good('get_news', { listen: true })).news[0].recordings, (await good('get_news', { page: 1 })).news], [undefined, [], []]);
   const posters = await good('list_posters'), own = posters.posters[0];
-  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 1690], [12, true, 1706, true]);
+  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 1690], [12, true, 1730, true]);
   for (const p of posters.posters) assert.ok((await good('see_poster', { id: p.id })).says.length > 1, p.id);
   assert.ok((await good('see_poster', { id: 'metro' })).says.includes('ΜΕΤΡΟ'));
   await bad('see_poster', { id: 'nothing' }, /Δεν υπάρχει/);
@@ -298,8 +298,8 @@ test('the first day of new players', async () => {
   assert.deepEqual([g.new_players.new_players, g.new_players.were_paid_twice, g.new_players.spoke_to_a_passenger, g.on_computers.new_players, g.by_day.rows.length, g.trial, g.tutorial_passenger.is], [1, 1, 1, 1, 7, null, 'off']);
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { licences: 9, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', finer_pass_for_sale: false, minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, gift_passes_a_day: 12, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', business_address: 'Οδός 1, Αθήνα' });
-  assert.deepEqual(now, { licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, gift_passes_a_day: 12, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', business_address: 'Οδός 1, Αθήνα' });
+  const { now } = await good('change_settings', { licences: 9, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', finer_pass_for_sale: false, minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, gift_passes_a_day: 12, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
+  assert.deepEqual(now, { licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, gift_passes_a_day: 12, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
   const { wireless_channels: air, second_channel_opens_at: from } = await good('get_city');
   assert.deepEqual([air, from], [[{ channel: 1, for: 'work', listen: 1, percent_full: 62, drivers_who_spoke: 7 }, { channel: 2, for: 'chat', open_since: '2026-12-25 12:00', listen: 0, percent_full: 10, drivers_who_spoke: 2 }], undefined], 'nothing opens it by itself');
   assert.deepEqual([(await good('change_settings', { wireless_second_channel: 'auto' })).now.wireless_second_channel, (await good('get_city')).second_channel_opens_at], ['auto', { percent_full: 65, drivers_who_spoke: 5 }]);
@@ -486,8 +486,8 @@ test('what was recorded on the radio is counted, and a stretch of it is kept for
 });
 test('a passenger answers in a made-up conversation, once for each model, and it is known what that cost', async () => {
   const scene = { name: 'Νίκος', about: 'works in an office', ride: '21:10, dry, minute 3 of the ride to Thissio', talk: ['Τι γίνεται εκεί έξω;', 'Τίποτα, κίνηση.'] }, { tried } = await good('try_passenger', { scenes: [scene, scene] });
-  assert.deepEqual([tried.length, tried[0].driver_said, Object.keys(tried[0]).slice(1)], [2, 'Τίποτα, κίνηση.', ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5']]);
-  assert.deepEqual(Object.values(tried[1]).slice(1).map((l) => (l as Got).dollars), [0.008, 0.004, 0.0002]); // 1000 tokens in and 200 out
+  assert.deepEqual([tried.length, tried[0].driver_said, Object.keys(tried[0]).slice(1)], [2, 'Τίποτα, κίνηση.', ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-haiku-5-5']]);
+  assert.deepEqual(Object.values(tried[1]).slice(1).map((l) => (l as Got).dollars), [0.008, 0.004, 0.004, 0.0002]); // 1000 tokens in and 200 out
   assert.equal((await good('try_passenger', { scenes: [scene], models: ['claude-haiku-5-5'], thinks: false, add: 'Σύντομα.', mark: 'SAY:' })).tried[0]['claude-haiku-5-5'].dollars, 0.0002);
   await bad('try_passenger', { scenes: [] }, /mall/), await bad('try_passenger', { scenes: [scene], models: ['gpt'] }, /nvalid/);
 });

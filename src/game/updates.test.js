@@ -99,7 +99,8 @@ test('whoever sends friends hears how many are missing, and of the pass', () => 
   assert.deepEqual(said({ counted: 1 }), ['friend', 'Ένας φίλος σας μετράει. Άλλοι δύο και παίρνετε πάσο.']);
   assert.deepEqual(said({ counted: 2 }), ['friend', 'Δύο φίλοι σας μετράνε. Άλλος ένας και παίρνετε πάσο.']);
   assert.deepEqual([said({ counted: 3 }), said({ counted: 5 })].map(([, t]) => t), Array(2).fill('Οδήγησαν και οι τρεις φίλοι σας. Το πάσο έρχεται τις επόμενες μέρες.'));
-  assert.deepEqual(said({ counted: 3, pass: true }), ['friends', 'Οδήγησαν και οι τρεις φίλοι σας. Έχετε πάσο για 3 μέρες.']);
+  assert.deepEqual(said({ counted: 3, pass: true, hours: 24 }), ['friends', 'Οδήγησαν και οι τρεις φίλοι σας. Έχετε πάσο για 24 ώρες.']);
+  assert.equal(said({ counted: 3, pass: true, hours: 72 })[1], 'Οδήγησαν και οι τρεις φίλοι σας. Έχετε πάσο για 3 μέρες.'); // earned before 28 Dec 2026
 });
 test('the menu marks the last one for everybody until its page was open, and nothing that was there before somebody new', () => {
   const s = set(), city = 'thessaloniki', is = () => s.updates.unread;

@@ -48,7 +48,7 @@ export default {
   /** Pieces that have been made once more, with their bridges and underpasses, and lie in levels/ (tools/levels.mjs). */
   levels: PIECES,
   /** Where a bridge passes over a street with trolleybuses, and their wires hang lower (src/world/wires.js): x, z, and how far round it in metres. */
-  under: [[-4691, 2236, 15], [-5372, 2308, 41], [-2600, -2902, 34], [4854, -5345, 8]],
+  under: [[-4691, 2236, 15], [-5372, 2308, 41], [-2600, -2902, 34], [4854, -5345, 8], [-5062, -95, 60]],
   /** Streets that are closed at times: no bins stand down on the road there (src/world/kerbs.js). */
   shut: [...MARKETS, ...MARCHES],
   /** Junctions where a light has a direction: all their posts (tools/lanes.mjs). */

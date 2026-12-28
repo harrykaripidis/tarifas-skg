@@ -66,6 +66,37 @@ test('an offer runs out only while somebody else waits', () => {
   c.wait(301);
   assert.equal(c.last('e', 'out')?.why, 'late'); // not for ever either
 });
+test('whoever misses their turn has their place back for half an hour, and no licence waits for them meanwhile', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.join('b');
+  for (let i = 0; i < 120; i++) c.wait(60), c.city.alive('a'); // two hours
+  c.city.join('d'), c.city.join('e'), c.city.join('f'), c.city.leave('a'), c.wait(46);
+  assert.deepEqual([c.last('b', 'out'), c.state('d')], [{ t: 'out', why: 'late', kept: 1800 }, 'offer']);
+  c.city.take('d'), c.wait(100), c.city.alive('d');
+  const next = open(1, c.t, false);
+  next.city.load(JSON.parse(JSON.stringify(c.city.save()))); // also after a release
+  for (const { city, last, wait, state, drive } of [c, next]) {
+    for (const id of ['d', 'e', 'f']) city.join(id);
+    city.join('new'), city.join('b'), wait(5);
+    assert.deepEqual(['b', 'e', 'f', 'new'].map((id) => last(id, 'wait')?.place), [1, 2, 3, 4]);
+    city.leave('d');
+    assert.equal(state('b'), 'offer');
+    wait(46), assert.equal(state('e'), 'offer'); // missed it again
+    drive('e'), city.join('b'), wait(1);
+    assert.equal(last('b', 'wait')?.place, 1);
+    city.leave('b'), city.join('b'), wait(1); // has left on their own: that is something else
+    assert.equal(last('b', 'wait')?.place, 3);
+  }
+});
+test('half an hour later their place is gone', () => {
+  const c = open(1);
+  c.drive('a'), c.city.join('b'), c.city.join('d'), c.city.leave('a'), c.wait(46), c.city.take('d'), c.city.join('e');
+  for (let i = 0; i < 31; i++) c.wait(60), c.city.alive('d');
+  assert.equal(c.city.save().missed.length, 0);
+  c.city.join('b'), c.wait(1);
+  assert.deepEqual([c.last('e', 'wait')?.place, c.last('b', 'wait')?.place], [1, 2]);
+});
 test('nobody is put out for having driven long, only for being away while others wait', () => {
   const c = open(1);
   c.drive('a');

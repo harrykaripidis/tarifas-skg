@@ -23,7 +23,8 @@ const lockAt = (v) => 0.6 / (1 + v * v * 0.011);
 const OVER = 1.05; // times the grip that full lock asks for: just enough to hear the tyres. With more the cab turns no tighter and only runs wide
 const THUMB = 30; // how fast the wheel goes after a thumb, on the glass or on a stick: that one turns it little by little by itself, and with the weight that a key needs the cab would answer a tenth of a second later
 const SHORT = 0.35; // seconds: whoever turns the wheel for less than that has only corrected the way, and has it back at once. Or the shortest press of a key turns the cab by ten degrees
-export const clamp = THREE.MathUtils.clamp;
+export const { clamp } = THREE.MathUtils;
+const { smoothstep } = THREE.MathUtils;
 /** What a cab can do: how hard it pulls, how much the air holds it back, how it brakes and holds the road, where it stops pulling (metres a second), how fast its engine turns and how loud it is.
     fine: the one that comes with the finer pass, about a tenth better at everything, and quieter. */
 export const TUNES = {
@@ -38,6 +39,11 @@ export const PARTS = { brakes: 1.25, tyres: 0.5 };
     lights, and nobody drives faster down an avenue than before. */
 export const FINER = { pull: 1.2, from: 14, to: 23 };
 const DRY = 0.95, WET = 0.34; // how well the tyres hold on to a dry road, and how much of that the rain takes
+
+// Off the streets a hill is grass and earth. A cab went up Φιλοπάππου there as fast as up a street: at 30 % still with 46 km/h (the owner, 28 Dec 2026: it should be harder). Now the wheels spin, and with a run-up it gets some way and slides back down.
+const ASIDE = [3, 9], STEEPLY = [0.08, 0.2]; // metres from the nearest kerb, and how steep the ground is, whichever way it falls: from the first number on it begins to give way, and from the second all of it does. So a pavement, a petrol station and a flat park stay as they are
+const BITES = 1.9, SINKS = 0.16; // m/s²: the hardest the wheels push up such a slope, just enough for one of 20 %, and what the ground takes for every metre a second on the way up. Nothing of it on the way down,
+const DIGS = 0.35; // but for whoever slides back with the gas on: there the wheels dig in, and it stays a slow slide
 
 const PITCH = [170, 21, 0.55], ROLL = [160, 20, 0.58]; // how the body leans when it brakes and turns: spring, damper, and how much of the push it gets. Under two degrees on the hardest brake and about two in a hard turn, and hardly any swing after it: softer than this it rocks like a boat
 
@@ -75,6 +81,8 @@ export class Car {
     this.lever = null; // where the stick of a steering wheel is, once somebody has touched it
     this.changing = 0; // seconds that a change of gear still takes
     this.rpm = 0.8;
+    this.loose = 0; // how much the ground gives way under it: 0 on a street, 1 on a steep hillside
+    this.spin = 0; // and how much of the engine's push that loses right now
     this.hits = [];
     this.accel = this.lateral = 0;
     this.sunlit = 1;
@@ -139,8 +147,7 @@ export class Car {
     const grade = (this.road(this.x + c, this.z + s) - this.road(this.x - c, this.z - s)) / 2;
     let a = -G * grade * 0.85 - 0.0011 * T.drag * this.v * speed - Math.sign(this.v) * 0.14;
     const full = gas * T.pull * kick * Math.min(3.7, 46 / (speed + 3)) * (this.v > T.most ? 0 : 1);
-    if (this.manual) a += this.dry ? 0 : geared(this, dt, gas, full);
-    else if (gas > 0) a += this.v < -0.4 ? 7 : full;
+    let push = this.manual ? (this.dry ? 0 : geared(this, dt, gas, full)) : gas > 0 ? (this.v < -0.4 ? 7 : full) : 0;
     let brake = 0, abs = false;
     if (input.brake > 0) {
       // whoever brakes to a stop wants to stand there: it takes a second press, or patience, to go backwards
@@ -156,8 +163,9 @@ export class Car {
         }
       } else if (this.manual) brake = 9; // there the reverse is a gear
       else if (input.stay || (this.hold -= dt) > 0) brake = 9;
-      else if (this.v > -7 && !this.dry) a -= input.brake * 2.6; // reverse
+      else if (this.v > -7 && !this.dry) push -= input.brake * 2.6; // reverse
     } else this.hold = 0;
+    a += this.bite(push, grade, mu);
     if (input.hand) brake = Math.max(brake, 5.2 * mu * (1 - 0.8 * Math.abs(input.steer)));
     if (this.dry) brake = Math.max(brake, 1); // an engine that turns without burning anything
     if (!gas && !input.brake && speed < 0.35) brake = Math.max(brake, 2.5);
@@ -184,7 +192,22 @@ export class Car {
 
     // the gearbox, for the engine note and rev counter
     const target = this.manual ? revved(this, gas) : automatic(this, dt, gas);
-    this.rpm += (Math.min(this.dry ? 0 : target, 6.2) - this.rpm) * Math.min(1, dt * 8);
+    this.rpm += (Math.min(this.dry ? 0 : target + this.spin * 2.4, 6.2) - this.rpm) * Math.min(1, dt * 8);
+  }
+
+  /** What of the engine's push gets to the ground, in m/s², less what a soft hillside takes. grade: how steep it is the way the nose points. Rain counts half: with all of it a gully at the edge of Thessaloniki (8450, -4900) is hard to get out of. */
+  bite(push, grade, mu) {
+    const { loose, v } = this, most = loose && push * grade > 0 ? (BITES * (1 + mu / DRY)) / 2 / loose : Infinity, holds = clamp(push, -most, most);
+    this.spin = push ? 1 - holds / push : 0;
+    return holds - (v * grade > 0 ? SINKS : this.spin && v * push < 0 ? DIGS : 0) * loose * v;
+  }
+
+  /** How much the ground gives way here: only on a slope, and only away from the streets. */
+  softness() {
+    const { x, z, nav, city } = this;
+    if (!this.kerbs[0] || !this.kerbs[1] || Math.abs(this.deck || 0) > LEVEL || !nav.aside) return 0;
+    const steep = Math.hypot(city.H(x + 1, z) - city.H(x - 1, z), city.H(x, z + 1) - city.H(x, z - 1)) / 2, by = smoothstep(steep, ...STEEPLY);
+    return by && by * smoothstep(nav.aside(x, z), ...ASIDE);
   }
 
   /** How far the front wheels are turned. lock: how far they go at this speed. holds: how far before the tyres give way. */
@@ -359,6 +382,7 @@ export class Car {
       return by;
     });
     this.lift = (this.kerbs[0] + this.kerbs[1]) / 2;
+    this.loose = this.softness();
     const at = (f, r) => this.road(this.x + c * f - s * r, this.z + s * f + c * r);
     const f = at(HALF, 0), b = at(-HALF, 0), l = at(0, -0.8), r = at(0, 0.8);
     const ty = (f + b + l + r) / 4 + this.lift;

@@ -117,6 +117,16 @@ test('the pieces of the map stay for a day, those of every city that the web bef
   }
 });
 
+test('what Caddy hands out by itself is there before anybody is sent to a new web, and what is missing does not stop it', only, () => {
+  using d = droplet();
+  const a = d.commit();
+  d.says(a, PASSED, 'success'), d.says(a, MADE, 'success');
+  assert.equal(d.look(), 0);
+  const started = d.docker.findIndex((l) => / up .*--wait .*web-\w+ city-\w+$/.test(l)), web = /web-\w+/.exec(d.docker[started])![0], code = d.docker.findIndex((l, i) => i > started && l.startsWith(`cp tarifas-${web}-1:/app/.next/static `)), sent = d.docker.findIndex((l, i) => i > started && l.includes('caddy reload'));
+  assert.ok(started >= 0 && code > started && sent > code, `${started} ${code} ${sent}`);
+  assert.ok(d.kept.includes('_next/static/a.0123ab.bin'));
+});
+
 test('a newer one that is not ready either changes nothing: after the usual wait the droplet builds', only, () => {
   for (const [passed, made] of [['failure', 'success'], ['success', '']]) {
     using d = droplet();

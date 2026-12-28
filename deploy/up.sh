@@ -57,7 +57,7 @@ tidy() {
 }
 
 # What an open page asks for late, for a day after its version went: the pieces of the map, the cars, and the code that comes only when somebody needs it. Their names say what is in them, so what did not change
-# is there once, however many versions had it. Caddy looks here when neither web has something (caddy/Caddyfile), and may read this folder already. All of it is copied before any of it counts.
+# is there once, however many versions had it. Caddy looks here first (caddy/Caddyfile), so those of the web that is online are here as well, and may read this folder already. All of it is copied before any of it counts.
 # The other cities have pieces of their own, and a web from before they had a map has none of them, nor one from before the real cars any of those.
 KEPT=deploy/caddy/kept
 keep() { # <web>
@@ -107,6 +107,8 @@ change() { # <version of the web> <version of the city>
   # They start with little of the processors, so that whoever is playing notices nothing (compose.yaml). From here on it is they who are waited for. It stays with them when they are started again
   docker update --cpu-shares 4096 "tarifas-$web1-1" tarifas-caddy-1 tarifas-db-1 > /dev/null
   docker update --cpu-shares 10240 "tarifas-$city1-1" > /dev/null
+
+  keep "$web1" || say "no files put aside of the new web: it hands them out itself" # before anybody is sent to it, so that Caddy has them from the first visitor on
 
   systemctl disable --now hello 2> /dev/null || true # it has port 80
   was=$(online)

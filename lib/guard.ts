@@ -72,7 +72,7 @@ const POTS = { taste: TASTE, tutorial: HOSTED, trying: HOSTED }; // trying: the 
 /** Which of the two somebody new has. */
 export type Free = keyof typeof POTS;
 const tasted = (kind: Kind, as: Free) => (kind in POTS[as] ? POTS[as][kind as keyof typeof TASTE] : null);
-/** Where the answers of one pass are counted. day: when it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are counted by the day. once: but not those of one that friends have brought (lib/friends.ts): it is for three days, and what it costs is known. */
+/** Where the answers of one pass are counted. day: when it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are counted by the day. once: but not those of one that friends have brought (lib/friends.ts): it is for a day or a few, and what it costs is known. */
 export type Pot = { id: string; day: string; free: boolean; once?: true };
 /** Somebody with a pass, or with several (lib/hours.ts). id, code: of the one that stands for all of them. until: when the last of them is over. fine: until when they have the extras of the finer one, or 0. free: nobody paid for any of them. pots: one for each, in the order in which they are good. at: when the books said so. */
 export type Paid = { id: string; code: string | null; until: number; fine?: number; free: boolean; pots: Pot[]; at: number };

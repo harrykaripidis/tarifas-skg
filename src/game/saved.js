@@ -2,8 +2,8 @@
 import { FIRST, SIGNS } from '../cities/signs.js';
 
 const each = (name) => Object.keys(SIGNS).map((id) => (id === FIRST ? name : `${name}-${id}`)); // as kept() in kept.js, which knows the city of the page
-/** Money, rides and stars; what is in the cab; which guests they have met; their best stories, and what they were asked lately; who is at the wheel; what they have done on the road; where the last passengers went. */
-export const ITEMS = ['tarifas', 'tarifas-bought', 'tarifas-guests', 'tarifas-tales', 'tarifas-opened', 'tarifas-driver', 'tarifas-deeds', ...each('tarifas-lately')];
+/** Money, rides and stars; what is in the cab; which guests they have met; their best stories, and what they were asked and told lately; who is at the wheel; what they have done on the road; where the last passengers went. */
+export const ITEMS = ['tarifas', 'tarifas-bought', 'tarifas-guests', 'tarifas-tales', 'tarifas-opened', 'tarifas-heard', 'tarifas-driver', 'tarifas-deeds', ...each('tarifas-lately')];
 /** The streets they know, city by city: up to 180,000 letters. */
 export const STREETS = each('tarifas-streets');
 /** Where the cab stopped, with whom in it, and for how long they have driven (last.js). It belongs to them as well, but it stays in the browser. */

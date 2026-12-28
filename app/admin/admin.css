@@ -512,9 +512,10 @@ figure details > div { max-height: 220px; overflow: auto; margin-top: 8px; }
 .halves > .h { padding: 4px 0 6px; border-top: 0; font-size: 12.5px; font-weight: 500; color: var(--soft); } .halves > .h i { font-style: normal; font-weight: 400; }
 .halves > .main { font-weight: 700; }
 .halves .one { display: flex; align-items: center; gap: 8px; height: 17px; }
-.halves .one i { min-width: 2px; height: 11px; border-radius: 0 4px 4px 0; background: var(--cost); } .halves .one i.on { background: var(--data); }
-.halves .one b { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.halves > div > span:nth-child(2) { padding-right: 52px; }
+.halves .one i { flex: none; min-width: 2px; height: 11px; border-radius: 0 4px 4px 0; background: var(--cost); } .halves .one i.on { background: var(--data); }
+.halves .one b { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; } .halves .one small { margin-left: 7px; font-size: 12px; font-weight: 400; color: var(--soft); }
+.halves .few .one i { opacity: .5; } .halves .few .reach :is(i, u) { background: var(--soft); } .halves .gap small { grid-column: 2; margin-top: -8px; text-align: center; font-size: 11.5px; font-weight: 400; color: var(--soft); } .halves .none, .halves .gap .soft { font-size: 12.5px; font-weight: 400; } .halves .gap .soft { text-align: center; }
+.halves > div > span:nth-child(2) { padding-right: 140px; }
 .halves .gap { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 10px; align-items: center; } .halves .gap b { text-align: right; font-variant-numeric: tabular-nums; }
 .reach { position: relative; display: block; height: 22px; background: linear-gradient(var(--faint), var(--faint)) 50% / 1px 100% no-repeat; }
 .reach i { position: absolute; top: 10px; left: var(--from); width: calc(var(--to) - var(--from)); height: 2px; background: var(--ink); }
@@ -899,7 +900,7 @@ section > .upload { margin-top: 30px; }
   .towns .chart { grid-column: span 6; }
   .towns .sum > span { display: none; } .towns .sum .who { grid-column: span 6; }
   .steps li { grid-template-columns: 112px minmax(0, 1fr) 92px; gap: 0 8px; font-size: 13px; }
-  .halves > div { grid-template-columns: minmax(0, 1fr); gap: 5px; } .halves > .h { display: none; } .halves > div > span:nth-child(2) { padding-right: 48px; }
+  .halves > div { grid-template-columns: minmax(0, 1fr); gap: 5px; } .halves > .h { display: none; } .halves > div > span:nth-child(2) { padding-right: 132px; }
   .spoken .steps li { grid-template-columns: minmax(0, 1fr) 44px 86px; }
   .listen { bottom: 73px; }
   .player { bottom: 61px; }

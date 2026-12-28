@@ -36,14 +36,42 @@ http://localhost:5999 {
 	# A page that was opened before the last change still wants its own files. The web before this one has them, for an hour.
 	# After that, or two versions later, it gets what there is: see `today`.
 	@files path /_next/static/* /map/* /levels/* /south/* /pieces/* /photo/* /voices/* /cars/* /thessaloniki/map/* /thessaloniki/pieces/*
+	# Whatever is named after what is in it (code, pieces of the map, cars) lies in kept/ before a web goes online, and comes from there: Node had most of its work with that, five hundred files for every new visitor,
+	# and it does one thing at a time, the queue and the payments among them. What is not there, or not yet, comes from the web as ever.
 	handle @files {
-		reverse_proxy {args[0]}:5180 {
-			@none status 404
-			handle_response @none {
-				reverse_proxy {args[1]}:5180 {
-					@neither status 404
-					handle_response @neither {
-						import today {args[0]}
+		@here file {
+			root /etc/caddy/kept
+		}
+		handle @here {
+			header Cache-Control "public, max-age=31536000, immutable"
+			header X-Content-Type-Options nosniff
+			@part header Range *
+			# a sound, on an iPhone
+			handle @part {
+				file_server {
+					root /etc/caddy/kept
+				}
+			}
+			handle {
+				request_header -If-None-Match
+				request_header -If-Modified-Since
+				header -Content-Range
+				file_server {
+					root /etc/caddy/kept
+					precompressed br
+					status 200 # Caddy says 206 to whoever gets the packed one, though it is all of it
+				}
+			}
+		}
+		handle {
+			reverse_proxy {args[0]}:5180 {
+				@none status 404
+				handle_response @none {
+					reverse_proxy {args[1]}:5180 {
+						@neither status 404
+						handle_response @neither {
+							import today {args[0]}
+						}
 					}
 				}
 			}

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { atOnce, inSteps } from '../breathe.js';
 import { Quad } from '../picture/quad.js';
 import { once } from './free.js';
-import { X0, Z0, CHUNK, CELL, CENTRE, SOUTH } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, CENTRE, makeHeight, sheet, SOUTH, WEST } from '../../tools/geo.mjs';
 
 const N = 160, STEP = 2; // points across, metres between them
 const LENT = 0.03; // the weight of a point inside a house, beside one in the street that has 1
@@ -77,7 +77,9 @@ export class Ambient {
     this.r = renderer;
     this.sky = sky;
     this.H = H;
-    this.centre = atOnce(this.ground(grid, CENTRE));
+    // with what was added to it in the west, or a shadow there would fall on the ground of its edge
+    const all = WEST ? sheet([WEST.i0, CENTRE.j0, CENTRE.ni - WEST.i0, CENTRE.nj]) : CENTRE, at = WEST && makeHeight(grid);
+    this.centre = atOnce(this.ground(WEST ? Float32Array.from({ length: all.nx * all.nz }, (_, k) => at(all.x0 + (k % all.nx) * CELL, all.z0 + Math.floor(k / all.nx) * CELL)) : grid, all));
     (this.tGround = {}), (this.uGround = {});
     this.stand(this.centre);
     const common = { tCity: { value: this.tCity }, tGround: this.tGround, uGround: this.uGround, tShade: { value: this.shade.texture }, uSunDir: { value: this.sun } };

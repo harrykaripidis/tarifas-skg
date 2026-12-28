@@ -41,12 +41,12 @@ test('with a pass but without a microphone it is a question like any other: they
   t.bring(rider('anna'));
   assert.ok(OPENERS.some((o) => o.id === said[0][4]));
 });
-test('a third of it is the news, once it is recorded in that voice', () => {
+test('one in six is the news, once it is recorded in that voice', () => {
   const news = Array.from({ length: 300 }, (_, i) => ({ id: 'n' + i, el: `Νέο ${i};`, en: '' })), recorded = (text, who) => !text.startsWith('Νέο') || who === 'anna';
   const { t, said } = set({ news, recorded }), of = (who) => { said.length = 0; for (let i = 0; i < 300; i++) t.bring(rider(who)); return said.filter((l) => l[0].startsWith('Νέο')).length; };
   assert.equal(of('stavros'), 0);
   const n = of('anna');
-  assert.ok(n > 60 && n < 140, `${n} of 300`);
+  assert.ok(n > 22 && n < 82, `${n} of 300`);
 });
 test('without a single recording there is nothing to bring up', () => {
   const { t, said } = set({ recorded: () => false });
@@ -406,4 +406,18 @@ test('the one who says how things are done answers out of answers of their own, 
   assert.deepEqual([t.on, v.notes], [true, []]);
   for (let i = 0; i < 6; i++) await t.turn('Πώς βάζω βενζίνη;', 0, []);
   assert.deepEqual([v.asked, t.plain], [['give', 'give', 'give', 'give', 'give', 'rest'], true]);
+});
+test('the code of a link leaves the address before the server is asked, and is tried again if there was no answer', async () => {
+  const { t, notes } = set(), tab = new Map(), asked = [];
+  globalThis.sessionStorage = { getItem: (k) => tab.get(k) ?? null, setItem: (k, v) => void tab.set(k, v), removeItem: (k) => void tab.delete(k) };
+  globalThis.history = { state: null, replaceState: (state, title, to) => (globalThis.location = new URL(to, location)) };
+  let is = 'failed';
+  globalThis.fetch = async (at, { body }) => (asked.push([String(location), JSON.parse(body).id]), Response.json({ is }));
+  globalThis.location = new URL('http://localhost/?q=light&code=AEHK-3479');
+  await t.bought();
+  is = 'ok';
+  await t.bought(); // the page once more
+  await t.bought();
+  assert.deepEqual(asked, Array(2).fill(['http://localhost/?q=light', 'AEHK-3479']));
+  assert.deepEqual([notes, tab.size], [[['code', 'failed'], ['code', 'ok']], 0]);
 });

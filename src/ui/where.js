@@ -14,10 +14,22 @@ export const system = (ua, brave) => (/Mobile|Android/.test(ua) || !/Chrome\//.t
 export const SYSTEM = system(ua, navigator.brave);
 /** On Android none of them has ever given it. */
 export const DEAF = /; wv\)/.test(ua);
+let tucked = {};
 /** The code in the link of the letter that whoever has paid gets (lib/mail.ts). It waits for a hand: see there. */
-export const posted = () => new URLSearchParams(location.hash.slice(1)).get('code')?.slice(0, 20) || '';
+export const posted = () => new URLSearchParams(location.hash.slice(1)).get('code')?.slice(0, 20) || tucked.code || '';
 /** The code in the picture that another device shows (move.js). It stands behind the #, which no browser sends to anybody, or where along() has put it. */
-export const handed = () => (new URLSearchParams(location.hash.slice(1)).get('move') || new URLSearchParams(location.search).get('move'))?.slice(0, 20) || '';
+export const handed = () => (new URLSearchParams(location.hash.slice(1)).get('move') || new URLSearchParams(location.search).get('move'))?.slice(0, 20) || tucked.move || '';
+/** Takes those two out of the address, where everybody who watches the screen can read them, and keeps them for posted() and handed(). Not where only the address leads out of an app. */
+export function tuck() {
+  const code = posted(), move = handed();
+  if (!(code || move) || DEAF) return;
+  tucked = { code, move };
+  const u = new URL(location);
+  u.searchParams.delete('move');
+  history.replaceState(history.state, '', u.pathname + u.search);
+}
+/** The menu has them. */
+export const untuck = () => void (tucked = {});
 /** This address for another browser, with the code that is in it by now. The one from a letter as well: there it is taken at once, because a hand has just pressed something to get there. */
 function along() {
   const u = new URL(location), code = posted(), move = handed();
@@ -47,7 +59,7 @@ export const short = () => location.host.replace(/^www\./, '') + (friend() && `/
 /** Goes there. Whoever still looks at this page some seconds later did not get out by it: then tell(how) says how to do it by hand. */
 export function leave({ to, code, name }, tell) {
   location.href = to;
-  setTimeout(() => document.hidden || tell(`Δεν άνοιξε; Γράψτε ${short()} ${name}${code ? ` και βάλτε στο «Έχω κωδικό» το ${code}` : ''}.`), 3000);
+  setTimeout(() => document.hidden || tell(`Δεν άνοιξε; Γράψτε ${short()} ${name}${code ? ` και βάλτε στο «Έχω κωδικό» τον κωδικό σας. Είναι στην αρχική σελίδα` : ''}.`), 3000);
 }
 
 let from;

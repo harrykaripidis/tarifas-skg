@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { requireReader } from '@/lib/admin';
-import { COPIES, EMAILS, FEE, PLAN, RATE, SERVER, VAT } from '@/lib/money';
+import { COPIES, EMAILS, FEE, MAKING, PLAN, RATE, SERVER, VAT } from '@/lib/money';
 import { DRIVEN } from '@/lib/passes';
 import { sells, testing } from '@/lib/pay';
 import { settled } from '@/lib/settings';
@@ -44,13 +44,14 @@ export default async function Page() {
             <div><dt>ΦΠΑ, μέσα στην τιμή</dt><dd>{percent(VAT)}</dd></div>
             <div><dt>Stripe, από κάθε πληρωμή</dt><dd>{euro(FEE.each)} και {percent(FEE.part)}</dd></div>
             <div><dt>Claude και φωνή</dt><dd>από τη χρήση, με τις τιμές του καταλόγου</dd></div>
+            <div><dt>Συνδρομή στην Claude, από τις 28 Δεκεμβρίου 2026</dt><dd>{MAKING.month} $ τον μήνα</dd></div>
             <div><dt>Πακέτο της ElevenLabs, από τις 25 Δεκεμβρίου 2026</dt><dd>{PLAN.month} $ τον μήνα</dd></div>
             <div><dt>Διακομιστής, από τις 27 Δεκεμβρίου 2026</dt><dd>{SERVER[0].month} $ τον μήνα <span className="soft">πριν {SERVER[1].month} $</span></dd></div>
             <div><dt>Αντίγραφα ασφαλείας, από τις 25 Δεκεμβρίου 2026</dt><dd>{COPIES.month} $ τον μήνα</dd></div>
             <div><dt>Πακέτο της Resend για τα email, από τις 28 Δεκεμβρίου 2026</dt><dd>{EMAILS.month} $ τον μήνα</dd></div>
             <div><dt>Ένα ευρώ μετράει για</dt><dd>{RATE.toLocaleString('el')} $</dd></div>
           </dl>
-          <p className="under">Ο διακομιστής έχει μέσα τα αντίγραφα ασφαλείας και το πακέτο της Resend. Η φωνή έχει μέσα και την αναγνώριση ομιλίας, με βάση τα γράμματα που είπαν οι οδηγοί. Κάθε μέρα μετράει τουλάχιστον όσο το μερίδιό της από το πακέτο της ElevenLabs: οι μονάδες του κοστίζουν περίπου όσο λέει ο κατάλογος, γι’ αυτό δεν μπαίνει και από πάνω. Δεν μετράνε όσα γύρισαν πίσω, η Jev που ξεχωρίζει γρήγορα τι ειπώθηκε, και όσα πληρώνονται έξω από το παιχνίδι: άλλες συνδρομές, διαφήμιση, φόρος εισοδήματος.</p>
+          <p className="under">Η Claude έχει μέσα και τη συνδρομή μας, πάνω από όσα κοστίζουν οι απαντήσεις των πελατών. Ο διακομιστής έχει μέσα τα αντίγραφα ασφαλείας και το πακέτο της Resend. Η φωνή έχει μέσα και την αναγνώριση ομιλίας, με βάση τα γράμματα που είπαν οι οδηγοί. Κάθε μέρα μετράει τουλάχιστον όσο το μερίδιό της από το πακέτο της ElevenLabs: οι μονάδες του κοστίζουν περίπου όσο λέει ο κατάλογος, γι’ αυτό δεν μπαίνει και από πάνω. Δεν μετράνε όσα γύρισαν πίσω, η Jev που ξεχωρίζει γρήγορα τι ειπώθηκε, και όσα πληρώνονται έξω από το παιχνίδι: άλλες συνδρομές, διαφήμιση, φόρος εισοδήματος.</p>
         </section>
       </div>
     </>

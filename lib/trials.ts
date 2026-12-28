@@ -8,8 +8,9 @@ import { db, rows } from './db';
 export type Arm = 'on' | 'off';
 /** per: how many are needed in each half before anything is said about it. That is decided before the trial begins: whoever looks every day and stops when it looks good finds something in every second trial of nothing. */
 export const TRIALS = {
-  tutorial: { per: 1600 }, // enough to see 5 in a hundred more or fewer who take a second passenger, four times out of five, where about six in ten do
+  tutorial: { per: 1500 }, // enough to see 5 in a hundred more or fewer who drive for half an hour, four times out of five, where a bit more than one in three do. Until the evening of its first day it was decided by the second passenger, with 1600
   pick: { per: 3800 }, // the passes in the queue as a choice (lib/pick.ts): enough to see half as many buyers again, four times out of five
+  sonnet55: { per: 600 }, // who writes for the passengers (lib/writer.ts): enough to see 8 in a hundred more or fewer who drive again the next day, four times out of five, if about four in ten do
 } satisfies Record<string, { per: number }>;
 export type Trial = keyof typeof TRIALS;
 
@@ -40,6 +41,9 @@ export async function till(name: Trial, days = 365): Promise<Record<Arm, Till>> 
   const of = (arm: Arm) => { const { people = 0, buyers = 0, passes = 0, cents = 0 } = list.find((r) => r.arm === arm) || {}; return { people, buyers, passes, cents }; };
   return { on: of('on'), off: of('off') };
 }
+
+/** With fewer than this in one of the halves it is always said out of how many, and that they are few: one of one is 100%, and says nothing. */
+export const FEW = 30;
 
 const Z = 1.96; // for 95 in a hundred
 /** How far two parts of a whole are from each other, in shares of 1, and between which two numbers that is in 95 of 100 trials like this one. */

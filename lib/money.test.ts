@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { answers, passes, players, rides, sessions, usage } = await import('../db/schema'), { COPIES, EMAILS, PLAN, RATE, SERVER, answer, kept, machine, money, spent, total, voiced } = await import('./money'), { everyCode } = await import('./codes');
+const { db } = await import('./db'), { answers, passes, players, rides, sessions, usage } = await import('../db/schema'), { COPIES, EMAILS, MAKING, PLAN, RATE, SERVER, answer, kept, machine, money, spent, subscribed, total, voiced } = await import('./money'), { everyCode } = await import('./codes');
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.005, `${a} is not ${b}`);
 
 before(async () => {
@@ -36,6 +36,10 @@ test('the plan at ElevenLabs is the least that a day of voice costs, and is not 
   near(voiced(PLAN.since, 20), 20 / RATE);
   near(voiced('2026-12-24', 1), 1 / RATE); // before it was bought
 });
+test('our subscription to Claude is a part of every day since it is counted, and no part of what an answer costs', () => {
+  near(subscribed(MAKING.since) * 365, (MAKING.month * 12) / RATE);
+  assert.equal(subscribed('2026-12-27'), 0);
+});
 test('a day is what was paid, without VAT, Stripe and what was used', async () => {
   const d = await db(), day = (back: number) => sql`(now() at time zone 'Europe/Athens')::date - ${back}::int` as never, noon = (back: number) => sql`((now() at time zone 'Europe/Athens')::date - ${back}::int + interval '12 hours') at time zone 'Europe/Athens'` as never;
   await d.insert(usage).values([{ day: day(2), key: 'used:voice-letters', n: 250_000 }, { day: day(1), key: 'used:claude-in', n: 1_000_000 }, { day: day(1), key: 'ip:somebody', n: 5 }]);
@@ -61,9 +65,9 @@ test('a day is what was paid, without VAT, Stripe and what was used', async () =
   for (const { month, since } of SERVER.slice(0, -1)) near(machine(since) * 365, ((month + COPIES.month) * 12) / RATE);
   near(machine(EMAILS.since) * 365, ((SERVER[0].month + COPIES.month + EMAILS.month) * 12) / RATE);
   assert.equal(machine('2027-02-01'), machine(EMAILS.since));
-  near(first.profit, first.paid - first.vat - first.stripe - first.voice - first.server);
+  near(first.profit, first.paid - first.vat - first.stripe - subscribed(first.day) - first.voice - first.server);
   near(second.voice, voiced(second.day, 0));
-  near(second.profit, -4 / RATE - second.voice - second.server);
+  near(second.profit, -4 / RATE - subscribed(second.day) - second.voice - second.server);
   assert.ok(now.profit < 0 && now.server > 0); // the machine runs also when nobody plays, and the plan is paid
   const sum = total(list);
   assert.equal(sum.sold, 2);

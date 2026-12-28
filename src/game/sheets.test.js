@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { momentOf } from './clock.js';
 import { central } from '../../tools/geo.mjs';
 import { cut } from '../../tools/pieces.mjs';
-import { drawn } from '../../tools/south.mjs';
+import { drawn } from '../../tools/west.mjs';
 import { LIFTS } from '../cities/athens/lifts.js';
 import { BUS, Flow, TROLLEY } from './flow.js';
 import { FROM, LINES } from './lines.js';
@@ -42,7 +42,7 @@ test('the south was made for the centre that is here', () => {
 test('nobody is sent to a place in the south where nothing is drawn', () => {
   const { edges } = joined(), out = new Set(edges.slice(G.edges.length).filter((e) => !e.pts.every((p) => drawn(...p))));
   assert.ok(out.size > 500, 'the data reaches further than the map');
-  assert.deepEqual([...out].filter((e) => e.main), []);
+  assert.deepEqual([...out].filter((e) => e.main).map((e) => e.i), []);
   assert.deepEqual(D.stops.filter(([e]) => out.has(edges[e])), []);
   assert.deepEqual(D.places.addresses.filter((a) => out.has(edges[a[4]])), []);
 });
@@ -57,10 +57,10 @@ test('away from the border the centre is what it was: lights, lanes, corners, cl
   let seen = 0;
   for (const e of b.edges.slice(0, a.edges.length)) {
     const [x, z] = e.pts[0];
-    if (is(e)) { assert.ok(x < -4000 || z > 2800, `${e.i} at ${x}, ${z}`); continue; }
+    if (is(e)) { assert.ok(x < -4000 || z > 2800 || (x < -3700 && z > -2100), `${e.i} at ${x}, ${z}`); continue; }
     assert.equal(A.edges[e.i], B.edges[e.i]), seen++;
   }
-  assert.ok(seen > a.edges.length - 700, `${seen} of ${a.edges.length}`);
+  assert.ok(seen > a.edges.length - 850, `${seen} of ${a.edges.length}`);
   const closed = (nav) => { const all = []; for (let day = 9000; day < 9060; day++) { const s = new Shut(nav); s.set(momentOf(day, 6)); all.push(...s.today.map((o) => o.where + [...o.edges].map((e) => e.i))); } return [...new Set(all)].sort(); };
   assert.deepEqual(closed(a), closed(b));
   assert.ok(closed(a).length === MARKETS.length + MARCHES.length);
