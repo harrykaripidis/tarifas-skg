@@ -3,11 +3,10 @@
 import { randomName } from './passengers.js';
 
 export const STORE = 'tarifas-thesstarifas';
-export const FIRST_WAIT = 8; // seconds after switching on before the first request
-export const WAIT = [22, 38]; // seconds between requests while free
+export const FIRST_WAIT = 5; // seconds after switching on before the first request
+export const WAIT = [7, 13]; // seconds between requests while free: plenty of them are on the phone
 export const EXPIRE = 90; // seconds a pending request waits before it lapses
 export const RANGE = [220, 650]; // metres from the cab to look for a pickup street
-export const MAX_REQUESTS = 3; // pending customer requests in the app list at once
 
 const TRIES = 40; // candidate points around the cab for one request
 const REACH = 80; // metres from a candidate point to the nearest street
@@ -36,6 +35,7 @@ export class ThessTarifas {
     }
     this.offers_ = []; // pending requests shown in the list, each with its own countdown
     this.active_ = null; // the one the driver accepted: the passenger to pick up
+    this.left_ = new WeakMap(); // the remaining time a request had when it was accepted, for switching to another
     this.wait = FIRST_WAIT;
     this.revision = 0;
     this.seq = 0;
@@ -85,7 +85,7 @@ export class ThessTarifas {
     return this.enabled;
   }
 
-  /** Called every frame. Pending requests count down; new ones arrive while there is room and no active trip. */
+  /** Called every frame. Pending requests count down; new ones keep coming while the cab is free. */
   update(dt, { car, nav, riding = false, playing = true } = {}) {
     const current = () => this.active_ || this.offers_[0] || null;
     if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) return current();
@@ -123,28 +123,32 @@ export class ThessTarifas {
         return current(); // do not also make a new one in the same huge step
       }
     }
-    if (!this.active_ && this.offers_.length < MAX_REQUESTS) {
-      this.wait -= dt;
-      if (this.wait <= 0) {
-        const req = this.find(nav, car);
-        if (req) {
-          this.offers_.push(req);
-          this.wait = this.nextWait();
-          this.bump();
-        } else {
-          this.wait = RETRY;
-        }
+    this.wait -= dt;
+    if (this.wait <= 0) {
+      const req = this.find(nav, car);
+      if (req) {
+        this.offers_.push(req);
+        this.wait = this.nextWait();
+        this.bump();
+      } else {
+        this.wait = RETRY;
       }
     }
     return current();
   }
 
-  /** Accepts a pending request, making it the active passenger to collect. Null if none or one is already active. */
+  /** Accepts a pending request, making it the active passenger to collect. Another active request goes back to the list with the time it had left. */
   accept(id) {
-    if (!id || this.active_) return null;
+    if (!id) return null;
     const i = this.offers_.findIndex((r) => r.id === id);
     if (i < 0) return null;
     const [req] = this.offers_.splice(i, 1);
+    if (this.active_) {
+      const old = this.active_;
+      old.remaining = Math.max(1, this.left_.get(old) ?? EXPIRE);
+      this.offers_.unshift(old);
+    }
+    this.left_.set(req, req.remaining);
     req.remaining = null; // accepted jobs do not expire
     this.active_ = req;
     this.bump();

@@ -67,9 +67,9 @@ const activeCard = (req, accepted) => {
   return `<article class="request on"${req.id != null ? ` data-id="${attr(req.id)}"` : ''}><p class="who">${l.name}</p><p class="leg-label">Παραλαβή</p><p class="where">${l.street}</p><p class="leg-label">Προορισμός</p><p class="to${l.dest ? '' : ' pending'}">${l.to}</p>${timer}<p class="accept-note">${PICKUP_NOTE}</p><button type="button" class="cancel">Ακύρωση</button></article>`;
 };
 
-const offerCard = (req, locked) => {
+const offerCard = (req) => {
   const l = legs(req), id = req.id != null ? String(req.id) : '';
-  return `<article class="request offer"${id ? ` data-id="${attr(id)}"` : ''}><p class="who">${l.name}</p><p class="leg-label">Παραλαβή</p><p class="where">${l.street}</p><p class="leg-label">Προορισμός</p><p class="to${l.dest ? '' : ' pending'}">${l.to}</p><p class="remaining"><b>${seconds(req.remaining)}</b> δευτ.</p><div class="offer-actions"><button type="button" class="accept" data-id="${attr(id)}"${locked ? ' disabled' : ''}>Αποδοχή</button><button type="button" class="reject" data-id="${attr(id)}">Απόρριψη</button></div></article>`;
+  return `<article class="request offer"${id ? ` data-id="${attr(id)}"` : ''}><p class="who">${l.name}</p><p class="leg-label">Παραλαβή</p><p class="where">${l.street}</p><p class="leg-label">Προορισμός</p><p class="to${l.dest ? '' : ' pending'}">${l.to}</p><p class="remaining"><b>${seconds(req.remaining)}</b> δευτ.</p><div class="offer-actions"><button type="button" class="accept" data-id="${attr(id)}">Αποδοχή</button><button type="button" class="reject" data-id="${attr(id)}">Απόρριψη</button></div></article>`;
 };
 
 export function thessHtml(state = {}) {
@@ -86,7 +86,7 @@ export function thessHtml(state = {}) {
   } else if (!active && !offers.length) {
     body = '<p class="thess-status waiting" role="status">Αναμονή για νέο επιβάτη…</p>';
   } else {
-    const cards = offers.length ? `<section class="offers" aria-label="Αιτήματα πελατών"><h3 class="offers-title">Αιτήματα πελατών</h3>${offers.map((r) => offerCard(r, !!active)).join('')}</section>` : '';
+    const cards = offers.length ? `<section class="offers" aria-label="Αιτήματα πελατών"><h3 class="offers-title">Αιτήματα πελατών</h3>${offers.map((r) => offerCard(r)).join('')}</section>` : '';
     body = `${active ? activeCard(active, accepted) : ''}${cards}`;
   }
   return `<section class="thess-app${enabled ? ' on' : ''}" data-enabled="${enabled}" aria-label="${APP_NAME}">${head}${body}</section>`;
@@ -110,7 +110,6 @@ export function thessApp(page, { state = () => ({}), onToggle, onAccept, onRejec
       refresh();
     } else if (closest(target, 'accept')) {
       const b = closest(target, 'accept');
-      if (b?.disabled) return;
       const id = dataOf(b, 'data-id');
       if (id !== null) {
         onAccept?.(id);

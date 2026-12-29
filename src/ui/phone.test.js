@@ -525,11 +525,16 @@ test('ThessTarifas offers list: accepts or rejects a request, shows the active p
     ],
     set(next) { this.on = !!next; return this.on; },
     accept(id) {
-      if (this.active) return null;
       const i = this.offers.findIndex((r) => r.id === id);
       if (i < 0) return null;
-      this.active = this.offers.splice(i, 1)[0];
-      return this.active;
+      const req = this.offers.splice(i, 1)[0];
+      if (this.active) {
+        this.active.remaining = 15;
+        this.offers.unshift(this.active);
+      }
+      req.remaining = null;
+      this.active = req;
+      return req;
     },
     reject(id) {
       const i = this.offers.findIndex((r) => r.id === id);
@@ -552,12 +557,20 @@ test('ThessTarifas offers list: accepts or rejects a request, shows the active p
   assert.deepEqual(service.offers.map((r) => r.id), ['thess-2']);
   assert.ok(uses.includes('phone thess accept'));
   assert.match(phone.screenEl.innerHTML, /<article class="request on" data-id="thess-1"/);
-  assert.match(phone.screenEl.innerHTML, /data-id="thess-2" disabled/);
+  assert.match(phone.screenEl.innerHTML, /<button type="button" class="accept" data-id="thess-2">Αποδοχή<\/button>/);
+  assert.ok(!phone.screenEl.innerHTML.includes('disabled'));
 
-  phone.screenEl.fire('click', { target: { className: 'reject', dataset: { id: 'thess-2' } } });
+  // choosing another puts the first back on the list
+  phone.screenEl.fire('click', { target: { className: 'accept', dataset: { id: 'thess-2' } } });
+  assert.equal(service.active?.id, 'thess-2');
+  assert.deepEqual(service.offers.map((r) => r.id), ['thess-1']);
+  assert.match(phone.screenEl.innerHTML, /<article class="request on" data-id="thess-2"/);
+  assert.ok(phone.screenEl.innerHTML.includes('Μαρία'));
+
+  phone.screenEl.fire('click', { target: { className: 'reject', dataset: { id: 'thess-1' } } });
   assert.deepEqual(service.offers, []);
   assert.ok(uses.includes('phone thess reject'));
-  assert.ok(!phone.screenEl.innerHTML.includes('Νίκος'));
+  assert.ok(!phone.screenEl.innerHTML.includes('Μαρία'));
 
   phone.screenEl.fire('click', { target: { className: 'cancel' } });
   assert.equal(service.active, null);

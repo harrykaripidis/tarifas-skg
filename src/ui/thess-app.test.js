@@ -103,11 +103,12 @@ test('on with pending offers: a list with name, pickup, destination and accept/r
   assert.match(html, /<button type="button" class="accept" data-id="thess-1">Αποδοχή<\/button>/);
   assert.match(html, /<button type="button" class="reject" data-id="thess-1">Απόρριψη<\/button>/);
   assert.ok(!html.includes('class="request on"'));
-  const locked = thessHtml({ enabled: true, active: { id: 'thess-9', name: 'Άννα', street: 'Εγνατία', remaining: null }, offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία', remaining: 10 }] });
-  assert.match(locked, /<article class="request on" data-id="thess-9"/);
-  assert.match(locked, /<button type="button" class="accept" data-id="thess-1" disabled>Αποδοχή<\/button>/);
-  assert.match(locked, /<p class="who">Άννα<\/p>/);
-  assert.ok(locked.includes('class="request offer"'));
+  const withActive = thessHtml({ enabled: true, active: { id: 'thess-9', name: 'Άννα', street: 'Εγνατία', remaining: null }, offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία', remaining: 10 }] });
+  assert.match(withActive, /<article class="request on" data-id="thess-9"/);
+  assert.match(withActive, /<button type="button" class="accept" data-id="thess-1">Αποδοχή<\/button>/);
+  assert.ok(!withActive.includes('disabled'), 'another request can always be chosen');
+  assert.match(withActive, /<p class="who">Άννα<\/p>/);
+  assert.ok(withActive.includes('class="request offer"'));
 });
 
 test('accept and reject clicks reach the callbacks with the request id, and an active request hides its timer when accepted', () => {
@@ -124,7 +125,9 @@ test('accept and reject clicks reach the callbacks with the request id, and an a
     onAccept: (id) => {
       calls.push(['accept', id]);
       const req = current.offers.find((r) => r.id === id);
-      current = { ...current, active: { ...req, remaining: null }, offers: current.offers.filter((r) => r.id !== id) };
+      const rest = current.offers.filter((r) => r.id !== id);
+      const prev = current.active ? [{ ...current.active, remaining: 15 }] : [];
+      current = { ...current, active: { ...req, remaining: null }, offers: [...prev, ...rest] };
     },
     onReject: (id) => {
       calls.push(['reject', id]);
@@ -133,13 +136,18 @@ test('accept and reject clicks reach the callbacks with the request id, and an a
   });
   page.click({ className: 'accept', dataset: { id: 'thess-1' } });
   assert.deepEqual(calls, [['accept', 'thess-1']]);
-  assert.match(page.innerHTML, /class="request on"/);
-  const activeCardHtml = page.innerHTML.match(/<article class="request on"[\s\S]*?<\/article>/)?.[0] || '';
+  assert.match(page.innerHTML, /<article class="request on" data-id="thess-1"/);
+  let activeCardHtml = page.innerHTML.match(/<article class="request on"[\s\S]*?<\/article>/)?.[0] || '';
   assert.ok(!activeCardHtml.includes('class="remaining"'), 'an accepted request does not count down');
-  assert.match(page.innerHTML, /data-id="thess-2" disabled/, 'another offer cannot be accepted while one is active');
-  page.click({ className: 'reject', dataset: { id: 'thess-2' } });
-  assert.deepEqual(calls, [['accept', 'thess-1'], ['reject', 'thess-2']]);
-  assert.ok(!page.innerHTML.includes('Νίκος'));
+  assert.match(page.innerHTML, /<button type="button" class="accept" data-id="thess-2">Αποδοχή<\/button>/, 'another request can be chosen while one is active');
+  page.click({ className: 'accept', dataset: { id: 'thess-2' } });
+  assert.deepEqual(calls, [['accept', 'thess-1'], ['accept', 'thess-2']]);
+  assert.match(page.innerHTML, /<article class="request on" data-id="thess-2"/);
+  assert.match(page.innerHTML, /<article class="request offer" data-id="thess-1">/);
+  assert.match(page.innerHTML, /<p class="who">Μαρία<\/p>/);
+  page.click({ className: 'reject', dataset: { id: 'thess-1' } });
+  assert.deepEqual(calls, [['accept', 'thess-1'], ['accept', 'thess-2'], ['reject', 'thess-1']]);
+  assert.ok(!page.innerHTML.includes('Μαρία'));
   app.destroy();
 });
 

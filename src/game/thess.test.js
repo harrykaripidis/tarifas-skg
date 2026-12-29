@@ -8,7 +8,7 @@ globalThis.localStorage = {
   setItem: (k, v) => void initial.set(k, String(v)),
   removeItem: (k) => void initial.delete(k),
 };
-const { STORE, FIRST_WAIT, WAIT, EXPIRE, RANGE, MAX_REQUESTS, ThessTarifas, thess } = await import('./thess.js');
+const { STORE, FIRST_WAIT, WAIT, EXPIRE, RANGE, ThessTarifas, thess } = await import('./thess.js');
 const { randomName } = await import('./passengers.js');
 
 /** An in-memory localStorage. */
@@ -56,11 +56,10 @@ const arrive = (t, nav = navWith()) => {
 
 test('exports the contract and starts off', () => {
   assert.equal(STORE, 'tarifas-thesstarifas');
-  assert.equal(FIRST_WAIT, 8);
-  assert.deepEqual(WAIT, [22, 38]);
+  assert.equal(FIRST_WAIT, 5);
+  assert.deepEqual(WAIT, [7, 13]);
   assert.equal(EXPIRE, 90);
   assert.deepEqual(RANGE, [220, 650]);
-  assert.equal(MAX_REQUESTS, 3);
   const t = make();
   assert.equal(t.on, false);
   assert.equal(t.request, null);
@@ -378,7 +377,7 @@ test('a request expires after EXPIRE, frees its slot, and the next one comes aft
   assert.equal(t.revision, 4);
 });
 
-test('accept and reject: one active request, pending list up to MAX_REQUESTS, cancel keeps the others', () => {
+test('accept and reject: no limit on pending requests, and choosing another swaps the active one back to the list', () => {
   const t = make(() => 0);
   t.set(true);
   const first = t.update(FIRST_WAIT, world());
@@ -389,34 +388,57 @@ test('accept and reject: one active request, pending list up to MAX_REQUESTS, ca
   assert.equal(t.accept('nope'), null);
   assert.equal(t.reject('nope'), null);
 
-  t.update(t.wait, world());
-  assert.equal(t.offers.length, 2);
-  assert.equal(t.offers[1].id, 'thess-2');
-  t.update(t.wait, world());
-  assert.equal(t.offers.length, MAX_REQUESTS);
-  assert.equal(t.offers[2].id, 'thess-3');
-  t.update(WAIT[0] + 5, world());
-  assert.equal(t.offers.length, MAX_REQUESTS, 'the list never grows past its limit');
+  // requests keep coming and the phone list has no cap
+  for (let i = 2; i <= 6; i++) {
+    t.update(WAIT[0], world());
+    assert.equal(t.offers.at(-1)?.id, `thess-${i}`);
+  }
+  assert.equal(t.offers.length, 6);
+  assert.ok(t.offers.every((r) => r.remaining > 0));
+  t.update(WAIT[0], world());
+  assert.equal(t.offers.at(-1)?.id, 'thess-7');
+  assert.equal(t.offers.length, 7, 'more requests than a handful stay listed');
 
-  const chosen = t.offers[1], rev = t.revision;
+  const chosen = t.offers[1], chosenLeft = chosen.remaining, rev = t.revision;
   assert.equal(t.accept(chosen.id), chosen);
   assert.equal(t.active, chosen);
   assert.equal(t.request, chosen);
   assert.equal(chosen.remaining, null);
-  assert.equal(t.offers.length, 2);
+  assert.equal(t.offers.length, 6);
   assert.equal(t.revision, rev + 1);
-  assert.equal(t.accept(t.offers[0].id), null, 'only one active request at a time');
-  const dropped = t.offers[0];
-  assert.equal(t.reject(dropped.id), dropped);
-  assert.equal(t.offers.length, 1);
+  assert.equal(t.accept(chosen.id), null, 'the active request is no longer in the pending list');
+
+  const other = t.offers[0];
+  assert.equal(t.accept(other.id), other);
+  assert.equal(t.active, other);
+  assert.equal(t.request, other);
+  assert.equal(other.remaining, null);
+  assert.equal(t.offers.length, 6);
+  assert.ok(t.offers.includes(chosen), 'the one accepted before goes back to the list');
+  assert.equal(chosen.remaining, chosenLeft, 'with the time it had left');
   assert.equal(t.revision, rev + 2);
+
+  const dropped = t.offers[2], before = t.revision;
+  assert.equal(t.reject(dropped.id), dropped);
+  assert.equal(t.offers.includes(dropped), false);
+  assert.equal(t.revision, before + 1);
   assert.equal(t.reject(dropped.id), null);
-  assert.equal(t.cancel(), chosen);
+
+  const pending = t.offers.length;
+  assert.equal(t.cancel(), other);
   assert.equal(t.active, null);
-  assert.equal(t.offers.length, 1, 'a pending request stays after cancelling the active one');
+  assert.equal(t.request, null);
+  assert.equal(t.offers.length, pending, 'pending requests stay after cancelling the active one');
   assert.ok(t.wait >= WAIT[0] && t.wait <= WAIT[1]);
   assert.equal(t.cancel(), null);
   assert.equal(t.picked(), null);
+
+  // a new request may still come while one is active
+  const again = make(() => 0);
+  assert.equal(arrive(again)?.id, 'thess-1');
+  again.accept('thess-1');
+  assert.equal(again.update(WAIT[0], world())?.id, 'thess-1', 'the active one stays the current request');
+  assert.equal(again.offers[0]?.id, 'thess-2', 'and a new offer arrives while it is active');
 });
 
 test('picked and cancel clear the active request and reschedule in WAIT', () => {
@@ -488,8 +510,9 @@ test('riding clears an active request and restarts FIRST_WAIT after the ride', (
   // riding during a wait also resets it to FIRST_WAIT, without a revision bump
   t.accept(next.id);
   t.picked();
-  t.update(10, world());
-  assert.equal(t.wait, WAIT[0] - 10);
+  const burn = WAIT[0] / 2;
+  t.update(burn, world());
+  assert.equal(t.wait, WAIT[0] - burn);
   const before = t.revision;
   assert.equal(t.update(0.1, { ...world(), riding: true }), null);
   assert.equal(t.wait, FIRST_WAIT);
