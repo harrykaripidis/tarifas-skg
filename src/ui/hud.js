@@ -7,6 +7,7 @@ import { Options } from './options.js';
 import { TOUCH, hold } from './touch.js';
 import { SYSTEM, leave } from './where.js';
 import { signed } from '../game/doors.js';
+import { label as keyLabel } from '../game/hotkeys.js';
 import { brief } from '../game/onair.js';
 import { SWAP } from '../game/remarks.js';
 import { pageOf } from '../game/updates.js';
@@ -52,7 +53,7 @@ export class Hud {
     this.jb = el('div', 'job'); // the passenger's note: where to, the way out for them, and the button for the lost
     this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 2 86 44H63V98H37V44H14Z"/></svg><b></b>');
     this.note = el('button', 'note');
-    this.new = el('button', 'new', `${cap('up', 'T')}<span><b>Βέλος προς τα εκεί</b><i>μισή κούρσα</i></span>`);
+    this.new = el('button', 'new', `${cap('up', keyLabel('arrow', { primary: true }))}<span><b>Βέλος προς τα εκεί</b><i>μισή κούρσα</i></span>`);
     this.ch = el('div', 'choices');
     this.plate = el('div', 'plate');
     this.fl = el('div', 'flag', '<i>Ταξί!</i>');
@@ -175,7 +176,7 @@ export class Hud {
     this.ch.innerHTML = '';
     this.runs(0);
     says.forEach((text, i) => {
-      const b = el('button', '', `${cap('ab'[i], i + 1)}<b>${esc(text)}</b>${i === silent ? '<i></i>' : ''}`);
+      const b = el('button', '', `${cap('ab'[i], keyLabel(i ? 'answer2' : 'answer1', { primary: true }))}<b>${esc(text)}</b>${i === silent ? '<i></i>' : ''}`);
       b.onpointerup = (e) => e.isPrimary || this.onAnswer?.(i); // with a thumb on the wheel there is no click
       b.onclick = () => (b.blur(), this.onAnswer?.(i));
       this.ch.append(b);
@@ -218,7 +219,7 @@ export class Hud {
       this.vo.insertAdjacentHTML('beforeend', '<kbd class="for-keys">−</kbd><kbd class="for-keys">+</kbd>');
     }
     if (!this.shut) {
-      this.shut = this.to.appendChild(el('button', 'shut', `✕<kbd class="for-keys">0</kbd><span class="for-pad">${cap('b')}</span>`));
+      this.shut = this.to.appendChild(el('button', 'shut', `✕<kbd class="for-keys">${keyLabel('radioOff', { primary: true })}</kbd><span class="for-pad">${cap('b')}</span>`));
       this.shut.ariaLabel = 'Κλείστε το ραδιόφωνο';
       this.shut.onclick = () => (this.shut.blur(), this.onSilence?.()); // or Enter would press it again
     }
@@ -266,7 +267,7 @@ export class Hud {
     if (!what) return this.lines();
     const site = brief(what.link);
     a.href = what.link;
-    a.innerHTML = `<kbd>O</kbd>${LOUD}${site === what.name ? '' : `<b>${esc(what.name)}</b>`}<span>${esc(site)}</span>`;
+    a.innerHTML = `<kbd>${keyLabel('visit', { primary: true })}</kbd>${LOUD}${site === what.name ? '' : `<b>${esc(what.name)}</b>`}<span>${esc(site)}</span>`;
     a.setAttribute('aria-label', `Διαφήμιση: ${what.name}. Ανοίγει το ${site} σε νέα καρτέλα`);
     this.lines();
     this.opens(a, () => this.onVisit?.());
@@ -279,7 +280,7 @@ export class Hud {
     a.hidden = !what;
     if (!what) return this.lines();
     a.classList.toggle('late', !!what.late);
-    a.innerHTML = `<kbd>O</kbd><i>${what.page ? '' : '<b>Νέο</b> '}${what.late ? `${esc(what.title)}<br><span>Ανανεώστε τη σελίδα</span>. Η βάρδια σας μένει.` : `<span>${esc(what.title)}</span>`}</i>`;
+    a.innerHTML = `<kbd>${keyLabel('visit', { primary: true })}</kbd><i>${what.page ? '' : '<b>Νέο</b> '}${what.late ? `${esc(what.title)}<br><span>Ανανεώστε τη σελίδα</span>. Η βάρδια σας μένει.` : `<span>${esc(what.title)}</span>`}</i>`;
     this.lines();
     if (!what.late) return (a.href = pageOf(what)), this.opens(a, () => this.onUpdate?.());
     a.removeAttribute('href');
@@ -329,7 +330,7 @@ export class Hud {
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (r.proper || 0) + (r.extra || 0) + (story?.sum || 0) - r.cut - (r.bumps || 0) - r.half - (r.swap || 0))}</span></div>${r.swap ? SWAP.seen.map(([a, b]) => row(a, b)).join('') : ''}
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '<span>★</span>' : ''}</p></section><section>
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
-      ${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.deal ? `<p class="charge deal">Δύο ώρες στο τιμόνι. Πάσο ${r.deal.days} ημερών για εσάς: <b>${r.deal.price}</b> αντί για ${r.deal.was}. <button>${cap('lb', 'Enter')}Δείτε το</button></p>` : r.pass ? `<p class="charge">${r.tasted ? 'Η πρώτη κουβέντα ήταν κερασμένη.' : 'Η κουβέντα χρεώνεται χωριστά.'} <button>${cap('lb', 'Enter')}Πάσο από ${r.pass}</button></p>` : ''}${r.onward ? `<button class="onward">Επόμενος πελάτης<span>${r.onward}</span></button>` : ''}${r.sends ? `<button class="send"><kbd>P</kbd>${SENDS[r.sends]}</button>` : ''}</section>`;
+      ${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.deal ? `<p class="charge deal">Δύο ώρες στο τιμόνι. Πάσο ${r.deal.days} ημερών για εσάς: <b>${r.deal.price}</b> αντί για ${r.deal.was}. <button>${cap('lb', 'Enter')}Δείτε το</button></p>` : r.pass ? `<p class="charge">${r.tasted ? 'Η πρώτη κουβέντα ήταν κερασμένη.' : 'Η κουβέντα χρεώνεται χωριστά.'} <button>${cap('lb', 'Enter')}Πάσο από ${r.pass}</button></p>` : ''}${r.onward ? `<button class="onward">Επόμενος πελάτης<span>${r.onward}</span></button>` : ''}${r.sends ? `<button class="send"><kbd>${keyLabel('send', { primary: true })}</kbd>${SENDS[r.sends]}</button>` : ''}</section>`;
     const b = this.rc.querySelector('.send'), on = this.rc.querySelector('.onward'), pass = this.rc.querySelector('.charge button');
     if (b) b.onclick = () => (b.blur(), this.onSend?.());
     if (b) this.onSoon?.(r.sends !== 'slip');
@@ -348,6 +349,13 @@ export class Hud {
     else b.lastChild.textContent = b.says;
   }
 
+  /** The keys printed on the page, after somebody has changed them. */
+  relabel() {
+    this.new.querySelector('kbd').textContent = keyLabel('arrow', { primary: true });
+    const shut = this.shut?.querySelector('.for-keys');
+    if (shut) shut.textContent = keyLabel('radioOff', { primary: true });
+    for (const k of this.kb.querySelectorAll('.onair kbd')) k.textContent = keyLabel('visit', { primary: true });
+  }
   /** The first page. was: the shift to go back to, or null. start(again). */
   menu(start, was) {
     this.mn = new Menu(this, (again) => ((this.mn = null), start(again)), was);

@@ -408,13 +408,22 @@ test('a second no to the rules at the wheel takes the button away from thumbs, a
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: real });
   }
 });
-test('no key does two things: the wireless listens for its own, beside those of the game', () => {
-  const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8'), codes = (text) => new Set([...text.matchAll(/code === '(\w+)'/g)].map((m) => m[1]));
-  const game = codes(read('../main.js')), ours = codes(read('./wireless.js'));
-  assert.ok(game.has('KeyX') && ours.has('KeyC'));
-  assert.deepEqual([...ours].filter((c) => game.has(c)), []);
+test('no key does two things: the wireless listens for its own actions, beside those of the game', async () => {
+  const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8'), { ACTIONS, DEFAULTS, codes } = await import('./hotkeys.js');
+  const main = read('../main.js'), ours = read('./wireless.js');
+  assert.match(ours, /const act = actionOf\(ev\.code, ev\.isTrusted === false\);/, 'the wireless resolves keys as the game does');
+  assert.match(ours, /if \(act === 'airTalk'\) this\.press\(\);/, 'and listens for its own two actions');
+  assert.match(ours, /if \(act === 'airToggle'\) this\.turn\(!this\.on\);/);
+  assert.match(ours, /actionOf\(ev\.code, ev\.isTrusted === false\) === 'airTalk' && this\.release\(\)/, 'letting go of talking as well');
+  assert.doesNotMatch(ours, /ev\.code === 'Key[CL]'/, 'and no longer for the letters themselves');
+  assert.doesNotMatch(main, /act === 'airTalk'|act === 'airToggle'/, 'the game itself does not do them');
+  assert.deepEqual([DEFAULTS.airTalk, DEFAULTS.airToggle], [['KeyC'], ['KeyL']], 'on C and L, as it was');
+  assert.deepEqual([codes('airTalk'), codes('airToggle')], [['KeyC'], ['KeyL']]);
+  const every = ACTIONS.flatMap((a) => a.keys.map((k) => [k, a.id]));
+  assert.deepEqual(every.filter(([k], i) => every.findIndex(([o]) => o === k) !== i), [], 'no key does two things as they come');
   const said = [...KEYS, ...MORE].flatMap(([k]) => k.split(' '));
-  assert.deepEqual(said.filter((k, i) => said.indexOf(k) !== i || ours.has('Key' + k)), [], 'nor is it twice in the list, and its own two are on its button and in the menu');
+  assert.deepEqual(said.filter((k, i) => said.indexOf(k) !== i), [], 'nor is it twice in the list');
+  assert.ok(!said.includes('C') && !said.includes('L'), 'its own two are on its button and in the keys page, not in the static list');
 });
 test('the page before the first word says who hears it, and right above the mark that it is recorded, for what and for how long, and that an AI reads it, to check it and to make the game better', () => {
   for (const g of [{}, { touch: {} }, { pad: { on: true, names: { y: 'Y' } } }]) {

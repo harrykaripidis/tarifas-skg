@@ -1,4 +1,5 @@
 // The whole screen, with nothing of the browser on it. Phones get it with the tap that starts the shift, and sideways. On a computer it is for whoever wants it: a button in the menu, and U.
+import { actionOf, capturing } from '../game/hotkeys.js';
 import { TOUCH, awake } from './touch.js';
 
 /** Whether somebody at a computer can have it. */
@@ -30,7 +31,7 @@ export async function fill() {
   waits?.abort();
   if (!document.fullscreenEnabled || whole()) return;
   // by the time the microphone has been allowed, the tap that started the shift may be too old for this: then the next one will do, or a key
-  const { signal } = (waits = new AbortController()), now = (e) => e.isTrusted && e.key !== 'Escape' && (waits.abort(), void ask()); // to a browser the button of a controller (pad.js) is nobody's wish
+  const { signal } = (waits = new AbortController()), now = (e) => e.isTrusted && e.key !== 'Escape' && !capturing && (waits.abort(), void ask()); // to a browser the button of a controller (pad.js) is nobody's wish, nor is a key pressed to be chosen for something else
   for (const n of TOUCH ? ['pointerup'] : ['pointerup', 'keydown']) addEventListener(n, now, { signal });
 }
 export const leave = async () => void (whole() && (await document.exitFullscreen().catch(() => {})));
@@ -50,7 +51,7 @@ export function listen(note) {
   // Whoever keeps Esc down means it once. In full screen Chrome gives it to us again and again as if it were new, until it leaves by itself after a second and a half: a menu would open and close all that time. Nobody else hears of those. Should the end of a press get lost, the next one counts all the same
   let down = -HELD;
   addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !e.isTrusted) return;
+    if (capturing || e.key !== 'Escape' || !e.isTrusted) return; // while a key is being chosen Esc is only an answer to that
     const held = e.repeat || e.timeStamp - down < HELD;
     down = e.timeStamp;
     if (held) e.preventDefault(), e.stopImmediatePropagation();
@@ -58,8 +59,8 @@ export function listen(note) {
   addEventListener('keyup', (e) => e.key === 'Escape' && e.isTrusted && (down = -HELD), true);
   if (!CAN) return;
   addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-    if (e.code === 'KeyU') note(), void turn(); // far from the keys one drives with
+    if (capturing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (actionOf(e.code, e.isTrusted === false) === 'fullscreen') note(), void turn(); // far from the keys one drives with
     // Esc closes what is open, and only with nothing open does it give the screen back. Whoever closes something with it says so, with preventDefault: Safari wants to hear it at once, and we ask when all have had their turn
     // The button of a controller that goes back presses Esc as well, often with nothing to go back from: it never costs the screen
     if (e.key === 'Escape' && e.isTrusted) setTimeout(() => e.defaultPrevented || leave());

@@ -15,7 +15,7 @@ Object.assign(globalThis, {
   addEventListener: (what, f) => (heard[what] = f), dispatchEvent: (e) => sent.push(`${e.type} ${e.code}`), requestAnimationFrame: () => 1, cancelAnimationFrame() {},
 });
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => connected } });
-const { Pad, beside, printed } = await import('./pad.js'), { wheeled } = await import('./wheels.js'), { BUTTONS, MORE_BUTTONS } = await import('./bits.js'), { readFileSync } = await import('node:fs');
+const { Pad, beside, printed } = await import('./pad.js'), { wheeled } = await import('./wheels.js'), { BUTTONS, MORE_BUTTONS } = await import('./bits.js'), { DEFAULTS } = await import('../game/hotkeys.js'), { readFileSync } = await import('node:fs');
 
 const ORDER = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'view', 'menu', 'l3', 'r3', 'up', 'down', 'left', 'right'];
 /** A controller in somebody's hands. down: names of buttons, or for the triggers how far. */
@@ -285,11 +285,12 @@ test('the button that opens the menu closes it as well, and on any other page pr
   assert.deepEqual([on(true), on(false)], [['keydown Escape', 'keyup Escape'], []]);
 });
 test('everything in the list has a name on every make, and its key is one that the game listens to', () => {
-  const pad = readFileSync(new URL('./pad.js', import.meta.url), 'utf8'), game = ['../main.js', '../game/wireless.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join();
+  const pad = readFileSync(new URL('./pad.js', import.meta.url), 'utf8'), fixed = ['../main.js', '../game/wireless.js'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join(), defaults = new Set(Object.values(DEFAULTS).flat());
   for (const id of ['', 'dualshock', 'switch']) for (const [b] of [...BUTTONS, ...MORE_BUTTONS]) for (const one of b.split(' ')) assert.ok(printed(id)[one] || /^g[ud]$/.test(one), one); // those two are whichever buttons change gears
   const codes = [...pad.matchAll(/const (?:KEYS|HELD|TAPPED) = {(.*?)}/g)].flatMap(([, one]) => one.match(/'\w+'/g)).map((c) => c.slice(1, -1));
   assert.ok(codes.length > 10);
-  for (const c of codes) assert.ok(game.includes(c.replace('Digit1', '(Digit|Numpad)[12]').replace('Digit5', '(Digit|Numpad)5')), c);
+  // a controller's own keys are the defaults of hotkeys.js (main tells them apart by isTrusted), or one of the keys that stay fixed
+  for (const c of codes) assert.ok(defaults.has(c) || fixed.includes(`'${c}'`), c);
 });
 test('the clutch: known on a G29, shown to us on others, and without one there is none', () => {
   const x = hands(), none = start(x);

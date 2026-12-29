@@ -3,6 +3,7 @@ import { CITY } from '#here';
 import { LOOK } from '#look';
 import { FIRST, SIGNS, cameFrom, depart, onwards, passed, way } from '../cities/signs.js';
 import { lasts } from '../game/lasts.js';
+import { label as keyLabel } from '../game/hotkeys.js';
 import { fell, restarted } from '../level.js';
 import { sketch } from '../street/onward.js';
 import { anew } from './anew.js';
@@ -26,12 +27,12 @@ const WORN = 'Τα γραφικά ζορίστηκαν και ξαναφόρτω
 const TOW = '', ROOM = 0.5;
 
 const BLANK = '<button class="tick"><span><b>&nbsp;</b><i>&nbsp;<br>&nbsp;</i></span><em></em></button>'; // keeps the room until the server has said what there is
-const HOW = `<div class="page"><h2>Πώς παίζεται</h2><ol>
+const HOW = () => `<div class="page"><h2>Πώς παίζεται</h2><ol>
   <li>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</li>
-  <li class="with-talk"><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-pad">Κρατήστε το ${cap('lb')}</span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</li>
+  <li class="with-talk"><span class="for-keys">Κρατήστε το <kbd>${keyLabel('talk', { primary: true })}</kbd></span><span class="for-pad">Κρατήστε το ${cap('lb')}</span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</li>
   <li class="no-talk">Με πάσο του μιλάτε στο μικρόφωνο και σας απαντάει. Ο ασύρματος είναι για τους άλλους ταρίφες, δωρεάν.</li>
   <li>Τον πάτε εκεί που λέει, από τις ταμπέλες και από μνήμης. GPS δεν έχει.</li>
-  <li>Χαθήκατε; <span class="with-talk">Ρωτήστε τον, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>T</kbd></span><span class="for-pad">${cap('up')}</span><span class="for-touch">«Βέλος προς τα εκεί»</span>, με μισή κούρσα. Το βέλος δείχνει πού είναι, όχι από ποιον δρόμο. Στην πρώτη είναι δωρεάν.</li></ol>
+  <li>Χαθήκατε; <span class="with-talk">Ρωτήστε τον, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>${keyLabel('arrow', { primary: true })}</kbd></span><span class="for-pad">${cap('up')}</span><span class="for-touch">«Βέλος προς τα εκεί»</span>, με μισή κούρσα. Το βέλος δείχνει πού είναι, όχι από ποιον δρόμο. Στην πρώτη είναι δωρεάν.</li></ol>
   <p class="for-keys">Παίζεται και με χειριστήριο: το συνδέετε και πατάτε ένα κουμπί του.</p></div>`;
 const OWN = `<div class="page"><h2>Δικά σας κλειδιά</h2><form class="own" method="post" action="/talk/keys">
   <div class="enter"><p>Οι πελάτες σάς απαντούν με τα δικά σας credits. Θέλει λογαριασμό στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
@@ -317,7 +318,7 @@ export class Menu {
   page(kind, from, code) {
     const { hud } = this;
     hud.onUse?.(code ? 'code from a letter' : 'menu ' + kind);
-    if (kind === 'how') return void this.sheets.show('how', from, HOW).querySelector('ol').after(keyList());
+    if (kind === 'how') return void this.sheets.show('how', from, HOW()).querySelector('ol').after(keyList());
     if (kind === 'options') return this.options(from);
     if (kind === 'news') return void news(this.sheets, from, (ids) => hud.onRead?.(ids));
     if (kind === 'move') return void gives(this.sheets, from, hud.moves, (what) => hud.onUse?.(what), DEAF ? null : (b) => this.page('code', b));

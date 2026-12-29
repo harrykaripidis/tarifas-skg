@@ -3,21 +3,25 @@
 // Whatever the driver already uses is never explained, and nothing is said twice.
 
 import { bought } from './bought.js';
+import { DEFAULTS, label as keyLabel } from './hotkeys.js';
 
 // el: with a keyboard, touch: with thumbs (without a line there is no tip for them), pad: with a controller, its button (ui/pad.js) and the line, when: only if it is of use now, first: also on the first ride of all, which has its own signs
 // times: said in so many shifts, and not in one only
 const TIPS = [
-  { id: 'dark', key: 'G', el: 'Το GPS είναι σβηστό, με αυτό ανοίγει', touch: 'Το GPS είναι σβηστό. Πατήστε το για να ανοίξει', pad: ['r3', 'Το GPS είναι σβηστό, κρατήστε πατημένο τον δεξιό μοχλό'], times: 3, when: () => dark() }, // switched off by a thumb, it looks like a thing that has gone
+  { id: 'dark', key: 'gps', el: 'Το GPS είναι σβηστό, με αυτό ανοίγει', touch: 'Το GPS είναι σβηστό. Πατήστε το για να ανοίξει', pad: ['r3', 'Το GPS είναι σβηστό, κρατήστε πατημένο τον δεξιό μοχλό'], times: 3, when: () => dark() }, // switched off by a thumb, it looks like a thing that has gone
   { id: 'sideways', touch: 'Με το κινητό στο πλάι βλέπετε περισσότερο δρόμο', when: () => innerHeight > innerWidth }, // an iPhone does not turn the page by itself
   { id: 'look', key: 'Κλικ', el: 'Κοιτάτε γύρω με το ποντίκι', touch: 'Σύρετε το δάχτυλο για να κοιτάξετε γύρω', pad: ['rs', 'Κοιτάτε γύρω'] },
-  { id: 'way', key: 'Space', el: 'Ρωτήστε τον πελάτη «από πού πάμε;»', touch: 'Πατήστε «Μιλήστε» και ρωτήστε «από πού πάμε;»', pad: ['lb', 'Ρωτήστε τον πελάτη «από πού πάμε;»'], first: true, when: ({ fares: { ride, talk } }) => talk.on && !talk.plain && ride?.t > 25 && !ride.asks && !ride.host },
-  { id: 'address', key: 'R', el: 'Ακούτε ξανά πού πάτε', touch: 'Πατήστε το χαρτάκι για να ακούσετε ξανά πού πάτε', pad: ['down', 'Ακούτε ξανά πού πάτε'], when: (g) => g.fares.ride?.t > 25 },
-  { id: 'radio', key: 'N', el: 'Ραδιόφωνο', pad: ['l3', 'Ραδιόφωνο, πατήστε τον αριστερό μοχλό'] },
-  { id: 'map', key: 'M', el: 'Χάρτης', pad: ['view', 'Χάρτης'] },
-  { id: 'gps', key: 'G', el: 'Σβήνει και ανοίγει το GPS', touch: 'Πατήστε το GPS για να σβήσει, και ξανά για να ανοίξει', pad: ['r3', 'Σβήνει και ανοίγει το GPS, κρατήστε πατημένο τον δεξιό μοχλό'], when: (g) => bought.guided && g.fares.ride?.t > 25 },
+  { id: 'way', key: 'talk', el: 'Ρωτήστε τον πελάτη «από πού πάμε;»', touch: 'Πατήστε «Μιλήστε» και ρωτήστε «από πού πάμε;»', pad: ['lb', 'Ρωτήστε τον πελάτη «από πού πάμε;»'], first: true, when: ({ fares: { ride, talk } }) => talk.on && !talk.plain && ride?.t > 25 && !ride.asks && !ride.host },
+  { id: 'address', key: 'repeat', el: 'Ακούτε ξανά πού πάτε', touch: 'Πατήστε το χαρτάκι για να ακούσετε ξανά πού πάτε', pad: ['down', 'Ακούτε ξανά πού πάτε'], when: (g) => g.fares.ride?.t > 25 },
+  { id: 'radio', key: 'radioNext', el: 'Ραδιόφωνο', pad: ['l3', 'Ραδιόφωνο, πατήστε τον αριστερό μοχλό'] },
+  { id: 'map', key: 'map', el: 'Χάρτης', pad: ['view', 'Χάρτης'] },
+  { id: 'gps', key: 'gps', el: 'Σβήνει και ανοίγει το GPS', touch: 'Πατήστε το GPS για να σβήσει, και ξανά για να ανοίξει', pad: ['r3', 'Σβήνει και ανοίγει το GPS, κρατήστε πατημένο τον δεξιό μοχλό'], when: (g) => bought.guided && g.fares.ride?.t > 25 },
 ];
 const dark = () => bought.has.has('gps') && bought.off;
-const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyB: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn', KeyZ: 'flash', KeyX: 'flash' }; // also those without a tip: the log counts them
+const KEYS = {
+  radioNext: 'radio', handbrake: 'hand', lookLeft: 'glance', lookRight: 'glance', lookBack: 'glance', repeat: 'address', map: 'map', horn: 'horn', indicatorLeft: 'flash', indicatorRight: 'flash',
+  KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyB: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn', KeyZ: 'flash', KeyX: 'flash',
+}; // also those without a tip: the log counts them. Actions come from main (hotkeys.js); the old codes still count for whoever calls them
 const COUNTED = [...new Set([...Object.values(KEYS), ...TIPS.map((t) => t.id), 'volume', 'smoke'])];
 const FIRST = 40, SOON = 6, EVERY = 80, STORE = 'tarifas-tips';
 const PRESSED = 9; // seconds that the way to a pass stands there
@@ -63,7 +67,7 @@ export class Tips {
   }
   say(key, text, [button, line] = []) {
     if (this.g.pad?.on && button) this.g.hud.tip('', line, button);
-    else this.g.hud.tip(key, text);
+    else this.g.hud.tip(key && key in DEFAULTS ? keyLabel(key, { primary: true }) : key || '', text);
   }
   /** Whether the nose is against a tree or a wall while the driver steps on the gas, from 0 to 1. Newcomers used to give up there: nothing said that the brake also goes backwards. */
   blocked(dt, gas, brake = 0) {
@@ -80,9 +84,9 @@ export class Tips {
       if (say) {
         this.seen.back = (this.seen.back || 0) + 1;
         this.save();
-        if (car.manual) this.say(!this.touch && ',', this.touch ? 'Κολλήσατε; Κατεβάστε με το − ως το R, και γκάζι' : 'Κολλήσατε; Κατεβάστε ως το R, και γκάζι', ['gd', 'Κολλήσατε; Κατεβάστε ως το R, και γκάζι']);
+        if (car.manual) this.say(!this.touch && 'gearDown', this.touch ? 'Κολλήσατε; Κατεβάστε με το − ως το R, και γκάζι' : 'Κολλήσατε; Κατεβάστε ως το R, και γκάζι', ['gd', 'Κολλήσατε; Κατεβάστε ως το R, και γκάζι']);
         else if (this.g.pad?.holds) this.g.hud.tip('', 'Κολλήσατε; Πατήστε το φρένο δύο φορές γρήγορα, και πάτε όπισθεν');
-        else this.say(!this.touch && 'S', this.touch ? 'Κολλήσατε; Κρατήστε το «Όπισθεν»' : 'Κολλήσατε; Με αυτό πάτε όπισθεν', ['lt', 'Κολλήσατε; Με αυτό πάτε όπισθεν']);
+        else this.say(!this.touch && 'brake', this.touch ? 'Κολλήσατε; Κρατήστε το «Όπισθεν»' : 'Κολλήσατε; Με αυτό πάτε όπισθεν', ['lt', 'Κολλήσατε; Με αυτό πάτε όπισθεν']);
       }
     }
     return true;

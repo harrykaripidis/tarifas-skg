@@ -7,6 +7,7 @@ import { Line } from './line.js';
 import { Nudge } from './nudge.js';
 import { STANDS } from './stands.js';
 import { BASE, RULES } from './wire.js';
+import { actionOf, capturing, label as keyLabel } from './hotkeys.js';
 import { cap } from '../ui/bits.js';
 
 const STORE = 'tarifas-air-2'; // { since, on, rules }: what they chose, which time that it was switched on this was about, and which rules they have agreed to: RULES in wire.js. With another number everybody is asked again
@@ -250,7 +251,7 @@ const level = (v = volume()) => 10 ** ((STEP * (v - USUAL)) / 20);
 export const page = ({ touch, pad }) => ({
   sign: '18+', head: 'Ο ασύρματος είναι μόνο για ενήλικες.',
   says: [
-    `Όσο κρατάτε το ${pad?.on ? pad.names.y : touch ? 'κουμπί του' : 'C'}, <b>σας ακούνε ζωντανά αληθινοί άνθρωποι</b>: οδηγοί, όσοι περιμένουν στην ουρά και όποιος τον ανοίξει στο μενού.`,
+    `Όσο κρατάτε το ${pad?.on ? pad.names.y : touch ? 'κουμπί του' : keyLabel('airTalk', { primary: true })}, <b>σας ακούνε ζωντανά αληθινοί άνθρωποι</b>: οδηγοί, όσοι περιμένουν στην ουρά και όποιος τον ανοίξει στο μενού.`,
     'Παρακαλούμε να μιλάτε όπως ένας πραγματικός ταρίφας στη βάρδια του.',
     [
       'Μην απειλείτε, μη βρίζετε και μην ενοχλείτε τους άλλους παίκτες.',
@@ -434,19 +435,20 @@ export default class Wireless {
     this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
     const e = (this.e = document.createElement('div'));
     e.className = 'air';
-    e.innerHTML = `<button class="key">${cap('y', 'C')}<p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button><button class="ways" hidden><kbd class="for-keys">Tab</kbd><b>1<em>Δουλειά</em></b><b>2<small class="there"></small><em>Κουβέντα</em></b><b>3<small class="elders"></small><em>Ταρίφες</em></b></button><button class="mute" hidden></button>`;
+    e.innerHTML = `<button class="key">${cap('y', keyLabel('airTalk', { primary: true }))}<p><span></span><small></small></p><i></i></button><button class="off" aria-label="Κλείστε τον ασύρματο">✕</button><button class="ways" hidden><kbd class="for-keys">Tab</kbd><b>1<em>Δουλειά</em></b><b>2<small class="there"></small><em>Κουβέντα</em></b><b>3<small class="elders"></small><em>Ταρίφες</em></b></button><button class="mute" hidden></button>`;
     this.g.hud.root.append(e);
     this.key = e.querySelector('.key');
     this.ways = e.querySelector('.ways');
     this.life = new AbortController();
     const listen = (what, f, on = window) => on.addEventListener(what, f, { signal: this.life.signal });
     listen('keydown', (ev) => {
-      if (ev.repeat || ev.target.closest?.('input, textarea') || !seat.started) return;
-      if (ev.code === 'KeyC') this.press();
-      if (ev.code === 'KeyL') this.turn(!this.on); // beside K, which does the same for the passenger's voice. On X, where it was, the indicator is
+      if (ev.repeat || capturing || ev.target.closest?.('input, textarea') || !seat.started) return;
+      const act = actionOf(ev.code, ev.isTrusted === false);
+      if (act === 'airTalk') this.press();
+      if (act === 'airToggle') this.turn(!this.on); // beside K, which does the same for the passenger's voice. On X, where it was, the indicator is
       if (ev.code === 'Tab' && !this.ways.hidden && !ev.altKey && !this.g.hud.card && !this.g.map.open && !document.querySelector('[aria-modal=true]')) ev.preventDefault(), this.ways.disabled || this.go(); // beside the hand that drives. Where there is only one channel, or a sheet is open, it goes from button to button as everywhere
     });
-    listen('keyup', (ev) => ev.code === 'KeyC' && this.release());
+    listen('keyup', (ev) => actionOf(ev.code, ev.isTrusted === false) === 'airTalk' && this.release());
     window.addEventListener('keydown', (ev) => (this.sign || seat.door.chosen) && ev.stopImmediatePropagation(), { signal: this.life.signal, capture: true }); // while the sign or the rules are there no key does anything in the game
     listen('blur', () => this.release());
     listen('pointerdown', (ev) => (ev.preventDefault(), (this.finger = ev.pointerId), this.press()), this.key);
@@ -516,7 +518,7 @@ export default class Wireless {
     this.choose(on);
     this.tune(on);
     this.g.record.use(on ? 'air on' : 'air off');
-    this.g.hud.toast(on ? 'Ο ασύρματος είναι ανοιχτός' : this.g.touch ? 'Ο ασύρματος έκλεισε' : 'Ο ασύρματος έκλεισε. Με L ανοίγει ξανά');
+    this.g.hud.toast(on ? 'Ο ασύρματος είναι ανοιχτός' : this.g.touch ? 'Ο ασύρματος έκλεισε' : `Ο ασύρματος έκλεισε. Με ${keyLabel('airToggle', { primary: true })} ανοίγει ξανά`);
   }
   /** In the queue: only to hear, and only if they ask for it. */
   listen() {
@@ -788,7 +790,7 @@ export default class Wireless {
       } catch (e) {
         return hud.toast(e.name === 'NotFoundError' ? 'Δεν βρέθηκε μικρόφωνο' : 'Ο ασύρματος χρειάζεται το μικρόφωνό σας. Δώστε άδεια από τις ρυθμίσεις του browser.', 7);
       }
-      return hud.toast(this.g.touch ? 'Έτοιμο. Κρατήστε το κουμπί και μιλήστε' : 'Έτοιμο. Κρατήστε το C και μιλήστε');
+      return hud.toast(this.g.touch ? 'Έτοιμο. Κρατήστε το κουμπί και μιλήστε' : `Έτοιμο. Κρατήστε το ${keyLabel('airTalk', { primary: true })} και μιλήστε`);
     }
     this.asking = true;
     this.pressed = performance.now();
@@ -821,7 +823,7 @@ export default class Wireless {
     if (ms > 1000) this.able = true;
     if (ms > TAP || this.able) return;
     record.use('air tap');
-    hud.toast(`Κρατήστε το ${pad?.on ? pad.names.y : touch ? 'κουμπί' : 'C'} όσο μιλάτε`);
+    hud.toast(`Κρατήστε το ${pad?.on ? pad.names.y : touch ? 'κουμπί' : keyLabel('airTalk', { primary: true })} όσο μιλάτε`);
     this.nudge?.again();
   }
   async release() {

@@ -1,6 +1,7 @@
 // A game controller: driving with sticks and triggers, and a button for most of what the keys do.
 // A button presses its key for the driver: whatever is open then treats the two alike, and no part of the game has to know that there are controllers.
 // While a page with buttons is open (the menu, a card, the black screen) stick and cross choose one, the lower button presses it and the right one goes back.
+import { actionOf, isDrive } from '../game/hotkeys.js';
 import { gentle } from './thumb.js';
 import { awake } from './touch.js';
 import { PEDALS, STICK, Watch, Wheels, marked, steers, usual, wheeled } from './wheels.js';
@@ -76,7 +77,7 @@ export class Pad {
     const go = () => (cancelAnimationFrame(this.next), this.run());
     addEventListener('gamepadconnected', go);
     if (navigator.getGamepads?.().some?.(Boolean)) go(); // the page has been loaded again
-    addEventListener('keydown', (e) => e.isTrusted && (this.show(false), /^(Key[WASD]|Arrow)/.test(e.code) && (this.holds = false)));
+    addEventListener('keydown', (e) => e.isTrusted && (this.show(false), isDrive(actionOf(e.code)) && (this.holds = false)));
     addEventListener('pointerdown', () => this.show(false));
   }
   /** For buttons that depend on what goes on in the game: which key one is at this moment, if not the usual. */

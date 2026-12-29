@@ -3,17 +3,22 @@
 import { hand } from '../cab/gears.js';
 import { driver } from '../game/driver.js';
 import { habit } from '../game/habit.js';
+import { label as keyLabel, subscribe } from '../game/hotkeys.js';
 import { el, keyList } from './bits.js';
+import { keysPage } from './hotkeys.js';
 import { knob } from './knob.js';
 import { plainOne, ticket } from './pay.js';
+import { TOUCH } from './touch.js';
 import { CLUTCH, HOW, wheel } from './wheel.js';
 import { CAN, turn, whole } from './whole.js';
 
 const BEAT = 500; // milliseconds between two looks at what may have changed: the pictures a second, or a switch that has a key as well
 
-/** Something that is on or off. key: does the same. now(): whether it is on. */
-function toggle({ name, key, now, turn }, tell) {
-  const b = el('button', 'switch', `<span>${name}${key ? ` <kbd class="for-keys">${key}</kbd>` : ''}</span><i></i>`);
+/** Something that is on or off. key: does the same; act: the action of hotkeys.js that does, as it is now. now(): whether it is on. */
+function toggle({ name, key, act, now, turn }, tell) {
+  const text = act ? keyLabel(act, { primary: true }) : key;
+  const b = el('button', 'switch', `<span>${name}${text ? ` <kbd class="for-keys">${text}</kbd>` : ''}</span><i></i>`);
+  if (act) b.dataset.act = act;
   b.setAttribute('role', 'switch');
   b.tell = () => b.setAttribute('aria-checked', !!now());
   b.onclick = () => (turn(), tell());
@@ -54,7 +59,8 @@ function who(hud) {
 
 /** Whether they change gears by hand (cab/gears.js), with a line that says how, as soon as it is on. */
 function gears(hud, tell) {
-  const e = el('div', 'gears-part'), b = toggle({ name: 'Χειροκίνητες ταχύτητες', now: () => hand.on, turn: () => hud.onGears?.((hand.on = !hand.on)) }, tell), how = el('div', '', HOW), was = b.tell;
+  const e = el('div', 'gears-part'), b = toggle({ name: 'Χειροκίνητες ταχύτητες', now: () => hand.on, turn: () => hud.onGears?.((hand.on = !hand.on)) }, tell), how = el('div', '', HOW()), was = b.tell;
+  const offKeys = subscribe(() => (how.isConnected ? (how.innerHTML = HOW()) : offKeys()));
   const c = toggle({ name: 'Με συμπλέκτη', now: () => hand.clutch, turn: () => ((hand.clutch = !hand.clutch), hud.onGears?.(hand.on)) }, tell), says = el('p', 'gearing'), { pad } = hud, tells = c.tell;
   b.tell = () => {
     was(), tells();
@@ -79,13 +85,16 @@ export class Options {
   /** sheets: where it opens (sheet.js), out of the button `from`. street: what there is only at the wheel (game/shop.js), or nothing on the first page: can: what the server says to whoever could have a pass, shop(from): the page about it, career(from): what they have done so far, news(from): what is new, unread: and they have not read it, top(from): the leaderboard, once the city has said who is on it, home(): back to the first page. */
   show(sheets, from, street, move = street?.move) {
     const { hud } = this, e = sheets.show('options', from, `<div class="page"><h2>${street ? 'Μενού' : 'Ρυθμίσεις'}</h2></div>`), page = e.querySelector('.page');
-    const full = CAN && { name: 'Πλήρης οθόνη', key: 'U', now: whole, turn: () => (hud.onUse?.('full screen'), void turn()) };
+    const full = CAN && { name: 'Πλήρης οθόνη', act: 'fullscreen', now: whole, turn: () => (hud.onUse?.('full screen'), void turn()) };
     const smoking = { name: 'Αυτόματο άναμμα τσιγάρου', now: () => habit.on, turn: () => (habit.on = !habit.on) };
     const tell = () => (graphics.isConnected && hud.graphics.tell(graphics), all.forEach((b) => b.tell()));
     const graphics = hud.graphics.part(!!street, () => sheets.back()), all = [full, ...(street ? this.switches() : []), smoking].filter(Boolean).map((s) => (s.set ? loudness : toggle)(s, tell)), [shift, by] = gears(hud, tell), { pad } = hud;
-    page.append(graphics, ...all, shift, ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), ...(street?.career ? [leads('Η καριέρα σας', street.career)] : []), ...(street?.top ? [leads('Κατάταξη', street.top)] : []), ...(street ? [this.news(street)] : []), leads('Συνέχεια σε άλλη συσκευή', move), who(hud));
+    page.append(graphics, ...all, shift, ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', (b) => this.keys(sheets, b, street))] : []), ...(street?.career ? [leads('Η καριέρα σας', street.career)] : []), ...(street?.top ? [leads('Κατάταξη', street.top)] : []), ...(street ? [this.news(street)] : []), leads('Συνέχεια σε άλλη συσκευή', move), who(hud));
     if (street) this.road(e, page, street);
+    const relabel = () => page.querySelectorAll('.switch[data-act]').forEach((b) => { const k = b.querySelector('kbd'); if (k) k.textContent = keyLabel(b.dataset.act, { primary: true }); });
+    const offKeys = subscribe(() => (page.isConnected ? relabel() : offKeys()));
     all.push(by);
+    relabel();
     tell();
     this.tell = tell; // for a key that changes something meanwhile
     const beat = setInterval(tell, BEAT), stop = new AbortController();
@@ -98,6 +107,11 @@ export class Options {
     const e = wheel(sheets, from, pad, (is) => this.hud.onWheel?.(is));
     if (street) e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';
     e.tabIndex = -1, (e.style.outline = 'none'), e.focus({ preventScroll: true }); // as in game/shop.js: the space bar is not for «Πίσω»
+  }
+  /** What each key of the keyboard does, and where one changes them. */
+  keys(sheets, from, street) {
+    const e = keysPage(sheets, from, { street });
+    e.tabIndex = -1, (e.style.outline = 'none'), e.focus({ preventScroll: true }); // as above
   }
   /** One line for what is new in the game, with a mark as long as they have not read it. */
   news({ news, unread }) {

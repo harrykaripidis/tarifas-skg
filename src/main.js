@@ -53,6 +53,7 @@ import * as gears from './cab/gears.js';
 import { Pad } from './ui/pad.js';
 import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
+import * as hotkeys from './game/hotkeys.js';
 import { HINT } from './game/coffee.js';
 import { Petrol } from './game/petrol.js';
 import { Licence } from './game/licence.js';
@@ -547,7 +548,16 @@ if (!was?.spot || nowhere) atFirst();
 if (nowhere) Object.assign(was.spot, { x: car.x, z: car.z, h: car.h });
 
 // ---- controls
-const keys = new Set();
+const keys = new Set(), down = new Map(); // the actions that are held now (hotkeys.js), and how many keys hold each
+const press = (act) => act && (down.set(act, (down.get(act) || 0) + 1), keys.add(act));
+const lift = (act) => {
+  if (!act) return;
+  const n = (down.get(act) || 0) - 1;
+  if (n > 0) down.set(act, n);
+  else down.delete(act), keys.delete(act);
+};
+const letGo = () => (keys.clear(), down.clear());
+hotkeys.subscribe(() => (letGo(), sound.horn(false), fares.talk.release(), hud.relabel?.())); // a key that was changed does nothing more as it was
 let station = null;
 const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state, sound.volume);
 const onair = (game.onair = new OnAir(sound, { say: (m) => licence.line.say(m), show: (on, whose) => (face(), hud.advert(on && whose)), note: (...a) => record.note(...a) }));
@@ -574,7 +584,7 @@ const nextStation = () => {
 };
 /** Off at once. Before 25 Dec 2026 it was only behind the last of the twelve stations, and four in ten who had it on went through all of them for it. */
 const silence = () => {
-  if (!station?.st) return hud.toast('Το ραδιόφωνο είναι κλειστό. Με το N ανοίγει');
+  if (!station?.st) return hud.toast(`Το ραδιόφωνο είναι κλειστό. Με το ${hotkeys.label('radioNext', { primary: true })} ανοίγει`);
   dial.ask('volume', -1, () => {
     if (!station.st) return; // pressed twice, while the hand was on its way
     record.use('radio off');
@@ -586,7 +596,7 @@ hud.onSilence = silence;
 /** by: steps from where it is. Or to: where it should be. */
 const volume = (by, to) => {
   if (shop.sheets.kind === 'options' && !sound.fixedVolume) return sound.setVolume(to ?? sound.volume + by), face(), hud.options.tell?.(); // the menu shows it itself, no hand has to reach for the knob, and it can be set before the radio is on
-  if (!station?.st) return hud.toast('Το ραδιόφωνο είναι κλειστό. Με το N ανοίγει');
+  if (!station?.st) return hud.toast(`Το ραδιόφωνο είναι κλειστό. Με το ${hotkeys.label('radioNext', { primary: true })} ανοίγει`);
   if (sound.fixedVolume) return hud.toast('Εδώ η ένταση αλλάζει μόνο από τα κουμπιά της συσκευής');
   tips.used('volume');
   dial.ask('volume', Math.sign(to === undefined ? by : to - sound.volume), () => {
@@ -666,9 +676,9 @@ hud.onMenu = menu;
 hud.options.switches = () => {
   const { extra } = licence;
   return [
-    { name: 'Φωνές πελατών', key: 'K', now: () => !sound.mute, turn: voices },
+    { name: 'Φωνές πελατών', act: 'voices', now: () => !sound.mute, turn: voices },
     { name: 'Ένταση ραδιοφώνου', key: '− +', least: 0, most: LOUDEST, there: () => !sound.fixedVolume, now: () => sound.volume, set: (v) => volume(0, v) },
-    extra && (extra.on || fares.done) && { name: 'Ασύρματος', key: 'L', now: () => extra.on, turn: () => (extra.turn(!extra.on), door.open && hud.card?.close()) }, // whoever has never had it on reads first who hears them, on the black screen
+    extra && (extra.on || fares.done) && { name: 'Ασύρματος', act: 'airToggle', now: () => extra.on, turn: () => (extra.turn(!extra.on), door.open && hud.card?.close()) }, // whoever has never had it on reads first who hears them, on the black screen
     extra?.knob,
     ...(extra?.switches || []),
   ];
@@ -721,31 +731,38 @@ const gaze = { yaw: 0, to: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 }, turni
 let playing = false, wasReady = false, teleport = null;
 picture.keep = () => playing && last.keep();
 hud.graphics.now = () => ({ level: about, share: view.scale / view.pace.most, short: view.scale < 0.95, fps: playing && 1000 / stats.ms });
+const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || !!e.target?.isContentEditable; // a field that is being written in keeps its keys
 addEventListener('keydown', (e) => {
+  if (hotkeys.capturing || typing(e)) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (teleport?.open) return; // the password field and the map have the keys
   if (/^(Arrow|Space)/.test(e.code) && playing && !hud.card) e.preventDefault();
   const louder = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key]; // what is printed on it: these keys are not in the same place everywhere
   if (louder && playing) return volume(louder);
   if (e.repeat) return;
-  keys.add(e.code);
+  const act = hotkeys.actionOf(e.code, e.isTrusted === false); // a controller's own keys are always those that the game comes with
+  press(act);
   if (e.code === 'Backquote' || e.key === '`') return void technical();
   if (e.key === '?' || e.code === 'Slash') return e.preventDefault(), hud.help(); // in Firefox this key opens the search in the page, and every key after it is written there
   if (!playing) return;
-  if (e.code === 'KeyK' && shop.sheets.kind === 'options') return voices(); // it stands there as the key for it
-  if (hud.card && !/^(Key[WASD]|Arrow.*)$/.test(e.code)) return e.code === 'Escape' ? (e.preventDefault(), hud.card.close()) : undefined;
-  if (map.here && /^(Enter|Space|Key[WASD]|Arrow.*)$/.test(e.code)) return e.preventDefault(), map.toggle(false); // knows where they are, and off they go
-  tips.used(e.code);
+  if (act === 'voices' && shop.sheets.kind === 'options') return voices(); // it stands there as the key for it
+  if (hud.card) {
+    if (hotkeys.isDrive(act)) return; // the key of driving is down: readInput closes the card
+    if (e.code === 'Escape') e.preventDefault(), hud.card.close();
+    return;
+  }
+  if (map.here && (e.code === 'Enter' || hotkeys.isDrive(act) || act === 'talk')) return e.preventDefault(), map.toggle(false); // knows where they are, and off they go
+  if (act) tips.used(act);
   if (e.code === 'Enter' && hud.shop) e.preventDefault(), browse(hud.shop);
-  if (e.code === 'KeyH') sound.horn(true);
-  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') pull();
-  if (e.code === 'Space') fares.talk.press();
-  if (e.code === 'KeyR') fares.repeat();
-  if (e.code === 'KeyT') fares.arrow();
-  if (e.code === 'KeyY') fares.kick('key');
-  if (/^(Digit|Numpad)[12]$/.test(e.code)) fares.answers.give(e.code.at(-1) - 1, 'key');
-  if (e.code === 'KeyK') voices(); // far from the keys one drives with: on V, next to the space bar, people switched them off without noticing
-  if (e.code === 'KeyM') map.toggle();
+  if (act === 'horn') sound.horn(true);
+  if (act === 'handbrake') pull();
+  if (act === 'talk') fares.talk.press();
+  if (act === 'repeat') fares.repeat();
+  if (act === 'arrow') fares.arrow();
+  if (act === 'kick') fares.kick('key');
+  if (act === 'answer1' || act === 'answer2') fares.answers.give(act === 'answer2' ? 1 : 0, 'key');
+  if (act === 'voices') voices(); // far from the keys one drives with: on V, next to the space bar, people switched them off without noticing
+  if (act === 'map') map.toggle();
   if (e.code === 'Escape') {
     const over = map.open || gaze.free, asks = !over && e.isTrusted && !door.open; // the button of a controller that goes back presses it too, often with nothing to go back from
     if (over || asks) e.preventDefault(); // it has closed something, or opens the menu: see ui/whole.js
@@ -753,24 +770,25 @@ addEventListener('keydown', (e) => {
     if (gaze.free) setLook(false);
     if (asks) hud.help();
   }
-  if (e.code === 'KeyN') nextStation();
-  if (/^(Digit|Numpad)0$/.test(e.code)) silence(); // beside the minus
-  if (e.code === 'KeyV') toggleWindow();
-  if (e.code === 'KeyF') light();
-  if (e.code === 'KeyJ') sip();
-  if (/^(Digit|Numpad)5$/.test(e.code)) moutza?.ask(); // one for each finger
-  if (e.code === 'KeyG') pressGps();
-  if (e.code === 'KeyZ' || e.code === 'KeyX') flash.press(e.code === 'KeyZ' ? -1 : 1, keys.has('KeyZ') && keys.has('KeyX')), flash.side === BOTH && record.use('hazard');
-  if (e.code === 'Period' || e.code === 'Comma') change(e.code === 'Period' ? 1 : -1);
-  if (e.code === 'KeyP') void send();
-  if (e.code === 'KeyO') hud.visit();
+  if (act === 'radioNext') nextStation();
+  if (act === 'radioOff') silence(); // beside the minus
+  if (act === 'window') toggleWindow();
+  if (act === 'smoke') light();
+  if (act === 'coffee') sip();
+  if (act === 'moutza') moutza?.ask(); // one for each finger
+  if (act === 'gps') pressGps();
+  if (act === 'indicatorLeft' || act === 'indicatorRight') flash.press(act === 'indicatorLeft' ? -1 : 1, keys.has('indicatorLeft') && keys.has('indicatorRight')), flash.side === BOTH && record.use('hazard');
+  if (act === 'gearDown' || act === 'gearUp') change(act === 'gearUp' ? 1 : -1);
+  if (act === 'send') void send();
+  if (act === 'visit') hud.visit();
 });
 addEventListener('keyup', (e) => {
-  keys.delete(e.code);
-  if (e.code === 'KeyH') sound.horn(false);
-  if (e.code === 'Space') fares.talk.release(true);
+  const act = hotkeys.actionOf(e.code, e.isTrusted === false);
+  lift(act);
+  if (act === 'horn') sound.horn(false);
+  if (act === 'talk') fares.talk.release(true);
 });
-addEventListener('blur', () => (keys.clear(), sound.horn(false), fares.talk.release()));
+addEventListener('blur', () => (letGo(), sound.horn(false), fares.talk.release()));
 // Looking around: click once and the mouse turns your head, click again (or Esc) to let go. Dragging works too.
 let drag = null, idle = 0;
 const FINGER = 10; // pixels that a finger may miss by
@@ -794,7 +812,7 @@ teleport = new Teleport(root, { nav, pieces, car, map, coast: () => CITY.coast()
 hud.secret.onclick = () => {
   hud.secret.blur();
   if (!playing || door.open || hud.card || teleport.open) return;
-  keys.clear();
+  letGo();
   Object.assign(input, { gas: 0, brake: 0, steer: 0, hand: false });
   if (map.open) map.toggle(false);
   if (gaze.free) setLook(false);
@@ -813,7 +831,7 @@ const onPane = (e) => e.pointerType !== 'mouse' && onIt(smoke, e);
 const presses = (e, more) => (onGps(e, more) ? (pressGps(), true) : onLights(e, more) && own.dim());
 const pressGps = () => own.press() && (tips.used('gps'), canvas.title && over(true));
 const over = (on, strip) => {
-  const title = on ? `${bought.off ? 'Άνοιγμα' : 'Σβήσιμο'} (G)` : '', hand = on || strip ? 'pointer' : '';
+  const title = on ? `${bought.off ? 'Άνοιγμα' : 'Σβήσιμο'} (${hotkeys.label('gps', { primary: true })})` : '', hand = on || strip ? 'pointer' : '';
   if (title !== canvas.title) canvas.title = title;
   if (hand !== canvas.style.cursor) canvas.style.cursor = hand;
 };
@@ -842,8 +860,8 @@ addEventListener('resize', () => view.resize());
 const pedals = (stuck) => touch && (touch.back(car.v, stuck, car.manual ? car.gear : undefined), touch.park(car.v, handbrake.on), touch.go(first.still && !input.gas));
 function readInput(dt) {
   const on = (...k) => k.some((c) => keys.has(c));
-  let gas = on('KeyW', 'ArrowUp') ? 1 : 0, brake = on('KeyS', 'ArrowDown') ? 1 : 0;
-  let steer = (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0);
+  let gas = on('gas') ? 1 : 0, brake = on('brake') ? 1 : 0;
+  let steer = (on('right') ? 1 : 0) - (on('left') ? 1 : 0);
   (gas = Math.max(gas, pad.gas)), (brake = Math.max(brake, pad.brake)), (steer = pad.steer || steer);
   if (touch) (gas = Math.max(gas, touch.gas)), (brake = Math.max(brake, touch.brake)), (steer = touch.steer || steer);
   if (map.open) map.free(gas > 0.5 || Math.abs(steer) > 0.5);
@@ -863,8 +881,8 @@ function readInput(dt) {
   const wheel = pad.holds && !car.manual; // its brake only brakes, see cab/brakes.js
   if (wheel && !taught && foot.waits) (taught = true), hud.toast('Για όπισθεν πατήστε το φρένο δύο φορές γρήγορα', 6);
   input.stay = fares.state === 'boarding' || fares.state === 'paying' || handbrake.on || (wheel && !foot.back); // nobody rolls back while somebody is getting in or out
-  input.hand = on('ShiftLeft', 'ShiftRight') || handbrake.on || !!hud.card?.holds || !!teleport?.open;
-  gaze.glance = on('KeyB') ? OVER : ((on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0)) * 1.2;
+  input.hand = on('handbrake') || handbrake.on || !!hud.card?.holds || !!teleport?.open;
+  gaze.glance = on('lookBack') ? OVER : ((on('lookLeft') ? 1 : 0) - (on('lookRight') ? 1 : 0)) * 1.2;
   if (pad.look) {
     if (!gaze.stick) tips.used('look');
     gaze.ty = -pad.look[0] * 2.1; // as far as the window behind the driver
@@ -937,7 +955,7 @@ function teleportTo(spot) {
       const clear = (px, pz) => !movers.some((m) => Math.hypot(m.x - px, m.z - pz) < 8 + m.len / 2);
       onRoad({ e: on.e, s: on.s }, clear);
     } else car.place(on.x, on.z, on.h || 0);
-    keys.clear();
+    letGo();
     Object.assign(input, { gas: 0, brake: 0, steer: 0, hand: false });
     map.view = map.ring = map.pinned = null; // the next map opens where the cab is now
     record.input = performance.now();
