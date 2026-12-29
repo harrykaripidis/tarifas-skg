@@ -139,6 +139,8 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .menu h1 span { display: inline-block; vertical-align: top; animation: drop .6s .15s cubic-bezier(.2,.8,.2,1) backwards; }
 .menu h1 span + span { animation-delay: .25s; font-size: 1.105em; margin-left: -.01em; } /* both lines come out equally wide. Inline, and broken by the width alone: as two blocks they read as two words to Google, which takes the name of the site from here too */
 .lead { width: calc(100% + 4.5vh); margin: 16px 0 0; font-size: 18px; line-height: 1.36; font-weight: 500; text-wrap: pretty; }
+.about .fork { margin: 8px 0 0; font-size: 13px; line-height: 1.3; font-weight: 600; opacity: .86; }
+.about .fork a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .fresh { display: block; width: max-content; max-width: calc(var(--edge) - var(--left) + 5vh); margin: 14px 0 0; color: inherit; font-size: 16px; line-height: 1.6; font-weight: 700; text-decoration: none; } /* the last thing that is new in the game, and how many more there are */
 .fresh > span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .fresh b { margin-right: 8px; padding: 1px 7px 2px; background: var(--red); color: #fff; font-weight: 800; }
