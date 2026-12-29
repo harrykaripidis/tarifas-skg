@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const store = {};
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: { getItem: (k) => store[k] ?? null, setItem: (k, v) => (store[k] = String(v)), removeItem: (k) => delete store[k] } });
 const H = await import('../game/hotkeys.js');
-const { captureKey, captureMessage } = await import('./hotkeys.js');
+const { captureKey, captureMessage, keysView } = await import('./hotkeys.js');
 const fresh = () => H.resetAll();
 
 test('while the page waits for a key, Esc leaves it as it was and repeat does nothing', () => {
@@ -85,4 +85,62 @@ test('a key that another action had swaps with it, and the page says where the o
   assert.deepEqual([took.kind, took.swapped, took.old], ['set', 'talk', null]);
   assert.deepEqual([H.codes('talk'), H.codes('horn')], [[], ['Space']]);
   assert.equal(captureMessage(took), 'Το Space ήταν στο «Μιλάτε στον πελάτη» και τώρα είναι στο «Κόρνα».');
+});
+
+test('the keys view has a row for every action, waits for a key, resets, and stops listening when it goes', () => {
+  fresh();
+  const savedWindow = globalThis.window, savedDocument = globalThis.document;
+  const heard = [];
+  const node = (tag) => {
+    const n = {
+      tag, className: '', innerHTML: '', type: '', textContent: '', children: [], attrs: {}, onclick: null,
+      dataset: {}, blur() {}, setAttribute(k, v) { n.attrs[k] = v; }, append(...xs) { n.children.push(...xs); },
+      querySelector(sel) { return sel === '.keyset' ? (n.keyset ??= node('span')) : null; },
+    };
+    return n;
+  };
+  const says = node('p'), list = node('div'), home = node('button'), page = node('div');
+  Object.assign(page, {
+    classList: { add: (c) => (page.className = `${page.className} ${c}`.trim()) },
+    isConnected: true,
+    querySelector: (sel) => ({ '.says': says, '.keyrows': list, '.home': home })[sel] ?? null,
+  });
+  globalThis.window = { addEventListener: (t, fn, capture) => heard.push([t, fn, capture]), removeEventListener: (t, fn) => heard.splice(heard.findIndex((x) => x[1] === fn), 1) };
+  globalThis.document = { createElement: node };
+  try {
+    const stop = keysView(page);
+    assert.match(page.className, /hotkeys/);
+    assert.equal(list.children.length, H.GROUPS.length + H.ACTIONS.length);
+    assert.equal(heard.length, 1);
+    assert.equal(heard[0][2], true);
+    const horn = list.children.find((b) => b.innerHTML.includes('Κόρνα'));
+    horn.onclick();
+    assert.equal(H.capturing, true);
+    assert.equal(horn.attrs['aria-pressed'], true);
+    assert.match(says.textContent, /Πατήστε το πλήκτρο/);
+    let stopped = false;
+    heard[0][1]({ code: 'KeyI', key: 'i', preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
+    assert.equal(stopped, true);
+    assert.deepEqual(H.codes('horn'), ['KeyI']);
+    assert.equal(says.textContent, 'Το «Κόρνα» είναι τώρα I.');
+    assert.equal(H.capturing, false);
+    // Esc cancels while waiting, Delete unbinds, and the reset button restores every action.
+    horn.onclick();
+    heard[0][1]({ code: 'Escape', key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
+    assert.deepEqual([H.capturing, H.codes('horn'), says.textContent], [false, ['KeyI'], '']);
+    horn.onclick();
+    heard[0][1]({ code: 'Delete', key: 'Delete', preventDefault() {}, stopImmediatePropagation() {} });
+    assert.deepEqual(H.codes('horn'), []);
+    assert.equal(says.textContent, 'Το «Κόρνα» ξεκλειδώθηκε.');
+    home.onclick();
+    assert.deepEqual(H.codes('horn'), ['KeyH']);
+    assert.equal(says.textContent, 'Όλα είναι όπως στην αρχή.');
+    horn.onclick();
+    stop();
+    assert.deepEqual([H.capturing, heard.length], [false, 0]);
+  } finally {
+    if (savedWindow === undefined) delete globalThis.window; else globalThis.window = savedWindow;
+    if (savedDocument === undefined) delete globalThis.document; else globalThis.document = savedDocument;
+    fresh();
+  }
 });

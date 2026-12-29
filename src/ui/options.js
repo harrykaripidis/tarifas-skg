@@ -7,7 +7,7 @@ import { habit } from '../game/habit.js';
 import { label as keyLabel, subscribe } from '../game/hotkeys.js';
 import { cap, el, keyList } from './bits.js';
 import { driving } from './driving.js';
-import { keysPage } from './hotkeys.js';
+import { keysPage, keysView } from './hotkeys.js';
 import { knob } from './knob.js';
 import { plainOne, ticket } from './pay.js';
 import { DOES, TOUCH } from './touch.js';
@@ -63,7 +63,6 @@ function who(hud) {
 /** Whether they change gears by hand (cab/gears.js), with a line that says how, as soon as it is on. */
 function gears(hud, tell) {
   const e = el('div', 'gears-part'), b = toggle({ name: 'Χειροκίνητες ταχύτητες', now: () => hand.on, turn: () => hud.onGears?.((hand.on = !hand.on)) }, tell), how = el('div', '', HOW()), was = b.tell;
-  const offKeys = subscribe(() => (how.isConnected ? (how.innerHTML = HOW()) : offKeys()));
   const c = toggle({ name: 'Με συμπλέκτη', now: () => hand.clutch, turn: () => ((hand.clutch = !hand.clutch), hud.onGears?.(hand.on)) }, tell), says = el('p', 'gearing'), { pad } = hud, tells = c.tell;
   b.tell = () => {
     was(), tells();
@@ -86,7 +85,7 @@ export class Options {
     return [];
   }
   /** The switches and the rest of what one sets, in three parts. Each: { name, says: what is in it, in a few words, parts(tell): what stands on it, each with tell() if it changes }. */
-  groups(sheets, street) {
+  groups(sheets, street, keys = (b) => this.keys(sheets, b, street)) {
     const { hud } = this, made = (list, tell) => list.filter(Boolean).map((s) => (s.set ? loudness : toggle)(s, tell));
     const full = CAN && { name: 'Πλήρης οθόνη', act: 'fullscreen', now: whole, turn: () => (hud.onUse?.('full screen'), void turn()) };
     const smoking = { name: 'Αυτόματο άναμμα τσιγάρου', now: () => habit.on, turn: () => (habit.on = !habit.on) };
@@ -100,34 +99,67 @@ export class Options {
       cab: { name: 'Ταξί και οδηγός', says: 'Ταχύτητες, τσιγάρο, ποιος οδηγεί', parts: (tell) => {
         const [shift, by] = gears(hud, tell), { pad } = hud;
         shift.tell = () => by.tell();
-        return [who(hud), shift, ...made([smoking], tell), ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', (b) => this.keys(sheets, b, street))] : [])];
+        return [who(hud), shift, ...made([smoking], tell), ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', keys)] : [])];
       } },
     };
   }
   /** sheets: where it opens (sheet.js), out of the button `from`. street: what there is only at the wheel (game/shop.js), or nothing on the first page: can: what the server says to whoever could have a pass, shop(from): the page about it, map(): opens it, career(from): what they have done so far, rides: how many, news(from): what is new, unread: and they have not read it, top(from): the leaderboard, once the city has said who is on it, place: theirs by what they have taken, home(): back to the first page. mates: { open(from), asks: how many wait for an answer, here: how many friends drive }.
       In the street it is a page with the ways to everything, and what one sets is a page further on, in the same sheet. On the first page of the game there is so little of it that it stands in one list. */
   show(sheets, from, street, move = street?.move, mates = street?.mates) {
-    const e = sheets.show('options', from, '<div class="page"></div>'), page = e.querySelector('.page'), back = e.querySelector('.back').lastChild, groups = this.groups(sheets, street);
-    let all = [];
-    const relabel = () => page.querySelectorAll('.switch[data-act]').forEach((b) => { const k = b.querySelector('kbd'); if (k) k.textContent = keyLabel(b.dataset.act, { primary: true }); });
+    const e = sheets.show('options', from, '<div class="page"></div>'), page = e.querySelector('.page'), back = e.querySelector('.back').lastChild;
+    let all = [], cleanup = null, current = null;
+    const relabel = () => {
+      page.querySelectorAll('.switch[data-act]').forEach((b) => { const k = b.querySelector('kbd'); if (k) k.textContent = keyLabel(b.dataset.act, { primary: true }); });
+      page.querySelectorAll('kbd[data-key]').forEach((k) => (k.textContent = keyLabel(k.dataset.key, { primary: true })));
+    };
     const tell = () => (relabel(), all.forEach((b) => b.tell?.()));
-    const put = (name, parts, to) => {
+    const put = (name, parts, to, up = null) => {
+      cleanup?.();
+      cleanup = null;
+      page.className = 'page';
       page.replaceChildren(el('h2', '', name), ...parts);
       page.scrollTop = 0;
       e.setAttribute('aria-label', name);
       if (street) back.textContent = to;
       all = parts;
+      sheets.up = up;
       tell();
     };
+    /** The page where one changes the keys, in the same sheet, with the way back to the page it came from. */
+    const showKeys = () => {
+      const was = current;
+      cleanup?.();
+      cleanup = null;
+      page.className = 'page';
+      all = [];
+      cleanup = keysView(page);
+      page.scrollTop = 0;
+      e.setAttribute('aria-label', 'Πλήκτρα πληκτρολογίου');
+      sheets.up = () => (was(), e.focus({ preventScroll: true }));
+      e.tabIndex = -1, (e.style.outline = 'none'), e.focus({ preventScroll: true });
+    };
+    const groups = this.groups(sheets, street, () => showKeys());
     if (street) {
-      const front = () => put('Μενού', this.front(street, move, mates, groups, within), 'Πίσω στο ταξί');
+      const front = () => {
+        put('Μενού', this.front(street, move, mates, groups, within), 'Πίσω στο ταξί', null);
+        current = front;
+      };
       const within = ({ name, parts }) => {
-        put(name, parts(tell), 'Πίσω στο μενού');
-        sheets.up = () => (front(), e.focus({ preventScroll: true }));
+        const open = () => {
+          put(name, parts(tell), 'Πίσω στο μενού', () => (front(), e.focus({ preventScroll: true })));
+          current = open;
+        };
+        open();
         e.focus({ preventScroll: true }); // what they have pressed is gone. As in game/shop.js: the space bar is not for «Πίσω»
       };
       front();
-    } else put('Ρυθμίσεις', [...groups.picture.parts(tell), ...groups.cab.parts(tell), ...(mates ? [this.friends(mates)] : []), leads('Συνέχεια σε άλλη συσκευή', move)]);
+    } else {
+      const settings = () => {
+        put('Ρυθμίσεις', [...groups.picture.parts(tell), ...groups.cab.parts(tell), ...(mates ? [this.friends(mates)] : []), leads('Συνέχεια σε άλλη συσκευή', move)], undefined, null);
+        current = settings;
+      };
+      settings();
+    }
     this.tell = tell; // for a key that changes something meanwhile
     const offKeys = subscribe(() => (page.isConnected ? relabel() : offKeys()));
     const ask = async () => {
@@ -136,7 +168,7 @@ export class Options {
     if (street) ask();
     const beat = setInterval(tell, BEAT), again = street && setInterval(ask, AGAIN), stop = new AbortController();
     document.addEventListener('fullscreenchange', tell, { signal: stop.signal });
-    sheets.gone = () => (clearInterval(beat), clearInterval(again), stop.abort(), offKeys(), (this.tell = null));
+    sheets.gone = () => (clearInterval(beat), clearInterval(again), stop.abort(), offKeys(), cleanup?.(), (cleanup = null), (this.tell = null));
     return e;
   }
   /** Which pedal and which button is which, for whoever has a steering wheel, or wants something else on a controller. */
@@ -160,7 +192,7 @@ export class Options {
       b.onclick = () => open(b);
       tiles.append(b);
     };
-    tile('Χάρτης', 'Δρόμοι και πιάτσες', map, ` <kbd class="for-keys">${keyLabel('map', { primary: true })}</kbd>`);
+    tile('Χάρτης', 'Δρόμοι και πιάτσες', map, ` <kbd class="for-keys" data-key="map">${keyLabel('map', { primary: true })}</kbd>`);
     if (mates) tile('Φίλοι', mates.asks ? (mates.asks === 1 ? 'Ένα αίτημα' : `${mates.asks} αιτήματα`) : mates.here ? (mates.here === 1 ? 'Ένας οδηγεί εδώ τώρα' : `${mates.here} οδηγούν εδώ τώρα`) : 'Ποιοι οδηγούν τώρα', mates.open, mates.asks ? ` <b>${mates.asks}</b>` : '');
     if (career) tile('Η καριέρα σας', rides ? (rides === 1 ? 'Μία κούρσα' : `${rides.toLocaleString('el-GR')} κούρσες`) : 'Κούρσες, επιβάτες, δρόμοι', career);
     if (top) tile('Κατάταξη', place ? `${place}ος στις εισπράξεις` : 'Εισπράξεις και αστέρια', top);
@@ -185,9 +217,9 @@ export class Options {
   how(can) {
     const keys = keyList(), thumbs = el('ul', 'thumbs', DOES.map(([icon, does]) => `<li>${icon}${does}</li>`).join(''));
     keys.classList.add('whole');
-    return [el('p', 'gist', `Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Γρήγορα και χωρίς τρακαρίσματα το τιπ μεγαλώνει. ${can ? 'Με πάσο του μιλάτε κιόλας: όσο' : 'Μιλήστε του: όσο'} πιο τρελή η ιστορία, τόσο περισσότερα πληρώνει.`), keys, thumbs, el('div', 'asked', `<h3>Ραδιόφωνο</h3><p><span class="for-keys">Με το <kbd>${keyLabel('radioNext', { primary: true })}</kbd> ανοίγει και αλλάζει σταθμό, με το <kbd>${keyLabel('radioOff', { primary: true })}</kbd> κλείνει.</span><span class="for-pad">Πατήστε το ${cap('l3')} και ανοίγει ή αλλάζει σταθμό.</span><span class="for-touch">Με το κουμπί του ανοίγει και αλλάζει σταθμό.</span> Ανοίγει και κλείνει και από το μενού, στον «Ήχο».</p>
-      <h3>Χάρτης</h3><p>Ανοίγει από το μενού<span class="for-keys"> ή με το <kbd>${keyLabel('map', { primary: true })}</kbd></span><span class="for-pad"> ή με το ${cap('view')}</span><span class="for-touch"> ή από το κουμπί του</span>. Χωρίς GPS δείχνει μόνο περίπου πού είστε.</p>
-      <h3>GPS</h3><p>Το πουλάνε τα γκαράζ, και πότε πότε κάποιος επιβάτης, ${PRICES.gps} €. Το αγοράζετε μία φορά και μένει στο ταξί, όχι μόνο για μία κούρσα. <span class="for-keys">Με το <kbd>${keyLabel('gps', { primary: true })}</kbd> σβήνει και ανοίγει.</span><span class="for-pad">Κρατήστε το ${cap('r3')} και σβήνει ή ανοίγει.</span><span class="for-touch">Πατήστε το και σβήνει ή ανοίγει.</span></p>
+    return [el('p', 'gist', `Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Γρήγορα και χωρίς τρακαρίσματα το τιπ μεγαλώνει. ${can ? 'Με πάσο του μιλάτε κιόλας: όσο' : 'Μιλήστε του: όσο'} πιο τρελή η ιστορία, τόσο περισσότερα πληρώνει.`), keys, thumbs, el('div', 'asked', `<h3>Ραδιόφωνο</h3><p><span class="for-keys">Με το <kbd data-key="radioNext">${keyLabel('radioNext', { primary: true })}</kbd> ανοίγει και αλλάζει σταθμό, με το <kbd data-key="radioOff">${keyLabel('radioOff', { primary: true })}</kbd> κλείνει.</span><span class="for-pad">Πατήστε το ${cap('l3')} και ανοίγει ή αλλάζει σταθμό.</span><span class="for-touch">Με το κουμπί του ανοίγει και αλλάζει σταθμό.</span> Ανοίγει και κλείνει και από το μενού, στον «Ήχο».</p>
+      <h3>Χάρτης</h3><p>Ανοίγει από το μενού<span class="for-keys"> ή με το <kbd data-key="map">${keyLabel('map', { primary: true })}</kbd></span><span class="for-pad"> ή με το ${cap('view')}</span><span class="for-touch"> ή από το κουμπί του</span>. Χωρίς GPS δείχνει μόνο περίπου πού είστε.</p>
+      <h3>GPS</h3><p>Το πουλάνε τα γκαράζ, και πότε πότε κάποιος επιβάτης, ${PRICES.gps} €. Το αγοράζετε μία φορά και μένει στο ταξί, όχι μόνο για μία κούρσα. <span class="for-keys">Με το <kbd data-key="gps">${keyLabel('gps', { primary: true })}</kbd> σβήνει και ανοίγει.</span><span class="for-pad">Κρατήστε το ${cap('r3')} και σβήνει ή ανοίγει.</span><span class="for-touch">Πατήστε το και σβήνει ή ανοίγει.</span></p>
       <h3>Βενζίνη</h3><p>Είναι η μπάρα δίπλα στη μικρή αντλία, στο καντράν. Όταν πέσει χαμηλά γίνεται πορτοκαλί και σας λέμε πού είναι το πιο κοντινό βενζινάδικο. Σταματήστε δίπλα στις αντλίες και έρχεται ο βενζινάς.</p>`)];
   }
 }

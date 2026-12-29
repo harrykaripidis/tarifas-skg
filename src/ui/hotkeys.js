@@ -29,13 +29,14 @@ export function captureMessage(result) {
   return `Το «${name}» είναι τώρα ${label(result.action)}.`;
 }
 
-/** sheets: where it opens, out of the button `from`. street: what there is only at the wheel, for the way back. */
-export function keysPage(sheets, from, { street } = {}) {
-  const e = sheets.show('hotkeys', from, `<div class="page"><h2>Πλήκτρα πληκτρολογίου</h2>
+/** Builds the page where one changes the keys inside `page` (an element with class page), and returns what stops it listening. */
+export function keysView(page) {
+  page.classList.add('hotkeys');
+  page.innerHTML = `<h2>Πλήκτρα πληκτρολογίου</h2>
     <p>Διαλέξτε μια ενέργεια και πατήστε το πλήκτρο που θέλετε. Ό,τι αλλάζει μένει στον browser αυτόν.</p>
     <p class="says" role="status"></p><div class="keyrows"></div><button class="home">Όλα όπως ήταν</button>
-    <p class="small">Τα <kbd>Esc</kbd>, <kbd>Enter</kbd>, <kbd>Tab</kbd>, <kbd>+</kbd> και <kbd>−</kbd> μένουν πάντα όπως είναι. Με <kbd>Delete</kbd> ξεκλειδώνετε μια ενέργεια.</p></div>`),
-    page = e.querySelector('.page'), says = page.querySelector('.says'), list = page.querySelector('.keyrows'), rows = {};
+    <p class="small">Τα <kbd>Esc</kbd>, <kbd>Enter</kbd>, <kbd>Tab</kbd>, <kbd>+</kbd> και <kbd>−</kbd> μένουν πάντα όπως είναι. Με <kbd>Delete</kbd> ξεκλειδώνετε μια ενέργεια.</p>`;
+  const says = page.querySelector('.says'), list = page.querySelector('.keyrows'), rows = {};
   for (const g of GROUPS) {
     const group = ACTIONS.filter((a) => a.group === g);
     if (!group.length) continue;
@@ -82,9 +83,16 @@ export function keysPage(sheets, from, { street } = {}) {
   };
   window.addEventListener('keydown', onKey, true);
   page.querySelector('.home').onclick = () => (stop(), resetAll(), refresh(), tell('Όλα είναι όπως στην αρχή.'));
-  const off = subscribe(() => (e.isConnected ? refresh() : off())); // changes made here, and any from elsewhere
+  const off = subscribe(() => (page.isConnected ? refresh() : off())); // changes made here, and any from elsewhere
   refresh();
+  return () => (window.removeEventListener('keydown', onKey, true), stop(), off());
+}
+
+/** sheets: where it opens, out of the button `from`. street: what there is only at the wheel, for the way back. */
+export function keysPage(sheets, from, { street } = {}) {
+  const e = sheets.show('hotkeys', from, '<div class="page"></div>'), page = e.querySelector('.page');
+  const stopView = keysView(page);
   if (street) e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';
-  sheets.gone = () => (window.removeEventListener('keydown', onKey, true), stop(), off());
+  sheets.gone = stopView;
   return e;
 }
