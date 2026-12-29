@@ -52,6 +52,7 @@ import { TOUCH, Touch, hold } from './ui/touch.js';
 import { fill, listen, resume, settle } from './ui/whole.js';
 import * as gears from './cab/gears.js';
 import { Pad } from './ui/pad.js';
+import { Phone } from './ui/phone.js';
 import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
 import * as hotkeys from './game/hotkeys.js';
@@ -713,6 +714,7 @@ hud.onVisit = () => onair.opened();
 hud.note.onclick = () => (tips.used('address'), fares.repeat());
 hud.onKick = () => fares.kick('button');
 const input = { gas: 0, brake: 0, steer: 0, hand: false }, handbrake = new Handbrake(), foot = new Pedal();
+const phone = (game.phone = new Phone(root, { hour: () => clock.hour, now: () => new Date(clock.now), onUse: (what) => record.use(what), onOpen: () => letGo() }));
 let taught = false; // whether they have been told how one goes backwards with a steering wheel
 /** Pulls the handbrake or lets it go. It says so when it stays on, or whoever has only touched it would wonder why the brake does not go backwards. */
 const pull = () => handbrake.press(car.v, input.gas) && hud.toast('Χειρόφρενο. Λύνεται με το γκάζι', 3);
@@ -761,10 +763,22 @@ addEventListener('keydown', (e) => {
   if (louder && playing) return volume(louder);
   if (e.repeat) return;
   const act = hotkeys.actionOf(e.code, e.isTrusted === false); // a controller's own keys are always those that the game comes with
+  if (phone.isOpen) {
+    if (act === 'phone' || e.code === 'Escape') e.preventDefault(), phone.close();
+    return;
+  }
   press(act);
   if (e.code === 'Backquote' || e.key === '`') return void technical();
   if (e.key === '?' || e.code === 'Slash') return e.preventDefault(), hud.help(); // in Firefox this key opens the search in the page, and every key after it is written there
   if (!playing) return;
+  if (act === 'phone') {
+    if (!hud.card && !teleport?.open && !door.open && !shop.garaged) {
+      if (map.open) map.toggle(false);
+      if (gaze.free) setLook(false);
+      phone.open();
+    }
+    return;
+  }
   if (act === 'voices' && shop.sheets.kind === 'options') return voices(); // it stands there as the key for it
   if (hud.card) {
     if (hotkeys.isDrive(act)) return; // the key of driving is down: readInput closes the card
@@ -888,6 +902,7 @@ function readInput(dt) {
   if (map.open) map.free(gas > 0.5 || Math.abs(steer) > 0.5);
   if (hud.card) hud.card.free(gas > 0.5 || Math.abs(steer) > 0.5);
   if (map.open || hud.card) gas = steer = 0;
+  if (phone.isOpen) gas = brake = steer = 0;
   if (teleport?.open) gas = brake = steer = 0;
   input.gas += (gas - input.gas) * Math.min(1, dt * 7);
   input.brake += (brake - input.brake) * Math.min(1, dt * 11);
@@ -902,7 +917,7 @@ function readInput(dt) {
   const wheel = pad.holds && !car.manual; // its brake only brakes, see cab/brakes.js
   if (wheel && !taught && foot.waits) (taught = true), hud.toast('Για όπισθεν πατήστε το φρένο δύο φορές γρήγορα', 6);
   input.stay = fares.state === 'boarding' || fares.state === 'paying' || handbrake.on || (wheel && !foot.back); // nobody rolls back while somebody is getting in or out
-  input.hand = on('handbrake') || handbrake.on || !!hud.card?.holds || !!teleport?.open;
+  input.hand = on('handbrake') || handbrake.on || !!hud.card?.holds || !!teleport?.open || phone.isOpen;
   gaze.glance = on('lookBack') ? OVER : ((on('lookLeft') ? 1 : 0) - (on('lookRight') ? 1 : 0)) * 1.2;
   if (pad.look) {
     if (!gaze.stick) tips.used('look');
@@ -922,7 +937,7 @@ const licence = (game.licence = new Licence(game, door, {
   },
   on: () => (record.car ? (playing = true) : begin(picked)),
   buy: (what, from, sheets) => buy(hud, what, from, sheets, { on: 'Στην πόλη', renew: true }),
-  off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), flash.set(0), fares.talk.release()),
+  off: () => ((playing = false), phone.close(), last.keep(), map.toggle(false), sound.horn(false), flash.set(0), fares.talk.release()),
 }));
 onWay = () => (hud.mn ? hud.mn.going : licence.state !== 'out');
 function enter(again) {
@@ -1208,6 +1223,7 @@ function tick(dt, now, real = dt) {
   U.time.value = now / 1000;
   if (clock.tick(dt, now)) weather.snap();
   nav.tell(clock.moment);
+  phone.update(dt);
   if (wasReady && shop.garaged !== parked) parks(!parked);
   if (parked) return garaged(dt, now);
   input.hand = false;
@@ -1331,7 +1347,7 @@ clearInterval(paving); // from now on the pictures do it
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { get aid() { return aid; }, set, took, petrol, better, inside: boards, own, bought, garage, shop, others, trams, metro, licence, door, first, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
+  window.dbg = { get aid() { return aid; }, set, took, petrol, better, inside: boards, own, bought, garage, shop, phone, others, trams, metro, licence, door, first, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
 }
 
 shaders();

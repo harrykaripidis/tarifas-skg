@@ -8,6 +8,8 @@ import { garage } from './garage.js';
 import { deeds } from './deeds.js';
 import { GUESTS } from './guests.js';
 import { passengers, randomName, isSpecial, SPECIAL } from './passengers.js';
+import { tariff as meterTariff, RATES } from './tariff.js';
+import { thess } from './thess.js';
 import { called } from './driver.js';
 import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
@@ -95,6 +97,8 @@ const SEATED = 15; // seconds with a passenger after which whoever stands at a t
 const SHORT = 60, HINT = 260; // metres past the circle round the destination where they still get out; metres from it at which they say how far it is
 const REST = 9, WALLET = 5; // seconds: the longest that a passenger goes on talking in a cab that has arrived, and that they wait for the verdict on a story
 const UNPAID = 'Ο πελάτης κατέβηκε χωρίς να πληρώσει', STARRED = ' και σας έβαλε ένα αστέρι';
+const CAUGHT_TARIFF = ['Διπλή ταρίφα μέρα μεσημέρι; Σταματήστε, κατεβαίνω!', 'Double fare in the middle of the day? Stop, I am getting out!'];
+const CAUGHT_TOAST = 'Σας έπιασε με παράνομη διπλή ταρίφα: κατεβαίνει χωρίς να πληρώσει και σας βάζει ένα αστέρι';
 const CLOSE = 150, ORDER = 60, AGAIN = 12; // metres from the destination within which whoever is told to get out pays; seconds until such a word is forgotten, and until a passenger who wants to get out says so again
 const PAPER = 8; // seconds that a receipt stays for whoever goes on standing there, once the next passenger may come
 const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes that soon, or wants to go to one
@@ -113,7 +117,7 @@ const BEHIND = Math.cos((120 * Math.PI) / 180); // of where the cab points
 const FAR = [2300, 3300]; // metres as the crow flies: such a ride is mostly three to five kilometres by road (of longer ones beginners finished one in three). Never the first ride of all
 const LONG = [2600, 4200]; // the same for whoever is no beginner: three to six kilometres
 export const { extra: EXTRA, towards: TOWARDS, middle: MIDDLE } = ROADS;
-const RATES = { 1: 0.9, 2: 1.25 }, WAITING = 20; // euros for a kilometre and for an hour of waiting, as in app/(text)/tarifes/fares.ts: the double tariff, from midnight to five, is not quite double
+const WAITING = 20; // euros for a kilometre and for an hour of waiting, as in app/(text)/tarifes/fares.ts: the double tariff, from midnight to five, is not quite double
 
 const middle = (p) => Math.hypot(p.x, p.z); // metres from the middle of the city
 
@@ -149,6 +153,9 @@ export class Fares {
     this.bound = null; // where the next one goes, see `expect`: { tourist, guest, queue (from a taxi rank), voice, x, z, until, to }
     this.outside = 0; // passengers in a row who got in far from the centre and did not go back to it, see HOMEWARD
     this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
+    this.thess = thess; // the phone app that sends a cab to somebody nearby
+    this.thessSeen = null; // the request we have already announced
+    this.thessHail = null; // the passenger of that request, once they stand in the street
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known, game.city);
     this.tape = new Tape();
@@ -263,6 +270,7 @@ export class Fares {
       along the same street and not through the houses at its corner, and only once the cab has been driven at all. */
   comes(p, metres) {
     if (p.rank) return this.g.street.piatsa.reaches(p);
+    if (p.thess) return metres < 28; // somebody sent by the phone app waits for this cab
     if (metres < this.level.reach) return true;
     const { car, nav } = this.g;
     return (!this.done || this.second) && car.travel > EARLY.reach && metres < EARLY.reach && nav.nearest(car.x, car.z, 20, (e) => e.name === p.street) !== null;
@@ -652,6 +660,20 @@ export class Fares {
     }
   }
 
+  /** Somebody called through ThessTarifas: waiting on the pavement at the pickup point, with the name the app gave. */
+  thessPassenger(req) {
+    const { nav, people } = this.g;
+    let x = req.x, z = req.z, dx = 1, dz = 0, h = 0;
+    const hit = nav.nearest?.(req.x, req.z, 12, (e) => e.name === req.streetId);
+    if (hit && typeof people.side === 'function') {
+      const [sx, sz, sdx, sdz] = people.side(hit.e, req.s, req.side || 1, 0.38);
+      x = sx; z = sz; dx = sdx; dz = sdz;
+    }
+    const l = look();
+    if (l?.kind) l.kind[0] = req.woman ? 0.88 : 0.99; // the name matches who is standing there
+    h = Math.atan2(-dx * (req.side || 1), dz * (req.side || 1));
+    return { x, z, h, look: dressed(l, quarter(x, z), theirs(x, z).wear), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true, street: req.streetId, thess: req.id, name: req.name, woman: !!req.woman, tourist: false };
+  }
   // ---------------------------------------------------------------- one tick
   update(dt) {
     const { car, nav, people, hud, sound, weather, cabin, clock } = this.g;
@@ -663,6 +685,29 @@ export class Fares {
     this.stopFor = speed < 0.6 ? this.stopFor + dt : 0;
     const wetNow = weather.rain > 0.12;
     if (this.bound && Math.hypot(this.bound.x - car.x, this.bound.z - car.z) > 2 * AROUND) this.bound = null;
+
+    // ThessTarifas: requests come while free, and the passenger stands in the street when the cab comes near
+    const app = (this.thess ??= thess);
+    app.update(dt, { car, nav, riding: !!this.ride || this.state !== 'free' });
+    const req = app.request;
+    if (req && req.id !== this.thessSeen) {
+      this.thessSeen = req.id;
+      hud.toast(`ThessTarifas: ${req.name}, ${req.street}. Πηγαίνετε να ${req.woman ? 'την' : 'τον'} παραλάβετε!`, 7);
+    }
+    if (!req) {
+      this.thessSeen = null;
+      if (this.thessHail && this.thessHail !== this.p) {
+        if (this.hail.includes(this.thessHail)) this.drop(this.thessHail);
+        this.thessHail = null;
+      }
+    } else if (!this.ride && this.state === 'free') {
+      if (this.thessHail && !this.hail.includes(this.thessHail)) this.thessHail = null;
+      if (!this.thessHail && Math.hypot(req.x - car.x, req.z - car.z) <= 260) {
+        const p = (this.thessHail = this.thessPassenger(req));
+        this.hail.push(p);
+        this.g.people.actors?.push(p);
+      }
+    }
 
     const easy = this.stranger || this.second, W = easy ? FIRST : this.done >= EASY ? SCARCE : SPARSE, quiet = easy ? FIRST.quiet : Math.max(this.level.quiet * (W.more || 1), W.least || 0), rank = this.g.street?.piatsa, free = this.state === 'free', few = free ? W.free : W.ride;
     for (const p of [...this.hail]) {
@@ -691,12 +736,17 @@ export class Fares {
       if (this.stopFor > 2.5 && this.stopFor - dt <= 2.5 && bd < 80) this.g.record.note('nobody', { metres: Math.round(bd) });
       const comes = rank?.fare || (near && !near.rank && this.comes(near, bd) && near); // at a rank it is the queue that says whose turn it is
       if (comes && speed < 0.6) {
+        if (comes.thess) {
+          app.picked();
+          this.thessSeen = null;
+          if (this.thessHail === comes) this.thessHail = null;
+        }
         this.state = 'boarding';
         this.p = comes;
         this.hail = this.hail.filter((q) => q !== comes);
         comes.wave = 0;
         this.wait = 0;
-        hud.prompt(comes.rank ? 'Είναι η σειρά σας. Περιμένετε, έρχεται ο πελάτης' : 'Περιμένετε, έρχεται');
+        hud.prompt(comes.thess ? 'ThessTarifas: ο επιβάτης έρχεται' : comes.rank ? 'Είναι η σειρά σας. Περιμένετε, έρχεται ο πελάτης' : 'Περιμένετε, έρχεται');
       }
       if (!this.shout && near && bd < 34) {
         this.shout = near;
@@ -883,7 +933,7 @@ export class Fares {
     R.km += step;
     drove(R, step * 1000, car, this.g.nav);
     if (speed < 3) R.wait += dt;
-    const tariff = clock.hour < 5 ? 2 : 1;
+    const tariff = meterTariff.rate(clock.hour);
     R.way = (R.way ?? (R.km - step) * RATES[tariff]) + step * RATES[tariff]; // each kilometre at the tariff of its own hour: what has been driven gets no dearer at midnight, and no cheaper at five
     const still = 1.8 + (R.wait / 3600) * WAITING, fare = still + R.way;
     R.most = still + R.way * Math.min(1, (R.dist * 1.4 + 200) / 1000 / (R.km || 1)); // nobody pays for a tour of the city
@@ -942,6 +992,15 @@ export class Fares {
     if (R.p.guest) this.rare.update(R, d, dt); // they have their own things to say
     else if (R.host) this.host.update(R, d); // and nothing of what the others see or sell
     else this.workshop.update(R, d), this.treat.update(R, d), this.smell.update(R, d), this.sugar.update(R, d), this.admire.update(R, d);
+    // double fare while the sun is up: now and then a passenger notices, gets out and leaves one star
+    if (!R.tariffRolled && meterTariff.unlawful(clock.hour)) {
+      R.tariffRolled = true;
+      if (meterTariff.caught(clock.hour)) R.catch = 5 + Math.random() * 9;
+    }
+    if (R.catch != null && (R.catch -= dt) <= 0) {
+      R.catch = null;
+      if (!R.quits && R.left > R.dest.radius) this.quit(CAUGHT_TARIFF, 'put out', CAUGHT_TOAST, CAUGHT_TARIFF, true);
+    }
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
     if (!R.p.guest && !R.host && R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon && !this.workshop.waits(R, d)) {
       if (d > 260) {

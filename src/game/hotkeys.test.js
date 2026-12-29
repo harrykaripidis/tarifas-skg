@@ -42,14 +42,14 @@ test('keys have names, and an action says what is printed on them, all or the ma
 
 test('a real key does what it was changed to, and a controller key always what it was as it came', () => {
   fresh();
-  assert.deepEqual(['KeyW', 'ArrowUp', 'KeyC', 'KeyI'].map((c) => actionOf(c)), ['gas', 'gas', 'airTalk', null]);
+  assert.deepEqual(['KeyW', 'ArrowUp', 'KeyC', 'Digit9'].map((c) => actionOf(c)), ['gas', 'gas', 'airTalk', null]);
   assert.equal(actionOf('KeyW', true), 'gas');
-  assert.deepEqual(set('gas', 0, 'KeyI'), { ok: true, swapped: null, old: 'KeyW' });
-  assert.deepEqual(codes('gas'), ['KeyI', 'ArrowUp'], 'the other key stays');
-  assert.deepEqual(['KeyI', 'ArrowUp', 'KeyW'].map((c) => actionOf(c)), ['gas', 'gas', null]);
-  assert.deepEqual(['KeyI', 'ArrowUp', 'KeyW'].map((c) => actionOf(c, true)), [null, 'gas', 'gas']);
+  assert.deepEqual(set('gas', 0, 'Digit9'), { ok: true, swapped: null, old: 'KeyW' });
+  assert.deepEqual(codes('gas'), ['Digit9', 'ArrowUp'], 'the other key stays');
+  assert.deepEqual(['Digit9', 'ArrowUp', 'KeyW'].map((c) => actionOf(c)), ['gas', 'gas', null]);
+  assert.deepEqual(['Digit9', 'ArrowUp', 'KeyW'].map((c) => actionOf(c, true)), [null, 'gas', 'gas']);
   assert.equal(isDrive('gas'), true);
-  assert.equal(isDrive('KeyI'), true);
+  assert.equal(isDrive('Digit9'), true);
   assert.equal(isDrive('KeyW'), false);
   assert.equal(isDrive('horn'), false);
   assert.equal(isDrive('KeyC'), false);
@@ -84,10 +84,10 @@ test('a key that another action had changes hands, and the old one takes its pla
 
 test('the other keys of an action can be changed as well', () => {
   fresh();
-  assert.deepEqual(set('horn', 1, 'KeyI'), { ok: true, swapped: null, old: null });
-  assert.deepEqual(codes('horn'), ['KeyH', 'KeyI']);
-  assert.equal(actionOf('KeyI'), 'horn');
-  assert.deepEqual(set('horn', 1, 'Digit3'), { ok: true, swapped: null, old: 'KeyI' });
+  assert.deepEqual(set('horn', 1, 'Digit9'), { ok: true, swapped: null, old: null });
+  assert.deepEqual(codes('horn'), ['KeyH', 'Digit9']);
+  assert.equal(actionOf('Digit9'), 'horn');
+  assert.deepEqual(set('horn', 1, 'Digit3'), { ok: true, swapped: null, old: 'Digit9' });
   assert.deepEqual(codes('horn'), ['KeyH', 'Digit3']);
   assert.deepEqual(set('horn', 1, 'Space'), { ok: true, swapped: 'talk', old: 'Digit3' });
   assert.deepEqual(codes('talk'), ['Digit3']);
@@ -96,12 +96,12 @@ test('the other keys of an action can be changed as well', () => {
 
 test('binding a row gives the action one key and drops all its old alternates', () => {
   fresh();
-  assert.deepEqual(bind('gas', 'KeyI'), { ok: true, swapped: null, old: 'KeyW' });
-  assert.deepEqual(codes('gas'), ['KeyI']);
-  assert.equal(actionOf('KeyI'), 'gas');
+  assert.deepEqual(bind('gas', 'Digit9'), { ok: true, swapped: null, old: 'KeyW' });
+  assert.deepEqual(codes('gas'), ['Digit9']);
+  assert.equal(actionOf('Digit9'), 'gas');
   assert.equal(actionOf('ArrowUp'), null, 'the alternate is gone');
-  assert.deepEqual(JSON.parse(store[STORE]), { v: 1, set: { gas: ['KeyI'] } });
-  assert.deepEqual(bind('gas', 'KeyI'), { ok: true, same: true });
+  assert.deepEqual(JSON.parse(store[STORE]), { v: 1, set: { gas: ['Digit9'] } });
+  assert.deepEqual(bind('gas', 'Digit9'), { ok: true, same: true });
   fresh();
   assert.deepEqual(bind('gas', 'KeyW'), { ok: true, swapped: null, old: 'KeyW' });
   assert.deepEqual(codes('gas'), ['KeyW']);
@@ -121,7 +121,7 @@ test('binding a row gives the action one key and drops all its old alternates', 
   assert.deepEqual(codes('talk'), []);
   assert.deepEqual(codes('horn'), ['Space']);
   fresh();
-  assert.deepEqual(bind('nope', 'KeyI'), { ok: false, why: 'action' });
+  assert.deepEqual(bind('nope', 'Digit9'), { ok: false, why: 'action' });
   assert.deepEqual(bind('horn', 'Tab'), { ok: false, why: 'reserved' });
   assert.deepEqual(bind('horn', 'F6'), { ok: false, why: 'reserved' });
   assert.deepEqual(bind('horn', 'KeyWW'), { ok: false, why: 'invalid' });
@@ -139,9 +139,9 @@ test('a key can be taken away, given back, and everything at once given back', (
   reset('horn');
   assert.deepEqual(codes('horn'), ['KeyH']);
   assert.equal(actionOf('KeyH'), 'horn');
-  set('horn', 0, 'KeyI');
+  set('horn', 0, 'Digit9');
   set('gps', 0, 'Digit3');
-  assert.deepEqual(JSON.parse(store[STORE]), { v: 1, set: { horn: ['KeyI'], gps: ['Digit3'] } });
+  assert.deepEqual(JSON.parse(store[STORE]), { v: 1, set: { horn: ['Digit9'], gps: ['Digit3'] } });
   resetAll();
   for (const a of ACTIONS) assert.deepEqual(codes(a.id), [...DEFAULTS[a.id]], a.id);
   assert.equal(store[STORE], undefined, 'and nothing is kept in the browser');
@@ -156,9 +156,9 @@ test('the keys of the game itself, and what is not a key at all, are refused', (
     assert.deepEqual(bind('horn', c), { ok: false, why: 'reserved' }, c);
   }
   for (const c of ['Key1', 'Delete', 'Backspace', 'Unidentified', '', undefined, 'KeyWW', 42]) assert.deepEqual(set('horn', 0, c), { ok: false, why: 'invalid' }, String(c));
-  assert.deepEqual(set('nope', 0, 'KeyI'), { ok: false, why: 'action' });
+  assert.deepEqual(set('nope', 0, 'Digit9'), { ok: false, why: 'action' });
   assert.deepEqual(codes('horn'), ['KeyH'], 'nothing changed');
-  assert.equal(valid('KeyI'), true);
+  assert.equal(valid('Digit9'), true);
   assert.equal(valid('F6'), false);
   assert.equal(valid('F1'), false);
   assert.equal(valid('F5'), false);
@@ -167,12 +167,12 @@ test('the keys of the game itself, and what is not a key at all, are refused', (
 
 test('what was changed is kept in the browser, and read back the next time, also when what is there is broken', () => {
   fresh();
-  set('horn', 0, 'KeyI');
-  assert.deepEqual(JSON.parse(store[STORE]), { v: 1, set: { horn: ['KeyI'] } });
-  store[STORE] = JSON.stringify({ v: 1, set: { horn: ['KeyI'], gas: ['Digit3', 'ArrowUp'], map: [] } });
+  set('horn', 0, 'Digit9');
+  assert.deepEqual(JSON.parse(store[STORE]), { v: 1, set: { horn: ['Digit9'] } });
+  store[STORE] = JSON.stringify({ v: 1, set: { horn: ['Digit9'], gas: ['Digit3', 'ArrowUp'], map: [] } });
   load();
-  assert.deepEqual([codes('horn'), codes('gas'), codes('map'), codes('talk')], [['KeyI'], ['Digit3', 'ArrowUp'], [], ['Space']]);
-  assert.deepEqual(['KeyI', 'Digit3', 'ArrowUp', 'KeyM'].map((c) => actionOf(c)), ['horn', 'gas', 'gas', null]);
+  assert.deepEqual([codes('horn'), codes('gas'), codes('map'), codes('talk')], [['Digit9'], ['Digit3', 'ArrowUp'], [], ['Space']]);
+  assert.deepEqual(['Digit9', 'Digit3', 'ArrowUp', 'KeyM'].map((c) => actionOf(c)), ['horn', 'gas', 'gas', null]);
   unbind('talk');
   assert.deepEqual(JSON.parse(store[STORE]).set.talk, []);
   load();
@@ -180,22 +180,22 @@ test('what was changed is kept in the browser, and read back the next time, also
   reset('talk');
   assert.ok(!('talk' in JSON.parse(store[STORE]).set));
   assert.deepEqual(codes('talk'), ['Space']);
-  for (const raw of ['{oops', JSON.stringify({ v: 2, set: { horn: ['KeyI'] } }), JSON.stringify({ v: 1, set: null }), JSON.stringify([]), 'null', '[1,2]']) {
+  for (const raw of ['{oops', JSON.stringify({ v: 2, set: { horn: ['Digit9'] } }), JSON.stringify({ v: 1, set: null }), JSON.stringify([]), 'null', '[1,2]']) {
     store[STORE] = raw;
     load();
     assert.deepEqual(codes('horn'), ['KeyH'], raw);
     assert.deepEqual(codes('gas'), ['KeyW', 'ArrowUp'], raw);
   }
   // only known actions and usable keys; a key once; an empty list stays unbound; a list with nothing usable falls back to what it was
-  store[STORE] = JSON.stringify({ v: 1, set: { horn: 'KeyI', nope: ['KeyI'], gas: ['Escape'], brake: ['Digit3', 'Digit3', 'Escape'], talk: [], map: ['KeyM'], light: ['KeyI'] } });
+  store[STORE] = JSON.stringify({ v: 1, set: { horn: 'Digit9', nope: ['Digit9'], gas: ['Escape'], brake: ['Digit3', 'Digit3', 'Escape'], talk: [], map: ['KeyM'], light: ['Digit9'] } });
   load();
   assert.deepEqual([codes('horn'), codes('gas'), codes('brake'), codes('talk'), codes('map')], [['KeyH'], ['KeyW', 'ArrowUp'], ['Digit3'], [], ['KeyM']]);
   assert.equal(actionOf('Digit3'), 'brake');
   // a key that another action has by default takes it from there, once, and the last action that claims it keeps it
-  store[STORE] = JSON.stringify({ v: 1, set: { gas: ['KeyM'], horn: ['KeyM', 'KeyI'] } });
+  store[STORE] = JSON.stringify({ v: 1, set: { gas: ['KeyM'], horn: ['KeyM', 'Digit9'] } });
   load();
-  assert.deepEqual([codes('gas'), codes('horn'), codes('map')], [[], ['KeyM', 'KeyI'], []]);
-  assert.deepEqual(['KeyM', 'KeyI', 'KeyH'].map((c) => actionOf(c)), ['horn', 'horn', null]);
+  assert.deepEqual([codes('gas'), codes('horn'), codes('map')], [[], ['KeyM', 'Digit9'], []]);
+  assert.deepEqual(['KeyM', 'Digit9', 'KeyH'].map((c) => actionOf(c)), ['horn', 'horn', null]);
   // browser function keys from an older store are refused and fall back to the defaults
   store[STORE] = JSON.stringify({ v: 1, set: { horn: ['F6'] } });
   load();
@@ -207,9 +207,9 @@ test('whoever listens hears of every change, and of nothing else', () => {
   fresh();
   let calls = 0;
   const off = subscribe(() => calls++);
-  set('horn', 0, 'KeyI');
+  set('horn', 0, 'Digit9');
   assert.equal(calls, 1);
-  set('horn', 0, 'KeyI');
+  set('horn', 0, 'Digit9');
   assert.equal(calls, 1, 'the same key again is no change');
   set('horn', 0, 'Escape');
   assert.equal(calls, 1, 'a key that was refused changes nothing');
@@ -224,7 +224,7 @@ test('whoever listens hears of every change, and of nothing else', () => {
   resetAll();
   assert.equal(calls, 5, 'nothing to reset, nothing said');
   off();
-  set('horn', 0, 'KeyI');
+  set('horn', 0, 'Digit9');
   assert.equal(calls, 5, 'and one who has stopped listening hears nothing more');
 });
 
@@ -233,8 +233,8 @@ test('without a browser that keeps things, it still works for the shift', () => 
   const real = globalThis.localStorage;
   delete globalThis.localStorage;
   try {
-    assert.deepEqual(set('horn', 0, 'KeyI'), { ok: true, swapped: null, old: 'KeyH' });
-    assert.deepEqual(codes('horn'), ['KeyI']);
+    assert.deepEqual(set('horn', 0, 'Digit9'), { ok: true, swapped: null, old: 'KeyH' });
+    assert.deepEqual(codes('horn'), ['Digit9']);
     resetAll();
     assert.deepEqual(codes('horn'), ['KeyH']);
     load();

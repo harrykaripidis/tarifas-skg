@@ -8,6 +8,7 @@ globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; 
 const { Fares } = await import('./fares.js'), { Talk } = await import('./talk.js'), { Tape } = await import('./tape.js'), { Answers } = await import('./answers.js'), { Refusal } = await import('./refuse.js'), { Rare } = await import('./rare.js'), { Last } = await import('./last.js');
 const { passengers, STORE, KEEP, SPECIAL, SPECIAL_NAME } = await import('./passengers.js'), { words } = await import('./remarks.js'), { NAMES } = await import('./guests.js');
 const { SIGNS } = await import('../cities/signs.js'), { CITY } = await import('#here'), CITY_NAME = SIGNS[CITY.id].is;
+const { tariff } = await import('./tariff.js');
 
 const none = () => {};
 /** A cab like rare.test.js: enough of the game for a ride from the door to the receipt. */
@@ -106,4 +107,68 @@ test('a guest passenger keeps their own name in the history', () => {
   assert.equal(saved.name, 'Φραπές');
   assert.equal(saved.special, false);
   assert.equal(saved.review, words('frapes0'));
+});
+
+test('an unlawful double tariff can be caught: the passenger gets out and leaves one star', () => {
+  const savedRandom = Math.random;
+  tariff.setMode('double');
+  Math.random = () => 0;
+  try {
+    const r = cab().with({ street: 7 });
+    r.f.g.clock.hour = 12;
+    r.f.ride.dest.x = r.f.ride.dest.px = 1e5;
+    r.go(1, 8);
+    assert.equal(r.f.ride.tariffRolled, true);
+    assert.ok(r.f.ride.catch > 3 && r.f.ride.catch <= 5);
+    r.go(10, 8);
+    assert.ok(r.f.ride.quits, 'the passenger said they are getting out');
+    r.go(3, 0);
+    assert.equal(r.f.ride, null);
+    assert.deepEqual(r.f.stars, [1]);
+    assert.equal(r.f.money, 10, 'unpaid, with a star');
+    assert.ok(r.said.some((l) => /Διπλή ταρίφα|Double fare/.test(l)));
+    assert.ok(r.toasts.some((t) => t.includes('διπλή ταρίφα') && t.includes('αστέρι')));
+  } finally {
+    Math.random = savedRandom;
+    tariff.reset();
+  }
+});
+
+test('a double tariff at night is lawful and the passenger stays', () => {
+  const savedRandom = Math.random;
+  tariff.setMode('double');
+  Math.random = () => 0;
+  try {
+    const r = cab().with({ street: 7 });
+    r.f.g.clock.hour = 2;
+    r.f.ride.dest.x = r.f.ride.dest.px = 1e5;
+    r.go(15, 8);
+    assert.ok(r.f.ride && !r.f.ride.quits);
+    assert.deepEqual(r.f.stars, []);
+  } finally {
+    Math.random = savedRandom;
+    tariff.reset();
+  }
+});
+
+test('ThessTarifas announces its passenger, puts them on the pickup street and they board when the cab stops', () => {
+  const r = cab(), req = { id: 'thess-1', name: 'Γιώργος Παπαδόπουλος', woman: false, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0, remaining: 80, total: 90 };
+  r.f.addHailer = () => null;
+  const app = { request: req, picks: 0, update() {}, picked() { this.picks++; this.request = null; return req; } };
+  r.f.thess = app;
+  r.f.state = 'free';
+  r.f.update(0.1);
+  assert.equal(r.f.thessHail.name, req.name);
+  assert.deepEqual([r.f.thessHail.thess, r.f.thessHail.street, r.f.thessHail.woman], [req.id, req.streetId, false]);
+  assert.ok(r.f.hail.includes(r.f.thessHail));
+  assert.ok(r.toasts.some((t) => t.includes('ThessTarifas') && t.includes(req.name) && t.includes(req.street)));
+  r.car.x = req.x - 12;
+  r.car.z = req.z;
+  r.f.update(0.1);
+  assert.equal(app.picks, 1);
+  assert.equal(r.f.state, 'boarding');
+  assert.equal(r.f.p.name, req.name);
+  assert.equal(r.f.thessHail, null);
+  assert.ok(!r.f.hail.some((p) => p.thess === req.id));
+  assert.ok(r.said.some((t) => t.startsWith('ThessTarifas:')));
 });

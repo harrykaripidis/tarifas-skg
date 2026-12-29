@@ -39,6 +39,7 @@ export const ACTIONS = [
   { id: 'coffee', group: 'Άλλα', name: 'Φρέντο', keys: ['KeyJ'] },
   { id: 'moutza', group: 'Άλλα', name: 'Μούντζα', keys: ['Digit5', 'Numpad5'] },
   { id: 'gps', group: 'Άλλα', name: 'GPS', keys: ['KeyG'] },
+  { id: 'phone', group: 'Άλλα', name: 'Κινητό', keys: ['KeyI'] },
   { id: 'fullscreen', group: 'Άλλα', name: 'Πλήρης οθόνη', keys: ['KeyU'] },
 ];
 

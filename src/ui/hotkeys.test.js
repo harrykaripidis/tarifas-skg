@@ -13,7 +13,7 @@ test('while the page waits for a key, Esc leaves it as it was and repeat does no
   assert.deepEqual(cancel, { kind: 'cancel', action: 'horn' });
   assert.equal(captureMessage(cancel), '');
   assert.deepEqual(H.codes('horn'), ['KeyH']);
-  const rep = captureKey('horn', { code: 'KeyI', key: 'i', repeat: true });
+  const rep = captureKey('horn', { code: 'Digit9', key: '9', repeat: true });
   assert.deepEqual([rep.kind, H.codes('horn')], ['ignore', ['KeyH']]);
 });
 
@@ -30,7 +30,7 @@ test('Delete and Backspace take every key away from an action', () => {
 
 test('a key of the game, a browser combination, or something that is no key is refused, and the action keeps its own', () => {
   fresh();
-  for (const e of [{ code: 'Tab', key: 'Tab' }, { code: 'Enter', key: 'Enter' }, { code: 'Slash', key: '/' }, { code: 'F1', key: 'F1' }, { code: 'F6', key: 'F6' }, { code: 'F12', key: 'F12' }, { code: 'KeyI', key: 'i', ctrlKey: true }, { code: 'KeyJ', key: 'j', metaKey: true }, { code: 'KeyK', key: 'k', altKey: true }]) {
+  for (const e of [{ code: 'Tab', key: 'Tab' }, { code: 'Enter', key: 'Enter' }, { code: 'Slash', key: '/' }, { code: 'F1', key: 'F1' }, { code: 'F6', key: 'F6' }, { code: 'F12', key: 'F12' }, { code: 'Digit9', key: '9', ctrlKey: true }, { code: 'KeyJ', key: 'j', metaKey: true }, { code: 'KeyK', key: 'k', altKey: true }]) {
     const res = captureKey('horn', e);
     assert.deepEqual([res.kind, res.why], ['reject', 'reserved'], e.code);
     assert.match(captureMessage(res), /είναι δεσμευμένο για το παιχνίδι/);
@@ -43,22 +43,22 @@ test('a key of the game, a browser combination, or something that is no key is r
 
 test('a new key is put on the action, and says so', () => {
   fresh();
-  const res = captureKey('horn', { code: 'KeyI', key: 'i' });
+  const res = captureKey('horn', { code: 'Digit9', key: '9' });
   assert.deepEqual([res.kind, res.swapped, res.old], ['set', null, 'KeyH']);
-  assert.deepEqual(H.codes('horn'), ['KeyI']);
-  assert.equal(captureMessage(res), 'Το «Κόρνα» είναι τώρα I.');
-  assert.equal(captureMessage(captureKey('horn', { code: 'KeyI', key: 'i' })), '', 'the key it already has says nothing');
+  assert.deepEqual(H.codes('horn'), ['Digit9']);
+  assert.equal(captureMessage(res), 'Το «Κόρνα» είναι τώρα 9.');
+  assert.equal(captureMessage(captureKey('horn', { code: 'Digit9', key: '9' })), '', 'the key it already has says nothing');
   fresh();
   assert.equal(captureMessage(captureKey('horn', { code: 'ShiftLeft', key: 'Shift' })), 'Το «Κόρνα» είναι τώρα Shift. Το H πήγε στο «Χειρόφρενο».');
 });
 
 test('choosing a key for a row replaces all of its keys, dropping old alternates', () => {
   fresh();
-  const gas = captureKey('gas', { code: 'KeyI', key: 'i' });
+  const gas = captureKey('gas', { code: 'Digit9', key: '9' });
   assert.deepEqual([gas.kind, gas.swapped, gas.old], ['set', null, 'KeyW']);
-  assert.deepEqual(H.codes('gas'), ['KeyI']);
+  assert.deepEqual(H.codes('gas'), ['Digit9']);
   assert.equal(H.actionOf('ArrowUp'), null, 'the alternate no longer drives');
-  assert.equal(captureMessage(gas), 'Το «Γκάζι» είναι τώρα I.');
+  assert.equal(captureMessage(gas), 'Το «Γκάζι» είναι τώρα 9.');
   fresh();
   const shift = captureKey('handbrake', { code: 'ShiftLeft', key: 'Shift' });
   assert.equal(shift.kind, 'set');
@@ -119,15 +119,15 @@ test('the keys view has a row for every action, waits for a key, resets, and sto
     assert.equal(horn.attrs['aria-pressed'], true);
     assert.match(says.textContent, /Πατήστε το πλήκτρο/);
     let stopped = false;
-    heard[0][1]({ code: 'KeyI', key: 'i', preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
+    heard[0][1]({ code: 'Digit9', key: '9', preventDefault() {}, stopImmediatePropagation() { stopped = true; } });
     assert.equal(stopped, true);
-    assert.deepEqual(H.codes('horn'), ['KeyI']);
-    assert.equal(says.textContent, 'Το «Κόρνα» είναι τώρα I.');
+    assert.deepEqual(H.codes('horn'), ['Digit9']);
+    assert.equal(says.textContent, 'Το «Κόρνα» είναι τώρα 9.');
     assert.equal(H.capturing, false);
     // Esc cancels while waiting, Delete unbinds, and the reset button restores every action.
     horn.onclick();
     heard[0][1]({ code: 'Escape', key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
-    assert.deepEqual([H.capturing, H.codes('horn'), says.textContent], [false, ['KeyI'], '']);
+    assert.deepEqual([H.capturing, H.codes('horn'), says.textContent], [false, ['Digit9'], '']);
     horn.onclick();
     heard[0][1]({ code: 'Delete', key: 'Delete', preventDefault() {}, stopImmediatePropagation() {} });
     assert.deepEqual(H.codes('horn'), []);
