@@ -408,6 +408,80 @@ test('a second no to the rules at the wheel takes the button away from thumbs, a
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: real });
   }
 });
+test('the wireless keys stand aside for modifiers, cards, the map, dialogs and capture, while rebinding and the pad still work', async () => {
+  const H = await import('./hotkeys.js'), realDoc = globalThis.document, realWin = globalThis.window, saved = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const handlers = {}, state = { overlay: null };
+  const node = () => ({
+    style: { setProperty() {}, length: 0 }, dataset: {}, hidden: true, append() {}, addEventListener() {}, remove() {},
+    querySelector: () => node(), querySelectorAll: () => [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+  });
+  const doc = {
+    createElement: node,
+    head: { appendChild: (e) => e },
+    querySelector: (sel) => (state.overlay === 'teleport' ? sel.includes('.teleport.on') : state.overlay === 'sheet' ? sel.includes('[aria-modal="true"]:not(.teleport)') : null),
+  }, win = { addEventListener: (what, fn) => (handlers[what] ??= []).push(fn) };
+  globalThis.document = doc;
+  globalThis.window = win;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: { getItem: () => null, setItem() {}, removeItem() {} } });
+  const key = (type, init = {}) => {
+    const ev = { repeat: false, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, isTrusted: true, target: { closest: () => null }, prevented: false, stopped: false, ...init, preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; } };
+    for (const fn of handlers[type] || []) if ((fn(ev), ev.stopped)) break;
+    return ev;
+  };
+  try {
+    const g = { hud: { root: node(), toast() {}, card: null }, map: { open: false }, record: { use() {}, note() {} }, sound: { wireless() {} }, fares: { done: 1, talk: { air() {}, state: 'idle', mic: { node: null } } }, touch: null };
+    const seat = { g, started: true, number: 3, third: false, air() {}, line: { say() {}, send() {} }, door: { chosen: false }, channel: undefined };
+    const w = new Wireless(seat, 5), calls = [];
+    w.press = () => calls.push('press');
+    w.turn = (on) => calls.push(`turn ${on}`);
+    w.release = () => calls.push('release');
+    const take = () => calls.splice(0);
+    assert.deepEqual(take(), []);
+    key('keydown', { code: 'KeyC' }), assert.deepEqual(take(), ['press'], 'a plain C talks');
+    key('keyup', { code: 'KeyC' }), assert.deepEqual(take(), ['release'], 'and letting go releases');
+    key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), ['turn true'], 'a plain L opens and closes the wireless');
+    for (const mod of ['ctrlKey', 'metaKey', 'altKey']) {
+      for (const code of ['KeyC', 'KeyL']) key('keydown', { code, [mod]: true });
+      assert.deepEqual(take(), [], mod);
+    }
+    key('keydown', { code: 'KeyC', repeat: true });
+    key('keydown', { code: 'KeyC', target: { closest: (sel) => (sel.includes('input') ? {} : null) } });
+    key('keydown', { code: 'KeyC', target: { closest: () => null, isContentEditable: true } });
+    key('keydown', { code: 'KeyL', target: { closest: (sel) => (sel.includes('textarea') ? {} : null) } });
+    assert.deepEqual(take(), [], 'repeat and text fields are ignored');
+    H.setCapturing(true);
+    key('keydown', { code: 'KeyC' }), key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), [], 'capture');
+    H.setCapturing(false);
+    g.hud.card = {};
+    key('keydown', { code: 'KeyC' }), key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), [], 'card');
+    key('keyup', { code: 'KeyC' }), assert.deepEqual(take(), ['release'], 'letting go still works when a guard blocks the press');
+    g.hud.card = null;
+    g.map.open = true;
+    key('keydown', { code: 'KeyC' }), key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), [], 'map');
+    g.map.open = false;
+    state.overlay = 'teleport';
+    key('keydown', { code: 'KeyC' }), key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), [], 'teleport');
+    state.overlay = 'sheet';
+    key('keydown', { code: 'KeyC' }), key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), [], 'another dialog');
+    state.overlay = null;
+    key('keydown', { code: 'KeyC' }), assert.deepEqual(take(), ['press'], 'plain C works again');
+    H.bind('airTalk', 'KeyI');
+    key('keydown', { code: 'KeyC' }), assert.deepEqual(take(), [], 'the old C no longer talks');
+    key('keydown', { code: 'KeyI' }), assert.deepEqual(take(), ['press'], 'the rebound key talks');
+    key('keydown', { code: 'KeyC', isTrusted: false }), assert.deepEqual(take(), ['press'], 'the pad still uses its own default C');
+    H.bind('airToggle', 'Digit3');
+    key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), [], 'the old L no longer toggles');
+    key('keydown', { code: 'Digit3' }), assert.deepEqual(take(), ['turn true'], 'the rebound toggle works');
+  } finally {
+    H.setCapturing(false);
+    H.reset('airTalk');
+    H.reset('airToggle');
+    if (saved) Object.defineProperty(globalThis, 'localStorage', saved);
+    else delete globalThis.localStorage;
+    globalThis.document = realDoc;
+    globalThis.window = realWin;
+  }
+});
 test('no key does two things: the wireless listens for its own actions, beside those of the game', async () => {
   const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8'), { ACTIONS, DEFAULTS, codes } = await import('./hotkeys.js');
   const main = read('../main.js'), ours = read('./wireless.js');

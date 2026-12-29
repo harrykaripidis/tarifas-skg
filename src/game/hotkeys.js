@@ -48,9 +48,9 @@ const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 export const DEFAULTS = Object.freeze(Object.fromEntries(ACTIONS.map((a) => [a.id, Object.freeze([...a.keys])])));
 
 /** Keys that always stay the game's own: the menu, the cards, the wireless channels, the volume, help, and the browser's. */
-export const FIXED = ['Escape', 'Enter', 'Tab', 'Backquote', 'Slash', 'F5', 'F11', 'F12', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract'];
+export const FIXED = ['Escape', 'Enter', 'Tab', 'Backquote', 'Slash', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', 'Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract'];
 const RESERVED = new Set([...FIXED, 'ContextMenu', 'PrintScreen', 'ScrollLock', 'Pause', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']);
-const ALLOWED = /^(?:Key[A-Z]|Digit\d|Numpad\d|Numpad(?:Multiply|Divide|Decimal|Enter)|Arrow(?:Up|Down|Left|Right)|F(?:[1-4]|6|7|8|9|10)|Space|Shift(?:Left|Right)|Comma|Period|Semicolon|Quote|Bracket(?:Left|Right)|Backslash|Insert|Home|End|Page(?:Up|Down)|CapsLock)$/;
+const ALLOWED = /^(?:Key[A-Z]|Digit\d|Numpad\d|Numpad(?:Multiply|Divide|Decimal|Enter)|Arrow(?:Up|Down|Left|Right)|Space|Shift(?:Left|Right)|Comma|Period|Semicolon|Quote|Bracket(?:Left|Right)|Backslash|Insert|Home|End|Page(?:Up|Down)|CapsLock)$/;
 /** Whether a key is one of the game's own. */
 export const reserved = (code) => RESERVED.has(code);
 /** Whether a key may be bound to an action. */
@@ -192,6 +192,30 @@ export function set(action, index, code) {
   if (at < arr.length) arr[at] = code;
   else arr.push(code);
   write(action, arr.filter((c, i) => i === slot || c !== code));
+  rebuild();
+  save();
+  notify();
+  return { ok: true, swapped, old: old ?? null };
+}
+/** Gives an action one key and no other: the old alternates are dropped. A key that belonged to another action swaps with this action's old main key. */
+export function bind(action, code) {
+  if (!BY_ID.has(action)) return { ok: false, why: 'action' };
+  if (!valid(code)) return { ok: false, why: reserved(code) ? 'reserved' : 'invalid' };
+  const was = codes(action);
+  if (same(was, [code])) return { ok: true, same: true };
+  const old = was[0];
+  let swapped = null;
+  for (const other of ACTIONS) {
+    if (other.id === action) continue;
+    const theirs = codes(other.id), j = theirs.indexOf(code);
+    if (j < 0) continue;
+    swapped = other.id;
+    if (old !== undefined && old !== code) theirs.splice(j, 1, old);
+    else theirs.splice(j, 1);
+    write(other.id, theirs.filter((c, i) => theirs.indexOf(c) === i));
+    break;
+  }
+  write(action, [code]);
   rebuild();
   save();
   notify();

@@ -30,7 +30,7 @@ test('Delete and Backspace take every key away from an action', () => {
 
 test('a key of the game, a browser combination, or something that is no key is refused, and the action keeps its own', () => {
   fresh();
-  for (const e of [{ code: 'Tab', key: 'Tab' }, { code: 'Enter', key: 'Enter' }, { code: 'Slash', key: '/' }, { code: 'KeyI', key: 'i', ctrlKey: true }, { code: 'KeyJ', key: 'j', metaKey: true }]) {
+  for (const e of [{ code: 'Tab', key: 'Tab' }, { code: 'Enter', key: 'Enter' }, { code: 'Slash', key: '/' }, { code: 'F1', key: 'F1' }, { code: 'F6', key: 'F6' }, { code: 'F12', key: 'F12' }, { code: 'KeyI', key: 'i', ctrlKey: true }, { code: 'KeyJ', key: 'j', metaKey: true }, { code: 'KeyK', key: 'k', altKey: true }]) {
     const res = captureKey('horn', e);
     assert.deepEqual([res.kind, res.why], ['reject', 'reserved'], e.code);
     assert.match(captureMessage(res), /είναι δεσμευμένο για το παιχνίδι/);
@@ -43,13 +43,34 @@ test('a key of the game, a browser combination, or something that is no key is r
 
 test('a new key is put on the action, and says so', () => {
   fresh();
-  const res = captureKey('horn', { code: 'F6', key: 'F6' });
+  const res = captureKey('horn', { code: 'KeyI', key: 'i' });
   assert.deepEqual([res.kind, res.swapped, res.old], ['set', null, 'KeyH']);
-  assert.deepEqual(H.codes('horn'), ['F6']);
-  assert.equal(captureMessage(res), 'Το «Κόρνα» είναι τώρα F6.');
-  assert.equal(captureMessage(captureKey('horn', { code: 'F6', key: 'F6' })), '', 'the key it already has says nothing');
+  assert.deepEqual(H.codes('horn'), ['KeyI']);
+  assert.equal(captureMessage(res), 'Το «Κόρνα» είναι τώρα I.');
+  assert.equal(captureMessage(captureKey('horn', { code: 'KeyI', key: 'i' })), '', 'the key it already has says nothing');
   fresh();
   assert.equal(captureMessage(captureKey('horn', { code: 'ShiftLeft', key: 'Shift' })), 'Το «Κόρνα» είναι τώρα Shift. Το H πήγε στο «Χειρόφρενο».');
+});
+
+test('choosing a key for a row replaces all of its keys, dropping old alternates', () => {
+  fresh();
+  const gas = captureKey('gas', { code: 'KeyI', key: 'i' });
+  assert.deepEqual([gas.kind, gas.swapped, gas.old], ['set', null, 'KeyW']);
+  assert.deepEqual(H.codes('gas'), ['KeyI']);
+  assert.equal(H.actionOf('ArrowUp'), null, 'the alternate no longer drives');
+  assert.equal(captureMessage(gas), 'Το «Γκάζι» είναι τώρα I.');
+  fresh();
+  const shift = captureKey('handbrake', { code: 'ShiftLeft', key: 'Shift' });
+  assert.equal(shift.kind, 'set');
+  assert.deepEqual(H.codes('handbrake'), ['ShiftLeft']);
+  assert.equal(H.actionOf('ShiftRight'), null, 'the other shift no longer brakes');
+  fresh();
+  const conflict = captureKey('gas', { code: 'KeyC', key: 'c' });
+  assert.deepEqual([conflict.kind, conflict.swapped, conflict.old], ['set', 'airTalk', 'KeyW']);
+  assert.deepEqual(H.codes('gas'), ['KeyC']);
+  assert.deepEqual(H.codes('airTalk'), ['KeyW']);
+  assert.equal(H.actionOf('ArrowUp'), null);
+  assert.equal(captureMessage(conflict), 'Το «Γκάζι» είναι τώρα C. Το W πήγε στο «Ασύρματος: μιλάτε».');
 });
 
 test('a key that another action had swaps with it, and the page says where the old one went', () => {

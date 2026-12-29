@@ -203,6 +203,8 @@ body:not(.touch) .playing:has(> .air .ways:not([hidden])) > .toast { bottom: 132
 @keyframes on-air { to { transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .menu .ear-to button::before { animation: none !important; } }
 `;
+/** Whether a dialog, a sheet, the teleport or a strike is over the street, so the keys belong to it. The teleport keeps aria-modal even while hidden. */
+const modal = () => !!document.querySelector?.('.teleport.on, [aria-modal="true"]:not(.teleport)');
 const FRESH = 16000; // milliseconds that the button stands out for somebody new
 const ANEW = 5; // seconds in which whoever has refused the rules can press again to read them
 const LATELY = 180_000; // milliseconds: what is not read by then is about nothing any more
@@ -442,11 +444,12 @@ export default class Wireless {
     this.life = new AbortController();
     const listen = (what, f, on = window) => on.addEventListener(what, f, { signal: this.life.signal });
     listen('keydown', (ev) => {
-      if (ev.repeat || capturing || ev.target.closest?.('input, textarea') || !seat.started) return;
+      if (ev.repeat || capturing || ev.metaKey || ev.ctrlKey || ev.altKey || !seat.started || ev.target?.isContentEditable || ev.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (this.g.hud?.card || this.g.map?.open || modal()) return;
       const act = actionOf(ev.code, ev.isTrusted === false);
       if (act === 'airTalk') this.press();
       if (act === 'airToggle') this.turn(!this.on); // beside K, which does the same for the passenger's voice. On X, where it was, the indicator is
-      if (ev.code === 'Tab' && !this.ways.hidden && !ev.altKey && !this.g.hud.card && !this.g.map.open && !document.querySelector('[aria-modal=true]')) ev.preventDefault(), this.ways.disabled || this.go(); // beside the hand that drives. Where there is only one channel, or a sheet is open, it goes from button to button as everywhere
+      if (ev.code === 'Tab' && !this.ways.hidden && !ev.altKey && !this.g.hud?.card && !this.g.map?.open && !modal()) ev.preventDefault(), this.ways.disabled || this.go(); // beside the hand that drives. Where there is only one channel, or a sheet is open, it goes from button to button as everywhere
     });
     listen('keyup', (ev) => actionOf(ev.code, ev.isTrusted === false) === 'airTalk' && this.release());
     window.addEventListener('keydown', (ev) => (this.sign || seat.door.chosen) && ev.stopImmediatePropagation(), { signal: this.life.signal, capture: true }); // while the sign or the rules are there no key does anything in the game

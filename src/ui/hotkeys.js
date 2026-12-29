@@ -1,6 +1,6 @@
 // The page where one changes the keys of the keyboard: choose what an action does, press the key wanted.
 // Esc leaves it as it was, Delete takes the key away, and a key that another action has swaps with it.
-import { ACTIONS, GROUPS, codes, keyName, label, resetAll, set, setCapturing, subscribe, unbind } from '../game/hotkeys.js';
+import { ACTIONS, GROUPS, bind, codes, keyName, label, resetAll, setCapturing, subscribe, unbind } from '../game/hotkeys.js';
 import { el } from './bits.js';
 
 /** What one key pressed while the page waits for one does. */
@@ -12,7 +12,7 @@ export function captureKey(action, { key, code, repeat, ctrlKey, metaKey, altKey
     return { kind: 'unbind', action };
   }
   if (ctrlKey || metaKey || altKey) return { kind: 'reject', action, why: 'reserved', code };
-  const done = set(action, 0, code);
+  const done = bind(action, code);
   return done.ok ? { kind: 'set', action, code, ...done } : { kind: 'reject', action, why: done.why, code };
 }
 /** What the page says under the keys after one was pressed. */
