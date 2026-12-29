@@ -160,10 +160,10 @@ export async function dropCode(f: FormData) {
 
 // What can be done to a player, from any page (app/admin/(in)/player.tsx), which asks for itself anew afterwards. term: for how long, or null to take it back.
 const player = (id: unknown) => typeof id === 'string' && /^[\w-]{1,60}$/.test(id);
-export async function silence(id: string, term: Term | null): Promise<Told> {
+export async function silence(id: string, term: Term | null, protect = false): Promise<Told> {
   await requireAdmin();
   if (!player(id) || !(term === null || isTerm(term))) return { error: GONE };
-  return await setQuiet(id, term ? until(term) : 0), null;
+  return await setQuiet(id, term ? until(term) : 0, protect === true), null;
 }
 export async function ban(id: string, term: Term | null): Promise<Told> {
   await requireAdmin();

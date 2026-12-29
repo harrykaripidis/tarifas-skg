@@ -142,7 +142,8 @@ export class City {
     await breathe();
     await this.addTerrain(new Uint8Array(cover), this.grid, CENTRE);
     if (WEST) await this.addTerrain(new Uint8Array(cover, CENTRE.nx * CENTRE.nz), this.grid.subarray(CENTRE.nx * CENTRE.nz), WEST);
-    if (CITY.sea) {
+    if (CITY.river) await this.flood(new Uint8Array(cover), []);
+    else if (CITY.sea) {
       const boats = await get('boats.json', 'json');
       await this.flood(new Uint8Array(cover), boats);
       this.coast.boats = new Boats(this.scene, this.m, boats);
@@ -351,7 +352,7 @@ export class City {
 
   // ---------------------------------------------------------------- far scenery
   async addTerrain(cover, grid, { x0, z0, nx, nz }, part) {
-    const n = nx * nz, wet = part === 'south' || CITY.sea, other = part === 'south' ? central : part ? (x, z) => !dytika(x, z) && x < CENTRE.x0 : null; // other: where another sheet has the ground
+    const n = nx * nz, wet = part === 'south' || CITY.sea || CITY.river, other = part === 'south' ? central : part ? (x, z) => !dytika(x, z) && x < CENTRE.x0 : null; // other: where another sheet has the ground
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 8: 0x8c7f66, 9: 0x7a7a52, [OPEN_SEA]: 0xa79c86 };
     const c = new THREE.Color();

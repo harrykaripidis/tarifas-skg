@@ -6,7 +6,7 @@ import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } fr
 import { KINDS, SPANS } from '@/lib/kinds';
 import type { Pass, Player } from '@/lib/player';
 import { FIRST, SIGNS } from '@/src/cities/signs.js';
-import { EVER, EXTREME, MINOR, TERMS, type Term, until } from '@/lib/terms';
+import { EVER, EXTREME, MINOR, TERMS, type Term, shelter, sheltered, until } from '@/lib/terms';
 import { NAME } from '@/src/game/fine.js';
 import { GIVES, called } from '@/src/game/bought.js';
 import { ban, bringBack, expel, givePass, giveThings, silence } from '../actions';
@@ -18,7 +18,7 @@ import { Way } from './wireless/way';
 
 type Asked = { id?: string; licence?: number | null; city?: string; sought?: boolean }; // sought: somebody typed it, so there may never have been such a player
 const OPEN = 'player', EVERY = 10_000; // milliseconds between two looks at somebody whose card is open
-const when = (t: number) => at(t, { day: 'numeric', month: 'short', ...CLOCK }), ends = (t: number) => (t === MINOR ? 'για πάντα, επειδή είπε ότι είναι παιδί' : t === EXTREME ? 'για πάντα, για εξτρεμισμό' : t >= EVER ? 'για πάντα' : `ως ${when(t)}`), date = (t: number) => at(t, { day: 'numeric', month: 'short' });
+const when = (t: number) => at(t, { day: 'numeric', month: 'short', ...CLOCK }), ends = (t: number): string => (sheltered(t) ? `${ends(Math.floor(t))}, για προστασία` : t === MINOR ? 'για πάντα, επειδή είπε ότι είναι παιδί' : t === EXTREME ? 'για πάντα, για εξτρεμισμό' : t >= EVER ? 'για πάντα' : `ως ${when(t)}`), date = (t: number) => at(t, { day: 'numeric', month: 'short' });
 /** Euros that came or went, with their sign. */
 const signed = (v: number) => (Math.abs(v) < 0.005 ? 0 : v).toLocaleString('el', { style: 'currency', currency: 'EUR', signDisplay: 'exceptZero' });
 /** So long, in the largest of minutes, hours and days that says it. */
@@ -56,15 +56,15 @@ const failed = (e: unknown) => (gone(e) ? 'Δεν έγινε: βγήκε νέα 
 type Done = { id: string; licence?: number | null; quiet?: number; banned?: number; cab?: string[] | null; pass?: boolean; only?: 'quiet' | 'banned'; done?: () => void };
 export const Acts = (p: Done) => <Buttons key={p.id} {...p} />;
 function Buttons({ id, licence, cab, pass, only, done, ...said }: Done) {
-  const edits = useEdits(), router = useRouter(), [asks, ask] = useState<Task | null>(null), [over, set] = useState<{ quiet?: number; banned?: number; out?: boolean }>({}), [wrong, tell] = useState(''), [gives, pick] = useState<string[] | null>(null), [gave, thank] = useState(false), [spans, choose] = useState(false), [ok, say] = useState('');
+  const edits = useEdits(), router = useRouter(), [asks, ask] = useState<Task | null>(null), [over, set] = useState<{ quiet?: number; banned?: number; out?: boolean }>({}), [kid, guard] = useState(false), [wrong, tell] = useState(''), [gives, pick] = useState<string[] | null>(null), [gave, thank] = useState(false), [spans, choose] = useState(false), [ok, say] = useState('');
   const server = `${said.quiet || 0} ${said.banned || 0} ${licence}`, [was, see] = useState(server);
   if (was !== server) see(server), set({}); // it knows by now, and better
   const quiet = over.quiet ?? said.quiet ?? 0, banned = over.banned ?? said.banned ?? 0, drives = !!licence && !over.out && !banned;
   /** Shows it at once, and takes it back if it did not work. */
   async function act(task: Task, term: Term | null) {
     const before = over;
-    ask(null), tell(''), set({ ...over, ...(task === 'out' ? { out: true } : { [task]: term ? until(term) : 0 }) });
-    const r = await (task === 'quiet' ? silence(id, term) : task === 'banned' ? ban(id, term) : expel(id)).catch((e) => ({ error: failed(e) }));
+    ask(null), tell(''), set({ ...over, ...(task === 'out' ? { out: true } : { [task]: term ? (task === 'quiet' && kid ? shelter(until(term)) : until(term)) : 0 }) });
+    const r = await (task === 'quiet' ? silence(id, term, kid) : task === 'banned' ? ban(id, term) : expel(id)).catch((e) => ({ error: failed(e) }));
     if (r?.error) return set(before), tell(r.error);
     router.refresh();
     done?.();
@@ -92,6 +92,7 @@ function Buttons({ id, licence, cab, pass, only, done, ...said }: Done) {
           <legend>{ASK[asks]}</legend>
           {asks === 'out' ? <button type="button" className="plain danger" onClick={() => act('out', null)}>Πάρτε την άδεια</button>
             : (Object.keys(TERMS) as Term[]).map((t, i) => <button key={t} type="button" className="plain danger" autoFocus={!i} onClick={() => act(asks, t)}>{TERMS[t]}</button>)}
+          {asks === 'quiet' && <label title="Διαβάζει ότι δεν είναι τιμωρία. Δεν μετράει για προειδοποίηση, και το πάσο μένει"><input type="checkbox" checked={kid} onChange={(e) => guard(e.target.checked)} /> Για προστασία, ίσως είναι παιδί</label>}
           <button type="button" className="plain" autoFocus={asks === 'out'} onClick={() => ask(null)}>Άκυρο</button>
         </fieldset>
       ) : spans ? (
@@ -107,7 +108,7 @@ function Buttons({ id, licence, cab, pass, only, done, ...said }: Done) {
         </fieldset>
       ) : (
         <div className="act">
-          {only !== 'banned' && (quiet ? <button type="button" className="plain" onClick={() => act('quiet', null)}>Να ξαναμιλάει</button> : <button type="button" className="plain" onClick={() => ask('quiet')}>Κόψτε τον ασύρματο</button>)}
+          {only !== 'banned' && (quiet ? <button type="button" className="plain" onClick={() => act('quiet', null)}>Να ξαναμιλάει</button> : <button type="button" className="plain" onClick={() => (guard(false), ask('quiet'))}>Κόψτε τον ασύρματο</button>)}
           {only !== 'quiet' && (banned ? <button type="button" className="plain" onClick={() => act('banned', null)}>Να ξαναμπαίνει</button> : <button type="button" className="plain danger" onClick={() => ask('banned')}>Αποκλείστε</button>)}
           {!only && drives && <button type="button" className="plain" onClick={() => ask('out')}>Πάρτε την άδεια</button>}
           {!only && pass === false && !banned && <button type="button" className="plain" onClick={() => (say(''), choose(true))}>Χαρίστε πάσο</button>}
@@ -250,12 +251,12 @@ function Before({ id, done }: { id: string; done: () => void }) {
 /** One of their passes: what it is, what it left, since when and until when, and how much of its time is still to come. Its own hours begin when those before it are over (lib/hours.ts), so what is left of a month can be two. */
 function Owned({ c, all, now }: { c: Pass; all: Pass[]; now: number }) {
   const good = c.is === 'good' && c.until !== null, first = good ? all.filter((o) => o.is === 'good' && o.until! < c.until!) : [], what = [c.kind === 'paid' ? cents(c.cents / 100) + (c.is !== 'gone' && c.back > 0 ? `, πήρε πίσω ${cents(c.back / 100)}` : '') : KINDS[c.kind], c.fine ? NAME : c.skip ? 'Μόνο χωρίς ουρά' : c.kind === 'paid' && 'Απλό', SPANS[c.hours as keyof typeof SPANS] || `${c.hours} ώρες`].filter(Boolean).join(' · ');
-  const is = c.is === 'gone' ? (c.kind === 'paid' ? 'τα χρήματα γύρισαν πίσω' : 'τον πήρατε πίσω') : c.is === 'new' ? 'δεν έχει χρησιμοποιηθεί' : good ? `ως ${when(c.until!)}` : `έληξε ${when(c.until!)}`;
+  const is = c.is === 'gone' ? (c.kind === 'paid' ? 'τα χρήματα γύρισαν πίσω' : 'τον πήρατε πίσω') : c.is === 'new' ? 'δεν έχει χρησιμοποιηθεί' : c.waits ? `αρχίζει με την πρώτη κουβέντα, αλλιώς λήγει ${when(c.until!)}` : good ? `ως ${when(c.until!)}` : `έληξε ${when(c.until!)}`;
   return (
     <li className={good ? undefined : 'off'}>
       <b>{what}</b>{Math.abs(c.profit) >= 0.005 && <i className={c.profit < 0 ? 'minus' : undefined}>{signed(c.profit)}</i>}
       <small>{c.kind === 'paid' ? 'αγορά ' : c.name ? `${c.name}, ` : ''}{when(c.at)} · {is}{c.untold && c.is === 'good' && ' · δεν το έχει διαβάσει ακόμα'}{c.said > 0 && ` · ${many(c.said, 'απάντηση', 'απαντήσεις')}, κόστος ${cents(c.cost)}`}</small>
-      {good && <><Gauge part={(c.until! - now) / (c.hours * 3600e3)} /><small>Μένουν {lasts(c.until! - now)}{first.length > 0 && `, μαζί με ${lasts(Math.max(...first.map((o) => o.until!)) - now)} από ${first.length > 1 ? 'τα προηγούμενα πάσα' : 'το προηγούμενο πάσο'}`}.</small></>}
+      {good && !c.waits && <><Gauge part={(c.until! - now) / (c.hours * 3600e3)} /><small>Μένουν {lasts(c.until! - now)}{first.length > 0 && `, μαζί με ${lasts(Math.max(...first.map((o) => o.until!)) - now)} από ${first.length > 1 ? 'τα προηγούμενα πάσα' : 'το προηγούμενο πάσο'}`}.</small></>}
     </li>
   );
 }

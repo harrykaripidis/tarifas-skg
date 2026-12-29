@@ -51,7 +51,7 @@ export class Better {
       this.bought &&= on;
       this.on = on;
     } catch (e) {
-      console.warn('[cab]', e.message);
+      this.g.record?.fault('cab', `finer: ${e.message}`);
       this.later = performance.now() + AGAIN;
     }
     this.busy = false;

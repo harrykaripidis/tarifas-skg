@@ -75,8 +75,9 @@ const tasted = (kind: Kind, as: Free) => (kind in POTS[as] ? POTS[as][kind as ke
 /** Where the answers of one pass are counted. day: when it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are counted by the day. once: but not those of one that friends have brought (lib/friends.ts): it is for a day or a few, and what it costs is known. */
 export type Pot = { id: string; day: string; free: boolean; once?: true };
 /** Somebody with a pass, or with several (lib/hours.ts). id, code: of the one that stands for all of them. until: when the last of them is over. fine: until when they have the extras of the finer one, or 0. free: nobody paid for any of them. pots: one for each, in the order in which they are good. at: when the books said so.
+    rider: all they have is what a passenger has left them. waits: and its hours begin with their first word (lib/hours.ts).
     talk: until when passengers answer, if that is not for all of it: 0 with nothing but codes that only lead past the queue. Those have no pot. */
-export type Paid = { id: string; code: string | null; until: number; talk?: number; fine?: number; free: boolean; pots: Pot[]; at: number };
+export type Paid = { id: string; code: string | null; until: number; talk?: number; fine?: number; free: boolean; rider?: true; waits?: true; pots: Pot[]; at: number };
 /** What a pass is good for, in shares of one player for a day: one that was paid for 20 altogether, a free one 10 every day, and one that friends have brought 10 altogether. Whoever has one can always play, so nobody is meant to get there:
     3000 answers are a whole day of talking without a break. It is for a program that talks, or a pass that is passed around. What is counted is what they had, so a change here is for the passes that were sold before it as well. */
 const share = (kind: Kind, free: boolean) => LIMITS[kind][0] * (free ? 10 : 20);

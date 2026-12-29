@@ -5,10 +5,14 @@ import { CHUNK, X0, Z0 } from '../../tools/geo.mjs';
 import { WORKSHOP } from '../game/stations.js';
 import { here } from './grounds.js';
 import { type } from './letters.js';
+import { shapes } from './sites.js';
 import { free, near, planned } from './station.js';
 
 const KERB = 0.14, WIDE = 6.4, DEEP = 6, HIGH = 3.1, BAND = 0.78, OUT = 0.34; // metres: the room, the band over it and how far that comes out
-const POST = { u: 3.95, back: 0.78, y: 3.72, r: 0.62, thick: 0.07 }; // the sign at the kerb: metres along the street from the middle, from the kerb, how high its middle is, and its size
+const POST = { u: 3.95, back: 0.78 }; // the pole at the kerb: metres along the street from the middle, and from the kerb
+const SIGN = { back: 0.34, y: 5.7, hw: 0.8, hh: 2, thick: 0.1 }; // what hangs on it: how far its middle is from the kerb, clear of balconies, how high, over buses and vans, half as wide and high as it is, and half of how thick. Drivers asked each other where the garages are while they drove past (29 Dec 2026)
+const HERE = { y: 2.9, hw: 0.7, hh: 0.4, thick: 0.05 }; // and the board below it, which says where to stop
+const BAY = { long: 4.6, from: 0.18, to: 2.6 }; // the place for the cab, painted on the street: half as long as it is, and from where to where from the kerb. Inside what beside() in stations.js takes for being there
 const { yellow: YELLOW, black: BLACK } = WORKSHOP, hex = (c) => `#${c.toString(16)}`, GOLD = hex(YELLOW), INK = hex(BLACK);
 const GREEN = 0x4d7a5c, WALL = 0xd5d3c8, FLOOR = 0x7b7a75, STEEL = 0xa9adaf, BLUE = 0x2456a0, RED = 0xb3201f, TYRE = 0x101113, GLASS = 0x222c33, SLATS = 0x9a9fa1;
 const UP = [0, 1, 0];
@@ -21,22 +25,47 @@ export function workshops(list = []) {
   const tend = (c) => { for (const s of near(all, c.ox, c.oz)) free(c, s); };
   const walls = (i, j) => own(i, j).flatMap((s) => { const [u, v] = foot(s), p = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => s.at(u + a * 0.08, v + b * 0.08)); return p.map((a, k) => [...a, ...p[(k + 1) % 4]]); });
 
-  /** The post of the sign, two lines from the shutter to the kerb between which nobody parks, and what whoever walks past goes round. */
-  function build(P, i, j, H) {
-    const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, spots = [];
+  /** What is seen from as far as the houses are: the pole, and the sign without what is on it. */
+  function draw(i, j, H, fine, quad) {
     for (const s of own(i, j)) {
-      const c = Math.cos(s.a), n = Math.sin(s.a), at = (u, v, up) => { const [x, z] = s.at(u, v); return [x - ox, H(x, z) + KERB + up, z - oz]; }, [u, v] = foot(s), { y, r } = POST;
-      P.box(at(u, v, -0.1), [c, n], [-n, c], 0.045, 0.045, y - r + 0.1, 0, BLACK), P.box(at(u, v, 0), [c, n], [-n, c], 0.09, 0.09, 0.5, 0, YELLOW);
+      const [u, v] = foot(s), [x, z] = s.at(u, v), { box } = shapes(x, H(x, z) + KERB, z, s.a, quad), m = SIGN.back - POST.back, { y, hw, hh, thick } = SIGN;
+      box(-0.06, 0.06, -0.06, 0.06, -0.1, y - hh, BLACK), box(-thick, thick, m - hw, m + hw, y - hh, y + hh, YELLOW);
+    }
+  }
+  /** Where the cab goes: yellow all over, a black line round it, and an arrow to the door. */
+  function bay(P, s, at) {
+    const { long, from, to } = BAY, v = (d) => -s.kerb - d, flat = (u0, u1, d0, d1, up, col) => P.quad(at(u0, v(d0), up), at(u1, v(d0), up), at(u1, v(d1), up), at(u0, v(d1), up), UP, 0, col), LINE = 0.14, IN = 0.12;
+    const n = 6, w = (2 * long) / n, mid = (from + to) / 2;
+    for (let k = 0; k < n; k++) {
+      const a = k * w - long, b = a + w;
+      flat(a, b, from, mid, 0.02, YELLOW), flat(a, b, mid, to, 0.02, YELLOW); // in pieces, as the street is not flat
+      for (const d of [from + IN, to - IN - LINE]) flat(a + (k ? 0 : IN), b - (k < n - 1 ? 0 : IN), d, d + LINE, 0.03, BLACK);
+    }
+    for (const u of [-long + IN, long - IN - LINE]) flat(u, u + LINE, from + IN, to - IN, 0.03, BLACK);
+    flat(-0.2, 0.2, mid, to - 0.45, 0.03, BLACK);
+    P.quad(at(-0.02, v(from + 0.45), 0.03), at(0.02, v(from + 0.45), 0.03), at(0.75, v(mid), 0.03), at(-0.75, v(mid), 0.03), UP, 0, BLACK);
+  }
+  /** The foot of the sign, two lines from the shutter to the kerb between which nobody parks, and what whoever walks past goes round. */
+  function build(P, i, j, H) {
+    const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK, spots = [], glows = [];
+    for (const s of own(i, j)) {
+      const c = Math.cos(s.a), n = Math.sin(s.a), at = (u, v, up) => { const [x, z] = s.at(u, v); return [x - ox, H(x, z) + KERB + up, z - oz]; }, on = (u, v, up) => { const [x, z] = s.at(u, v); return [x - ox, H(x, z) + up, z - oz]; }, [u, v] = foot(s);
+      P.box(at(u, v, 0), [c, n], [-n, c], 0.09, 0.09, 0.5, 0, YELLOW), P.box(at(u, v, HERE.y - HERE.hh), [c, n], [-n, c], HERE.thick, HERE.hw, 2 * HERE.hh, 0, BLACK);
+      bay(P, s, on), glows.push(...on(1.5, -s.kerb - 1.2, 0), 4.2, 4.6, 3.6, 1.3);
       for (const e of [-1, 1]) for (let a = -s.kerb + 0.16, k = 0; a < s.back - 0.2; a += 0.6, k++) { const b = Math.min(a + 0.6, s.back - 0.05), w = 0.07; P.quad(at(e * 2.75 - w, b, 0.015), at(e * 2.75 + w, b, 0.015), at(e * 2.75 + w, a, 0.015), at(e * 2.75 - w, a, 0.015), UP, 0, k % 2 ? BLACK : YELLOW); }
       spots.push(...s.at(u, v), 0.4, ...s.at(-2.7, s.back - 0.45), 0.55);
     }
-    return { glows: [], spots };
+    return { glows, spots };
   }
   /** What is on it, for whoever comes up the street and for whoever comes down. */
   function boards(i, j, H) {
-    return own(i, j).map((s) => { const [x, z] = s.at(...foot(s)); return { key: 'garage post', w: 160, h: 160, draw: (g) => badge(g, 160), x: x - X0 - i * CHUNK, y: H(x, z) + KERB + POST.y, z: z - Z0 - j * CHUNK, r: [-Math.sin(s.a), Math.cos(s.a)], hw: POST.r, hh: POST.r, lit: 0.85, gap: POST.thick }; });
+    return own(i, j).flatMap((s) => {
+      const [u, v] = foot(s), y = H(...s.at(u, v)) + KERB, r = [-Math.sin(s.a), Math.cos(s.a)];
+      const put = (key, w, h, draw, back, { y: up, hw, hh, thick }, lit) => { const [x, z] = s.at(u, back - s.kerb); return { key, w, h, draw, x: x - X0 - i * CHUNK, y: y + up, z: z - Z0 - j * CHUNK, r, hw, hh, lit, gap: thick + 0.012 }; };
+      return [put('garage post', 160, 400, (g) => column(g, 160, 400), SIGN.back, SIGN, 0.95), put('garage here', 196, 112, (g) => stop(g, 196, 112), POST.back, HERE, 0.8)];
+    });
   }
-  return { tend, walls, rooms, build, boards };
+  return { tend, walls, rooms, draw, build, boards };
 }
 
 /** Its lamps: two under the ceiling, and what falls out onto the pavement. */
@@ -139,8 +168,21 @@ function band(g, w, h) {
   g.textAlign = 'center', g.font = type('fat', h * 0.82), g.fillText(WORKSHOP.name, w / 2, h * 0.76, w * 0.6);
   for (const x of [w * 0.1, w * 0.9]) spanner(g, x - h * 0.55, h * -0.1, h * 1.1, GOLD);
 }
-function badge(g, w) {
-  g.fillStyle = INK, g.fillRect(0, 0, w, w), g.fillStyle = GOLD, g.beginPath(), g.arc(w / 2, w / 2, w * 0.44, 0, 7), g.fill(), spanner(g, -w * 0.02, -w * 0.02, w * 1.04, INK);
+/** The tall sign: the spanner in its disc, and the name under it, letter by letter. */
+function column(g, w, h) {
+  g.fillStyle = GOLD, g.fillRect(0, 0, w, h);
+  g.fillStyle = INK, g.beginPath(), g.arc(w / 2, w * 0.5, w * 0.42, 0, 7), g.fill(), spanner(g, w * 0.02, w * 0.02, w * 0.96, GOLD);
+  const from = w * 0.93, step = (h - from - w * 0.08) / WORKSHOP.name.length;
+  g.textAlign = 'center', g.fillStyle = INK, g.font = type('fat', step * 1.15);
+  [...WORKSHOP.name].forEach((t, k) => g.fillText(t, w / 2, from + step * (k + 0.88), w * 0.7));
+}
+/** What newcomers do not know: that one only has to stop. */
+function stop(g, w, h) {
+  g.fillStyle = GOLD, g.fillRect(0, 0, w, h), g.fillStyle = INK, g.textAlign = 'center';
+  g.font = type('tight', h * 0.36), g.fillText('ΣΤΑΜΑΤΗΣΤΕ', w / 2, h * 0.42, w * 0.92);
+  g.font = type('tight', h * 0.42), g.fillText('ΕΔΩ', w * 0.42, h * 0.88, w * 0.5);
+  const x = w * 0.72, y = h * 0.54, a = h * 0.17;
+  g.fillRect(x - a * 0.35, y, a * 0.7, h * 0.18), g.beginPath(), g.moveTo(x - a, y + h * 0.16), g.lineTo(x + a, y + h * 0.16), g.lineTo(x, y + h * 0.36), g.closePath(), g.fill();
 }
 /** A board with an outline for every tool, and those that nobody has borrowed. */
 function tools(g, w, h) {

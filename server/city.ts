@@ -4,7 +4,7 @@ import { type Driver, EDGE, type Fill, type Handover, type Place, type Trip } fr
 import { DEFAULTS, FREE, holds, type Mode, type Settings } from '../lib/settings';
 import type { Kind, Spoken } from '../lib/moderate';
 import type { Circle } from '../lib/mates';
-import { EVER, EXTREME, MINOR } from '../lib/terms';
+import { EVER, EXTREME, MINOR, sheltered } from '../lib/terms';
 import type { News } from '../lib/updates';
 import { type Eta, etas } from './eta';
 import { type Around, type AtRank, type Mark, Reports, type What, atRank } from './reports';
@@ -25,6 +25,7 @@ export const T = {
   patience: 300 * S, // the same while nobody is
   kept: 1800 * S, // the place of whoever has missed their turn. Until 28 Dec 2026 they were last again, after two hours in the queue
   lost: 60 * S, // a licence is kept this long after the connection drops
+  again: 240 * S, // the same if the page has said that it is about to load once more, for other graphics or a newer version: on a slow phone that can take longer than a minute, and until 29 Dec 2026 somebody from the queue had the cab by then
   nap: 600 * S, // and a place in the queue this long: a phone that sleeps hangs up. After a minute the others do not count it any more
   blink: 10 * S, // an offer to somebody who is gone, when somebody else wants it
   tunnel: 600 * S, // the same for somebody who has paid ...
@@ -103,7 +104,7 @@ export type ToPlayer =
   | { t: 'busy'; mum?: number } // somebody else does. mum: not that, but they have held the key again and again with nothing to hear, and may speak in so many seconds. A page from before 27 Dec 2026 says that somebody else speaks
   | { t: 'mine'; ears: number; fine?: true } // to an admin who has asked for it: speak, so many hear you. fine: as above
   | { t: 'said'; licence: Voice; now: number } // only to who watches from /admin: what this one has just said is in the transcript, if there was a word in it
-  | { t: 'quiet'; secs: number; mutes?: true; ai?: true; kind?: Kind; twice?: true; pack?: true; press?: true; young?: true; extreme?: true; who?: string; next?: number; soon?: number; within?: number; again?: true; later?: true }; // off the air for so long. mutes: ENOUGH others have muted you. kind: for what they have just said, or for a second insult (twice), or with others against one driver (pack), or because they do not let go of one whom they court (press), and the next time it is so many seconds, or so many (soon) if that is right after they are back, as it was now (again). young: they have said that they are a child. extreme: they have spoken for Golden Dawn, Kasidiaris or the Nazis, and it is for good. later: they are new, and wait because of somebody else (`waits`). None of these: they press the key again, and it was for one of them (ai), or an admin
+  | { t: 'quiet'; secs: number; mutes?: true; ai?: true; kind?: Kind; twice?: true; pack?: true; press?: true; young?: true; guard?: true; extreme?: true; who?: string; next?: number; soon?: number; within?: number; again?: true; later?: true }; // off the air for so long. mutes: ENOUGH others have muted you. kind: for what they have just said, or for a second insult (twice), or with others against one driver (pack), or because they do not let go of one whom they court (press), and the next time it is so many seconds, or so many (soon) if that is right after they are back, as it was now (again). young: they have said that they are a child. extreme: they have spoken for Golden Dawn, Kasidiaris or the Nazis, and it is for good. later: they are new, and wait because of somebody else (`waits`). None of these: they press the key again, and it was for one of them (ai), or an admin
 
 /** What somebody has paid for: until when they are in at once and never out, and which payment it was, or the one that stands for all of them (lib/hours.ts). fine: until when their cab is a finer one. bought: with money, at least one of what they have, and not only as a present, a prize or from us. at: when the books said so, or 0. */
 export type Bought = { until: number; which: string; fine?: number; bought?: true; at?: number };
@@ -132,6 +133,7 @@ type Person = {
   offered: number; hurry: number; // when the offer was made, and since when somebody else wants it
   started: number; touched: number; warned: number;
   lost: number; // when the connection dropped, or 0
+  again: number; // when their page has said that it loads once more, or 0
   paying: boolean; // has gone to pay
   busy: number; // since when they have been at the till on our own page, or 0. They are on the line meanwhile, and would not see that their turn has come
   at: Spot | null; atTime: number; jumps: number; bumped: number; gaze?: number; // gaze: where they have turned to look
@@ -322,7 +324,7 @@ export class City {
     if (old) {
       if (old.state === 'drive' && old.lost && old.lost === this.moved) this.came?.ms.push(now - this.moved);
       this.over(id); // it was another page of theirs that spoke, and this one knows nothing of it
-      Object.assign(old, { paid, paying: false, busy: 0, lost: 0, two: false, three: false, told: '', ears: -1, there: -1, elders: -1, marks: '', ticketAt: 0, stands, top, mates, garage, fits: false, first, line: '', board: '', circle: '' });
+      Object.assign(old, { paid, paying: false, busy: 0, lost: 0, again: 0, two: false, three: false, told: '', ears: -1, there: -1, elders: -1, marks: '', ticketAt: 0, stands, top, mates, garage, fits: false, first, line: '', board: '', circle: '' });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
       const p = { ...this.person(id), paid, stands, top, mates, garage, first }, missed = this.missed.get(id);
@@ -345,7 +347,7 @@ export class City {
   /** Somebody new. */
   private person(id: string): Person {
     const now = this.io.now();
-    return { id, state: 'wait', hope: null, channel: 1, two: false, three: false, vain: -TURN.vain, gave: false, radio: false, muted: new Set(), spoke: 0, late: 0, mum: 0, ears: -1, there: -1, elders: -1, only: undefined, marks: '', paid: null, first: false, paying: false, busy: 0, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, trip: null, told: '', of: 0, ticketAt: 0, stands: false, line: '', top: false, mates: false, circle: '', garage: false, fit: '', shown: '', fitted: 0, fits: false, board: '', says: null };
+    return { id, state: 'wait', hope: null, channel: 1, two: false, three: false, vain: -TURN.vain, gave: false, radio: false, muted: new Set(), spoke: 0, late: 0, mum: 0, ears: -1, there: -1, elders: -1, only: undefined, marks: '', paid: null, first: false, paying: false, busy: 0, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, again: 0, at: null, atTime: 0, jumps: 0, bumped: 0, trip: null, told: '', of: 0, ticketAt: 0, stands: false, line: '', top: false, mates: false, circle: '', garage: false, fit: '', shown: '', fitted: 0, fits: false, board: '', says: null };
   }
   /** After a restart people come back with what they had, signed by us. They have as long for it as if there had been none: ten minutes for a place in the queue, one for a licence,
       which after the first moments may be somebody else's. Each ticket is good once, or it would be a way past the queue. */
@@ -385,6 +387,11 @@ export class City {
   lost(id: string) {
     const p = this.people.get(id);
     if (p && !p.lost) (p.lost = this.io.now()), this.over(id), this.settle();
+  }
+  /** The page is about to load once more, and comes back. It says so right before that: if the line holds for longer it has not. */
+  again(id: string) {
+    const p = this.people.get(id);
+    if (p) p.again = this.io.now();
   }
   alive(id: string) {
     const p = this.people.get(id);
@@ -540,7 +547,7 @@ export class City {
   /** Once a second. */
   tick() {
     const now = this.io.now();
-    for (const p of [...this.people.values()]) if (p.lost && now - p.lost > (this.vip(p) ? T.tunnel : p.paying ? T.till : p.state === 'wait' ? T.nap : T.lost)) this.people.delete(p.id);
+    for (const p of [...this.people.values()]) if (p.lost && now - p.lost > (this.vip(p) ? T.tunnel : p.paying ? T.till : p.state === 'wait' ? T.nap : p.again && p.lost - p.again < T.blink ? T.again : T.lost)) this.people.delete(p.id);
     for (const [id, { until }] of this.missed) if (until <= now) this.missed.delete(id);
     // they are first in line again when they come back
     for (const p of this.all('offer')) if (p.lost && p.hurry && now - p.lost > T.blink) Object.assign(p, { state: 'wait', licence: 0, spawn: null, told: '', ticketAt: 0 });
@@ -762,7 +769,7 @@ export class City {
     if (!p?.radio || p.state !== 'drive' || this.by(id) || this.asks.has(id)) return;
     if (!waited) this.turns(); // whoever has waited for long enough was here first
     const { muted, until } = this.off(id);
-    if (until > now) return this.io.send(id, { t: 'quiet', secs: Math.ceil((until - now) / S), ...(until === MINOR ? { young: true, who: id.slice(0, 8) } : until === EXTREME ? { extreme: true, ai: true, who: id.slice(0, 8) } : until === muted ? { mutes: true } : Math.abs(until - (this.ai.get(id) || 0)) < T.hush && { ai: true }) });
+    if (until > now) return this.io.send(id, { t: 'quiet', secs: Math.ceil((until - now) / S), ...(sheltered(until) ? { guard: true, who: id.slice(0, 8) } : until === MINOR ? { young: true, who: id.slice(0, 8) } : until === EXTREME ? { extreme: true, ai: true, who: id.slice(0, 8) } : until === muted ? { mutes: true } : Math.abs(until - (this.ai.get(id) || 0)) < T.hush && { ai: true }) });
     if (this.only(p)) return this.io.send(id, this.set(id)), this.io.send(id, { t: 'busy' }); // the page knows and does not ask, unless it was changed a moment ago, or it is an older one: to that somebody else is speaking
     const later = (this.waits.get(id) || 0) - now;
     if (later > 0) return this.io.send(id, { t: 'quiet', secs: Math.ceil(later / S), later: true });
@@ -878,6 +885,7 @@ export class City {
   /** An admin has taken somebody off it, or something else that stands in the settings: the others read that as well. But a strike stands there too, and then struck() says so and why. */
   silenced(id: string, until: number) {
     const now = this.io.now(), was = this.cutOff.get(id);
+    if (sheltered(until)) return void (this.cutOff.delete(id), this.people.get(id)?.state === 'drive' && this.io.send(id, { t: 'quiet', secs: Math.ceil((until - now) / S), guard: true, who: id.slice(0, 8) })); // nobody else hears of it, and they read why at once
     if (this.people.get(id)?.state !== 'drive' || until === MINOR || until === EXTREME || (was?.kind && now - was.at < T.settle) || Math.abs(until - (this.ai.get(id) || 0)) < T.cuts) return;
     this.cutOff.set(id, { until, at: now });
   }

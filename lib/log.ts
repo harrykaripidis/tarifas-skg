@@ -132,14 +132,14 @@ export async function* shifts(days: number, after?: string, minutes?: number) {
 /** Pages that were opened and no shift was started, by a number each has, which says where to go on. */
 export async function* visits(days: number, after?: string): AsyncGenerator<[visit: string, { at: Date; notes: Note[] }]> {
   const d = await db(), alone = notExists(d.select({ one: sql`1` }).from(sessions).where(eq(sessions.visit, logs.visit)));
-  for (let last = after; ; ) {
-    const page = await d.selectDistinct({ visit: logs.visit }).from(logs).where(and(gte(logs.createdAt, since(days)), alone, last ? gt(logs.visit, last) : undefined)).orderBy(asc(logs.visit)).limit(PAGE * 5);
-    if (!page.length) break;
+  // Asked once and not for every page: it reads all notes of these days, and a file of them asked it once a second, which on 29 December 2026 took a third of the machine
+  const all = await d.selectDistinct({ visit: logs.visit }).from(logs).where(and(gte(logs.createdAt, since(days)), alone, after ? gt(logs.visit, after) : undefined)).orderBy(asc(logs.visit));
+  for (let n = 0; n < all.length; n += PAGE * 5) {
+    const page = all.slice(n, n + PAGE * 5);
     const notes = await d.select().from(logs).where(inArray(logs.visit, page.map((v) => v.visit))).orderBy(asc(logs.createdAt));
     for (const { visit } of page) {
       const mine = notes.filter((l) => l.visit === visit);
-      yield [visit, { at: mine[0].createdAt, notes: mine.flatMap((l) => l.items) }];
+      if (mine.length) yield [visit, { at: mine[0].createdAt, notes: mine.flatMap((l) => l.items) }]; // none: deleted meanwhile, by whoever switched the notes off
     }
-    last = page.at(-1)!.visit;
   }
 }

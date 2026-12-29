@@ -6,7 +6,7 @@ import { holds, LAST, MOST } from '../lib/settings';
 
 const FULL = holds(1); // as many as a city with few licences holds
 import type { Spoken } from '../lib/moderate';
-import { EVER, EXTREME, MINOR } from '../lib/terms';
+import { EVER, EXTREME, MINOR, shelter } from '../lib/terms';
 import { SPAWNS, spawn } from './spawns';
 import { FLAG as PALM } from '../src/actors/others.js';
 import { BASE, TAPED } from '../src/game/wire.js';
@@ -172,6 +172,23 @@ test('a lost connection keeps its place for a minute', () => {
   assert.equal(c.last('b', 'wait')?.place, 1);
   c.city.lost('c'), c.wait(62);
   assert.equal(c.state('b'), 'offer');
+});
+test('a page that says it loads once more keeps its cab for four minutes, and only that time', () => {
+  const c = open(1);
+  c.drive('a'), c.city.join('b');
+  c.city.again('a'), c.city.lost('a'), c.wait(230);
+  assert.deepEqual([c.state('a'), c.state('b')], ['drive', 'wait']);
+  c.city.join('a'), assert.equal(c.last('a', 'back')?.licence, 1);
+  c.city.lost('a'), c.wait(62);
+  assert.deepEqual([c.state('a'), c.state('b')], [undefined, 'offer'], 'the next time it is a lost line like any other');
+  const d = open(1);
+  d.drive('a'), d.city.join('b');
+  d.city.again('a'), d.city.lost('a'), d.wait(242);
+  assert.equal(d.state('b'), 'offer', 'nobody holds a cab for ever');
+  const e = open(1);
+  e.drive('a'), e.city.join('b');
+  e.city.again('a'), e.wait(20), e.city.lost('a'), e.wait(62);
+  assert.equal(e.state('b'), 'offer', 'it did not load after all');
 });
 test('a phone that sleeps keeps its place in the queue for ten minutes, and nobody waits for it', () => {
   const c = open(1);
@@ -1038,6 +1055,8 @@ test('whoever presses the key while the AI has them off the air hears that it wa
   assert.deepEqual(why(c), { t: 'quiet', secs: 86400 });
   c.city.change({ ...rules, quiet: { a: MINOR } });
   assert.deepEqual(why(c), { t: 'quiet', secs: Math.ceil((MINOR - from - 60_000) / 1000), young: true, who: 'a' }, 'who has said that they are a child sees the kind sign again, with where to write');
+  c.city.change({ ...rules, quiet: { a: shelter(from + 86460_000) } });
+  assert.deepEqual(why(c), { t: 'quiet', secs: 86401, guard: true, who: 'a' }, 'and whom an admin protects reads that');
   c.city.change({ ...rules, quiet: { a: EXTREME } });
   assert.deepEqual(why(c), { t: 'quiet', secs: Math.ceil((EXTREME - from - 60_000) / 1000), extreme: true, ai: true, who: 'a' }, 'and who is gone for extremism reads that');
   const { ai, ...older } = c.city.save();
@@ -1082,8 +1101,8 @@ test('of whom an admin takes off the radio the others read as well, and of a str
   assert.deepEqual(told(), [{ n: 1, secs: 86_400 }]);
   wait(61), quiet('c', t + 3_600_000), c.city.struck('c', 3600, 'hate'), quiet('c', t + 3_600_000), wait(70), wait(70);
   assert.deepEqual(told(), [{ n: 1, secs: 3600, kind: 'hate' }]);
-  quiet('a', t + 2 * day), quiet('a', 0), quiet('d', t + day), quiet('c', MINOR), wait(70);
-  assert.deepEqual(told(), [], 'taken back, somebody who does not drive, a child');
+  quiet('a', t + 2 * day), quiet('a', 0), quiet('d', t + day), quiet('c', MINOR), quiet('b', shelter(t + day)), wait(70);
+  assert.deepEqual(told(), [], 'taken back, somebody who does not drive, a child, and one who may be');
 });
 test('an admin takes one driver off the air, or all of them, at once', () => {
   const c = radio();

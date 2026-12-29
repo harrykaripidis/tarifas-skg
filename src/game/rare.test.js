@@ -268,18 +268,18 @@ test('one of them leaves a pass for two hours: only who gets it hears of it, and
   const told = async (is) => {
     const r = arrive(cab({ met: NAMES.filter((n) => n !== id) }).with(id));
     r.f.g.hud.onPaid = async () => ((r.paid = true), { paid: { until: Date.now() + 2 * 3600e3 } });
-    r.f.g.hud.toast = (text) => (r.toast = text);
+    r.f.g.updates = { tell: (what) => (r.told = what) };
     assert.ok(!comes(r), 'not on the same day, whatever the server says');
     r.f.hush = 0;
     await r.ends[0][2](is && { gift: is });
     return r;
   };
   const made = await told('made');
-  assert.match(made.toast, /πάσο ως .+ στ(η|ις) \d+:\d\d\./, 'and until when');
+  assert.match(made.told.title, /2 ώρες πάσο.+επόμενο πελάτη/);
   assert.deepEqual([made.said.at(-1), made.paid, made.note('gift'), comes(made)], [gift, true, [{ is: 'made' }], false]);
   for (const is of ['had', 'off', 'late', 'no', undefined]) {
     const r = await told(is);
-    assert.deepEqual([r.said.includes(gift), r.paid, comes(r)], [false, undefined, false], is);
+    assert.deepEqual([r.said.includes(gift), r.paid, r.told, comes(r)], [false, undefined, undefined, false], is);
   }
   const has = await told('has');
   assert.ok(!has.said.includes(gift) && comes(has));

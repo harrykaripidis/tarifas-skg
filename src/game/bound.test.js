@@ -93,3 +93,17 @@ test('whoever drives hears where to: nobody asks for a place that is not recorde
   }
   assert.ok(Object.keys(counts).length === 4 && Object.values(counts).every((n) => n > 15), JSON.stringify(counts));
 });
+
+test('a place that is settled on only after others were considered has its street here', async () => {
+  const { Host } = await import('./host.js');
+  for (let k = 0; k < 40; k++) {
+    const f = cab(0);
+    Object.assign(f.g.car, { x: -1027, z: -2305 }), (f.g.record = { tutorial: 'on' }), (f.host = new Host(f, null));
+    let n = 0;
+    f.strays = () => (n++ ? 9000 : 5000); // none is right, and the first is the least wrong
+    await f.expect(p);
+    assert.ok(f.bound.to, 'they know where to');
+    assert.equal(nav.edges[f.bound.to.e.i], f.bound.to.e);
+    assert.ok(f.ways.plan(f.g.car, f.bound.to), 'and there is a way');
+  }
+});

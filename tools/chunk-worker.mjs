@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import ClipperLib from 'clipper-lib';
 import { PLACE } from './cities/index.mjs';
+import { strolled } from './strolled.mjs';
 import * as G from './geo.mjs';
 import { CLOSED, ctDifference, ctIntersection, ctUnion, offset, op, OPEN, orient, ribbons, SC, slice, toC, tree, triangles } from './clip.mjs';
 import { decksOf, onGround } from './decks.mjs';
@@ -608,6 +609,7 @@ function build(c) {
             }
           }
         }
+        if (flag === 2 && strolled(mx, mz, nx, nz) && !inB(mx + nx * 2.5, mz + nz * 2.5, b)) (flag = 1), (on = { cls: 3 });
         // fronts across a square or a wide pavement, with nothing in between
         if (flag === 2 && l > 3) {
           for (const s of rh.query(mx - 22, mz - 22, mx + 22, mz + 22)) {

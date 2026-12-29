@@ -65,14 +65,24 @@ test('the offer comes after the first ride, says what is missing, and makes room
   await a.fetch();
   assert.deepEqual([a.offer.hidden, a.legend.hidden, a.legend.children.map((b) => b.dataset.kind)], [true, false, ['coffee', 'kiosk']], 'and only what there is in this city');
 });
-test('the list says what the sign of a garage means, and that is no button', async () => {
-  const { a, map } = shown({ has: true });
-  map.garages = () => [{ x: 5, z: 5 }];
-  await a.fetch();
-  const key = a.legend.children.at(-1);
-  assert.match(key.innerHTML, /Γκαράζ/);
-  assert.deepEqual([key.onclick, key.dataset.kind, a.legend.children.length], [undefined, undefined, 3]);
-  a.pick('kiosk'), assert.equal(key['aria-pressed'], undefined);
+const some = (...at) => () => at.map(([x, z]) => ({ x, z }));
+test('garages and ranks are buttons for everybody, before one pays for the shops and after', async () => {
+  const { a, map } = shown({}), kinds = () => a.legend.children.map((b) => b.dataset.kind);
+  assert.equal(a.legend.hidden, true, 'nothing to pick');
+  Object.assign(map, { garages: some([5, 5]), ranks: some([9, 9]) }), a.show();
+  assert.deepEqual([a.legend.hidden, a.offer.hidden, kinds()], [false, false, ['garage', 'rank']]);
+  map.here = {}, a.show(), assert.equal(a.legend.hidden, true, 'not on the first page of a shift');
+  const all = shown({ has: true });
+  Object.assign(all.map, { garages: some([5, 5]) }), await all.a.fetch();
+  assert.deepEqual(all.a.legend.children.map((b) => b.dataset.kind), ['garage', 'coffee', 'kiosk']);
+});
+test('whoever picks the garages sees all of them, and no shop with them', async () => {
+  const { a, map } = shown({ has: true }), at = [[-4000, 100], [3000, -2000], [500, 6000]];
+  map.garages = some(...at), await a.fetch();
+  a.legend.children[0].onclick({ detail: 1 });
+  assert.equal(a.only, 'garage');
+  for (const [x, z] of at) assert.ok(Math.abs(x - map.view.x) * map.view.k <= 200 && Math.abs(z - map.view.z) * map.view.k <= 300);
+  a.draw(new Proxy({}, { get: () => assert.fail('a shop') }), map.view, [400, 600], { words: [], posts: [] });
 });
 test('whoever has it with the pass sees it at once, picks a kind, and gets all of them back', async () => {
   const { a, map } = shown({ has: true }), [coffee, kiosk] = (await a.fetch(), a.legend.children), press = (b) => b.onclick({ detail: 1 });

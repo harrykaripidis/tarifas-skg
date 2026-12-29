@@ -650,6 +650,13 @@ test('whoever has said that they are a child reads kind words, and the wireless 
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: real });
   }
 });
+test('whom an admin protects reads that it is no punishment, for how long, and where to write', () => {
+  const signs = [], shut = [], w = Object.assign(Object.create(Wireless.prototype), { g: {}, agreed: true, drop() {}, scold: (...sign) => signs.push(sign), choose: (on) => shut.push(on), tune: (on) => shut.push(on) });
+  w.hear({ t: 'quiet', secs: 86400, guard: true, who: '1a2b3c4d' }), w.hear({ t: 'quiet', secs: 70 * 365 * 86400, guard: true, who: '1a2b3c4d' });
+  const [[text, head, kind, , judge], [ever]] = signs;
+  assert.match(text, /για 24 ώρες\..*ποτέ σε αγνώστους πού μένετε\..*hello@tarifas\.cab με τον κωδικό 1a2b3c4d\.$/), assert.match(ever, /οριστικά\./), assert.match(judge, /^Δεν είναι τιμωρία/);
+  assert.doesNotMatch(text + head + judge, /παιδί|ανήλικ|Λόγος|προειδοποίηση|AI/), assert.deepEqual([kind, w.agreed, shut], [true, false, [false, false, false, false]]);
+});
 test('who has swapped contacts for the first time reads that it is not allowed, and that they may go on speaking', () => {
   const signs = [], w = Object.assign(Object.create(Wireless.prototype), { scold: (...sign) => signs.push(sign) });
   w.swap(3600);

@@ -11,6 +11,7 @@ import { type Letter, button, carry, mails, para, sheet } from './letters';
 import { revoke, sells } from './pay';
 import { settled } from './settings';
 import { SITE } from './site';
+import { sheltered } from './terms';
 import { why } from './why';
 
 const CALM = 5 * 60_000; // before the first letter: whoever has pressed the wrong button takes it back by then, and nobody is frightened
@@ -101,7 +102,7 @@ export async function look(o: With = {}) {
   const { quiet, banned } = await settled(), may = all.some((a) => !a.row.told && !a.back) ? await allowed(o.at) : null; // no letter promises money that we cannot send
   if (may === false) await call(`rights/${new Date(now).toISOString().slice(0, 10)}`, 'Οι αυτόματες επιστροφές δεν μπορούν να γίνουν', 'Το κλειδί της Stripe δεν έχει δικαίωμα για επιστροφές. Δώστε του δικαίωμα εγγραφής στα Refunds, στη σελίδα API keys της Stripe. Ως τότε κανένας παίκτης δεν παίρνει email, και τίποτα δεν χάνεται.', o);
   for (const it of all) try {
-    const { row, player, back } = it, until = Math.max((player && quiet[player]) || 0, (player && banned[player]) || 0);
+    const { row, player, back } = it, off = (player && quiet[player]) || 0, until = Math.max(sheltered(off) ? 0 : off, (player && banned[player]) || 0);
     if (back) await set(row, { state: 'done' }); // somebody has given it back by hand meanwhile
     else if (until < +row.least) (await set(row, { state: 'kept' })) && row.told && (await write('stays', it, o)); // taken back, or made shorter
     else if (!row.told) {

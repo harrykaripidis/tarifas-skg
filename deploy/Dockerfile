@@ -28,6 +28,9 @@ RUN node tools/pack.mjs thessaloniki/map
 FROM pack AS patra
 COPY public/patra/map public/patra/map
 RUN node tools/pack.mjs patra/map
+FROM pack AS larissa
+COPY public/larissa/map public/larissa/map
+RUN node tools/pack.mjs larissa/map
 
 # The packages depend on what package.json says about them, and not on its scripts, which change more often
 FROM node AS wanted
@@ -46,10 +49,11 @@ COPY --link --from=dytika /app/public public
 COPY --link --from=cars /app/public public
 COPY --link --from=thessaloniki /app/public public
 COPY --link --from=patra /app/public public
+COPY --link --from=larissa /app/public public
 # and so does everything big. What the passengers say is by far the largest part of the rest, and seldom changes
 COPY --link public/voices public/voices
 COPY --link public/spoken public/spoken
-COPY --link --exclude=map --exclude=levels --exclude=south --exclude=dytika --exclude=cars --exclude=thessaloniki/map --exclude=patra/map --exclude=voices --exclude=spoken public public
+COPY --link --exclude=map --exclude=levels --exclude=south --exclude=dytika --exclude=cars --exclude=thessaloniki/map --exclude=patra/map --exclude=larissa/map --exclude=voices --exclude=spoken public public
 COPY --exclude=public . .
 # the pieces of the map that a page loads. They depend on the code as well, so they are cut every time
 RUN node tools/pieces.mjs all && node tools/pack.mjs pieces && node tools/pack.mjs towns

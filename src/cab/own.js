@@ -5,17 +5,22 @@ import { garage } from '../game/garage.js';
 
 const SEEN = { tree: 'trinkets', magnet: 'trinkets', dog: 'trinkets', nuts: 'trinkets', potato: 'trinkets', leopard: 'dress', fringe: 'dress', doily: 'dress', lights: 'dress' }; // and which file has it
 const AGAIN = 20e3; // milliseconds until it asks once more for what did not arrive
+const LONG = 30e3; // and for how long nothing else is fetched meanwhile: a connection can go silent for minutes, and an import() on it says nothing
+const TELL = 75e3; // after so long without what they have paid for a driver hears that a fresh page has it
 
 export class Own {
   constructor(game, view, load = () => import('./trinkets.js'), guide = () => import('./gps.js'), food = () => import('./souvlaki.js'), sweet = () => import('./bougatsa.js'), wear = () => import('./dress.js'), line = () => import('./trim.js')) {
-    Object.assign(this, { g: game, view, load, guide, food, sweet, wear, line, better: null, trim: null, lined: 'stock stock false', trinkets: null, dress: null, gps: null, pita: null, pie: null, busy: false, later: 0 });
+    Object.assign(this, { g: game, view, load, guide, food, sweet, wear, line, better: null, trim: null, lined: 'stock stock false', trinkets: null, dress: null, gps: null, pita: null, pie: null, busy: false, later: {}, missed: {}, told: false });
   }
   update(dt, playing) {
     const { car } = this.g, has = bought.seen;
     car.brakes = has.has('brakes');
     car.tyres = has.has('tyres');
-    const { trinkets, dress } = this, missing = Object.keys(SEEN).find((id) => has.has(id) && !this[SEEN[id]]?.made[id]) || (has.has('gps') && !this.gps && 'gps') || (bought.smells && !this.pita && 'pita') || (bought.sugary && !this.pie && 'pie');
-    if (missing && !this.busy && performance.now() > this.later) void this.fetch(missing);
+    const { trinkets, dress } = this;
+    for (const id in SEEN) if (has.has(id) && !this[SEEN[id]]?.made[id]) this.lacks(id, playing);
+    if (has.has('gps') && !this.gps) this.lacks('gps', playing);
+    if (bought.smells && !this.pita) this.lacks('pita', playing);
+    if (bought.sugary && !this.pie) this.lacks('pie', playing);
     trinkets?.update(dt, car, has);
     dress?.update(dt, car, has);
     this.upholster();
@@ -31,7 +36,15 @@ export class Own {
     if (want === this.lined) return;
     if (this.trim) this.trim.show({ seats, dash }, finer), (this.lined = want);
     else if (seats === 'stock' && dash === 'stock') this.lined = want;
-    else if (!this.busy && performance.now() > this.later) void this.fetch('trim');
+    else this.lacks('trim');
+  }
+  /** Something of theirs is not there yet: it is fetched, one at a time. What did not come waits by itself, and holds up nothing else. */
+  lacks(id, playing) {
+    const now = performance.now();
+    if (!this.busy && now > (this.later[id] ?? -1)) void this.fetch(id);
+    if (!playing || this.told || now - (this.missed[id] ??= now) < TELL) return;
+    this.told = true;
+    this.g.hud?.toast('Κάτι που έχετε αγοράσει δεν φόρτωσε. Ανανεώστε τη σελίδα: ό,τι έχετε πληρώσει σας μένει.', 10);
   }
   /** The driver presses the GPS: off, and on again. False when there is none. */
   press() {
@@ -53,27 +66,40 @@ export class Own {
   }
   async fetch(id) {
     this.busy = true;
+    let t;
+    const failed = (e) => { this.g.record?.fault('cab', `${id}: ${e?.message || e}`), (this.later[id] = performance.now() + AGAIN); };
+    const work = this.bring(id), slow = new Promise((go) => { t = setTimeout(go, LONG, true); });
+    this.later[id] = Infinity; // nobody asks for the same twice at once: there would be two of it
     try {
-      if (id === 'gps') {
-        const [{ Device }, { BANS }] = await Promise.all([this.guide(), ROADS.bans()]), gps = new Device(this.g, this.view, BANS);
-        await gps.make();
-        this.gps = gps;
-      } else if (id === 'trim') {
-        this.trim = new (await this.line()).Trim(this.g.cabin);
-      } else if (id === 'pita' || id === 'pie') {
-        const { cabin } = this.g, Kind = id === 'pie' ? (await this.sweet()).Pie : (await this.food()).Pita, it = new Kind(this.g, this.view, cabin.crosser.fingers);
-        await it.make();
-        cabin.eaters.push((this[id] = it));
-      } else {
-        const { cabin } = this.g;
-        if (SEEN[id] === 'dress') this.dress ??= new (await this.wear()).Dress(cabin, this.view);
-        else this.trinkets ??= new (await this.load()).Trinkets(cabin, this.view);
-        await this[SEEN[id]].make(id);
-      }
+      if (await Promise.race([work, slow])) this.g.record?.fault('cab', `${id}: not here after ${LONG / 1000} s`), work.catch(failed);
     } catch (e) {
-      console.warn('[cab]', e.message);
-      this.later = performance.now() + AGAIN;
+      failed(e);
     }
+    clearTimeout(t);
     this.busy = false;
+  }
+  async bring(id) {
+    if (id === 'gps') {
+      const [{ Device }, { BANS }] = await Promise.all([this.guide(), ROADS.bans()]), gps = new Device(this.g, this.view, BANS);
+      await gps.make();
+      this.gps = gps;
+    } else if (id === 'trim') {
+      this.trim = new (await this.line()).Trim(this.g.cabin);
+    } else if (id === 'pita' || id === 'pie') {
+      const { cabin } = this.g, Kind = id === 'pie' ? (await this.sweet()).Pie : (await this.food()).Pita, it = new Kind(this.g, this.view, cabin.crosser.fingers);
+      await it.make();
+      cabin.eaters.push((this[id] = it));
+    } else {
+      const { cabin } = this.g;
+      if (SEEN[id] === 'dress') {
+        const { Dress } = await this.wear();
+        this.dress ??= new Dress(cabin, this.view); // only now: two of them may have waited for that file
+      } else {
+        const { Trinkets } = await this.load();
+        this.trinkets ??= new Trinkets(cabin, this.view);
+      }
+      await this[SEEN[id]].make(id);
+    }
+    delete this.later[id], delete this.missed[id];
   }
 }

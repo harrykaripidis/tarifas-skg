@@ -29,6 +29,7 @@ const NEAR = 0.005; // euros: less than that is nothing
 function state(c: Code) {
   if (c.is === 'gone') return c.kind === 'paid' ? 'Τα χρήματα γύρισαν πίσω' : 'Τον πήρατε πίσω';
   if (c.is === 'new') return `Δεν έχει χρησιμοποιηθεί. Ισχύει ${span(c.hours)} από την πρώτη φορά`;
+  if (c.waits) return `Αρχίζει με την πρώτη κουβέντα, αλλιώς λήγει ${time(c.until!)}`;
   return c.is === 'good' ? `Ισχύει ως ${time(c.until!)}` : `Έληξε ${time(c.until!)}`;
 }
 

@@ -328,6 +328,7 @@ function connected(ws: WebSocket, id: string, ip: string) {
     if (here.get(id) !== l) return;
     if (t === 'take') city.take(id);
     else if (t === 'alive') city.alive(id);
+    else if (t === 'again') city.again(id);
     else if (t === 'leave') city.leave(id);
     else if (t === 'pay') city.pay(id, typeof on === 'boolean' ? on : undefined);
     else if (t === 'radio') city.radio(id, on === true, Number.isInteger(rules) && (rules as number) < 1000 ? (rules as number) : undefined, two === true, three === true);

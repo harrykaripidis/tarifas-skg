@@ -1,4 +1,4 @@
-# What the mountains round a city look like, for Athens from Parnitha to Aegina, for Thessaloniki from Kerkini to Olympus: their heights in data/raw/hills.f32 for tools/hills.mjs, what grows in the city
+# What the mountains round a city look like, for Athens from Parnitha to Aegina, for Thessaloniki from Kerkini to Olympus, for Larissa from Olympus to Pelion: their heights in data/raw/hills.f32 for tools/hills.mjs, what grows in the city
 # in data/raw/cover.png for tools/greens.mjs, and the two pictures that src/world/hills.js lays over them. What is of another city than Athens lies in data/raw/<city>/.
 #   pip install numpy scipy pillow rasterio && [CITY_ID=thessaloniki] python tools/fetch-hills.py       a minute, and it needs no key
 # Heights: Terrarium tiles (Mapzen, AWS Open Data), as in fetch-dem.mjs. What grows or stands there: ESA WorldCover 2021, made from the pictures of Sentinel-1 and Sentinel-2
@@ -17,10 +17,13 @@ ROOT, CITY = Path(__file__).parent.parent, os.environ.get('CITY_ID') or 'athens'
 # cover: WorldCover comes in squares of three degrees, which of them, and how much of a picture to take. ground: corner and size of cover.png in squares of ten metres.
 # near, far: from the first on, the land is drawn nearer to the city than it is, so that what is `far` away stands at `half`: a page sees no further than 40 km, and Olympus is at 78.
 # It gets smaller with it, so that from the city it looks as large as it is, and loses what lies behind the curve of the earth. snow: from which height on it lies in winter.
+# river: metres above the sea of the water in the middle of the city, and how much higher it is a kilometre to the east and to the south, as tools/build-map.mjs prints it: a city on a river
+# is measured from that. Its plain lies higher than that everywhere, or the page would take it for the sea (`settle` in src/world/hills-shape.js); the real sea is behind the mountains.
 P = dict(
     athens=dict(half=30000, net=512, lat=37.9755, lon=23.7348, highest=1500, cover=[('N36E021', 21), ('N36E024', 24)], ground=(-11500, -6750, 1675, 2100)),
     thessaloniki=dict(half=38000, net=1024, lat=40.6325, lon=22.9407, highest=3000, cover=[('N39E021', 21), ('N39E024', 24)], ground=(-7250, -6750, 1950, 2575), near=18000, far=95000, snow=1750),
     patra=dict(half=30000, net=512, lat=38.24625, lon=21.73508, highest=2500, cover=[('N36E021', 21)], ground=(-3250, -10500, 950, 1550), snow=1300),
+    larissa=dict(half=38000, net=1024, lat=39.6385, lon=22.4165, highest=3000, cover=[('N39E021', 21)], ground=(-4000, -4500, 750, 950), near=18000, far=68000, snow=1600, river=(68.2, 1.1, 2.2)),
 )[CITY]
 RAW, OUT = ROOT / 'data/raw' / ('' if CITY == 'athens' else CITY), ROOT / f'src/cities/{CITY}/hills'
 HALF, LAT0, LON0, NEAR = P['half'], P['lat'], P['lon'], P.get('near')
@@ -56,6 +59,7 @@ def heights(at):
     """The same on a square net of points of the game, and as high as it looks from the city; and how high it really is."""
     x, z, k = really(*np.meshgrid(at, at))
     h = measured(x, z, 10 if NEAR else 11)
+    if 'river' in P: h = np.maximum(h - P['river'][0] - (P['river'][1] * np.clip(x, -5000, 5000) + P['river'][2] * np.clip(z, -5000, 5000)) / 1000, 2)
     return ((h - np.where(h > 0, np.maximum(x * x + z * z - NEAR ** 2, 0) / 14.8e6, 0)) / k if NEAR else h), h
 
 def kinds(x, z, coarse=1):

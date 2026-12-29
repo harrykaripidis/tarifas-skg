@@ -37,6 +37,7 @@ test('only the part for the time that is left goes back, and never more than was
 });
 test('a letter first, the money a day later, and the pass ends with it', async () => {
   await buys(A, 'a', 5);
+  await silence(A, EVER, true), await after(6 * 60e3), assert.equal((await rows(sql`select 1 from refunds`)).length, 0, 'to protect somebody ends no pass');
   await silence(A, Date.now() + 7 * DAY);
   await after(0);
   assert.deepEqual([letters.length, paid.length], [0, 0], 'whoever pressed the wrong button can still take it back');

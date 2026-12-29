@@ -9,7 +9,7 @@ import { db, rows } from './db';
 import { count } from './guard';
 import type { Tx } from './hours';
 import { settled } from './settings';
-import { MINOR } from './terms';
+import { child as minor } from './terms';
 
 export const LAPSE = 14; // days that a request waits for an answer. After that it counts as a no
 export const DAILY = 10; // how many drivers one can ask in 24 hours
@@ -40,7 +40,7 @@ export async function list(player: string, where: Map<string, Cab> = new Map()):
       where (to_id = ${player} and (state in ('friends', 'blocked') or ${OPEN})) or (from_id = ${player} and state = 'friends') order by coalesce(since, at) desc`),
     rows<{ shy: boolean }>(sql`select shy from players where id = ${player}`),
   ]);
-  const child = (r: Row) => quiet[r.from] === MINOR || quiet[r.to] === MINOR, l = all.filter((r) => r.state !== 'asked' || !child(r));
+  const child = (r: Row) => minor(quiet[r.from]) || minor(quiet[r.to]), l = all.filter((r) => r.state !== 'asked' || !child(r));
   const of = (r: Row) => { const mine = r.from === player, now = r.state === 'friends' && !child(r) && where.get(mine ? r.to : r.from), says = mine ? r.fromSays : r.toSays; return { id: r.id, ...(says && { says }), was: mine ? r.toCab : r.fromCab, met: r.city, ...(now && { now }) }; };
   return {
     asks: l.filter((r) => r.state === 'asked').map((r) => ({ ...of(r), at: r.at })).sort((a, b) => a.at - b.at), // a new one comes last, or it would push the buttons away under a finger
@@ -68,7 +68,7 @@ export async function ask(player: string, cab: number, whom: { id: string; licen
     const both = await rows<Row>(sql`select ${COLS} from mates where (from_id = ${player} and to_id = ${whom.id}) or (from_id = ${whom.id} and to_id = ${player}) for update`, t);
     const theirs = both.find((r) => r.from !== player);
     if (both.some((r) => r.state === 'friends')) return 'friends';
-    if (quiet[whom.id] === MINOR) return 'sent'; // of a child nobody is told when they play
+    if (minor(quiet[whom.id])) return 'sent'; // of a child nobody is told when they play
     if (theirs?.open) return await join(t, theirs), 'joined'; // both have asked
     const before = await rows(sql`select 1 from mates where (from_id = any (${us}::uuid[]) and to_id = any (${themAll}::uuid[]) and state <> 'friends') or (from_id = any (${themAll}::uuid[]) and to_id = any (${us}::uuid[]) and state = 'blocked') limit 1`, t); // under any number of either
     if (before.length) return 'sent'; // once, and never again. Whom they have blocked themselves they may not know by this number: it stays so until they take it back
@@ -98,7 +98,7 @@ export async function answer(player: string, id: string, what: (typeof DOES)[num
     const [r] = await rows<Row>(sql`select ${COLS} from mates where id = ${id}::uuid and (from_id = ${player} or to_id = ${player}) for update`, t);
     if (!r) return false;
     const asked = r.open && r.to === player, friends = r.state === 'friends';
-    if (what === 'yes') return asked && quiet[r.from] !== MINOR && quiet[r.to] !== MINOR && (await join(t, r), true);
+    if (what === 'yes') return asked && !minor(quiet[r.from]) && !minor(quiet[r.to]) && (await join(t, r), true);
     if (what === 'free') return r.state === 'blocked' && r.to === player && (await rows(sql`update mates set state = 'no', to_says = null where id = ${r.id}`, t), true); // one hears them again, and they still do not ask
     if (what === 'no' ? !asked : what === 'drop' ? !friends : !asked && !friends) return false;
     // from now on the line says that the other one may not ask, also if it was this one who had asked once
@@ -135,7 +135,7 @@ export async function circle(here: string[]): Promise<Circle> {
     where (state = 'friends' and from_id = any (${all}::uuid[]) and to_id = any (${all}::uuid[])) or (state = 'blocked' and from_id = any (${every}::uuid[]) and to_id = any (${every}::uuid[])) or (to_id = any (${all}::uuid[]) and ${OPEN})`);
   const blocked = l.filter((r) => r.state === 'blocked').flatMap((r) => (at.get(r.to) || []).flatMap((by) => (at.get(r.from) || []).map((whom) => ({ by, whom }))));
   if (on === 'off') return { friends: [], asks: [], blocked }; // whoever is blocked stays so
-  const known = l.filter((r) => quiet[r.from] !== MINOR && quiet[r.to] !== MINOR); // nobody is told when a child plays, also not who was a friend before we knew
+  const known = l.filter((r) => !minor(quiet[r.from]) && !minor(quiet[r.to])); // nobody is told when a child plays, also not who was a friend before we knew
   return {
     friends: known.filter((r) => r.state === 'friends').flatMap(({ id, from, to, fromCab, toCab, fromSays, toSays, since }) => [{ id, of: from, is: to, was: toCab, since, says: fromSays }, { id, of: to, is: from, was: fromCab, since, says: toSays }]),
     asks: known.filter((r) => r.state === 'asked').map((r) => ({ of: r.to, was: r.fromCab, at: r.at })),

@@ -182,7 +182,7 @@ export function part(v, { i0, j0, nx }) {
 export const ATHENS = 1370736;
 /** The municipalities, without Athens if this is its south: its addresses are in the centre's sheet. */
 export const towns = (raw, stitch) => JSON.parse(fs.readFileSync(path.join(raw, 'boundary.json'), 'utf8')).elements.filter((e) => e.type === 'relation' && e.id !== ATHENS)
-  .map((e) => ({ name: (e.tags.name || '').replace(/^Δήμος /, ''), en: (e.tags['name:en'] || '').replace(/^Municipality of /, ''), rings: stitch(e.members.filter((m) => m.type === 'way' && m.role === 'outer' && m.geometry).map((m) => m.geometry)) }));
+  .map((e) => ({ name: (e.tags.name || '').replace(/^(Δήμος|Δημοτική Ενότητα) /, ''), en: (e.tags['name:en'] || '').replace(/^(Municipality of|Municipal Unit of) | Municipal Unit$/, ''), rings: stitch(e.members.filter((m) => m.type === 'way' && m.role === 'outer' && m.geometry).map((m) => m.geometry)) }));
 
 /** The houses the centre was made with. */
 export const idsOf = (raw) => fs.readdirSync(raw).filter((f) => /^tile_\d_\d\.json$/.test(f)).flatMap((f) => JSON.parse(fs.readFileSync(path.join(raw, f), 'utf8')).elements.filter((e) => e.tags?.building).map((e) => e.type[0] + e.id));

@@ -46,11 +46,11 @@ test('whoever is on one stays there, as long as it answers', () => {
 test('before it is open nobody is sent there, and then everybody without choosing', async () => {
   const me = { at: A, paid: false, friend: null } as const;
   assert.equal(await place(id(1), me), A);
-  assert.deepEqual(await running(), [A, 'thessaloniki', 'patra'], 'this fork keeps every built city open');
-  assert.deepEqual(await opened(), ['thessaloniki', 'patra']);
+  assert.deepEqual(await running(), [A, 'thessaloniki', 'patra', 'larissa'], 'this fork keeps every built city open');
+  assert.deepEqual(await opened(), ['thessaloniki', 'patra', 'larissa']);
   await settle({ open: [B] });
   mock.method(Date, 'now', () => later); // the web looks again every few seconds
-  assert.deepEqual([await running(), await opened()], [[A, 'thessaloniki', 'patra'], ['thessaloniki', 'patra']], 'the page has no other city to show for the second Athens: it is the same one');
+  assert.deepEqual([await running(), await opened()], [[A, 'thessaloniki', 'patra', 'larissa'], ['thessaloniki', 'patra', 'larissa']], 'the page has no other city to show for the second Athens: it is the same one');
   assert.equal(await place(id(1), me), B);
   assert.equal(await place(id(1), { ...me, was: A }), A);
   assert.equal(await place(id(1), { at: 'patra', paid: false, friend: null }), undefined, 'a city with one server');

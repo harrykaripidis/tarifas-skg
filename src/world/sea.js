@@ -9,6 +9,7 @@ import { height, LAMP } from './lights.js';
 import { N, STEEP } from './waves.js';
 import { SMALL } from '../level.js';
 import { X0, Z0, CHUNK, CELL, COAST } from '../../tools/geo.mjs';
+import { CITY } from '#here';
 
 const LAMPS = SMALL ? 8 : 16; // so many street lamps at a time are mirrored
 
@@ -87,7 +88,7 @@ export class Sea {
             all /= max(most, 1e-5); sum /= max(most, 1e-5); float too = max(all, 1.); sky = sky * max(1. - all / too, 0.) + sum / too;
           }` : ''}
           // looked into: the green of the shallows, the blue of the gulf, and the mud of a harbour. A crest lets some light through
-          vec3 deep = mix(vec3(.014, .040, .040), vec3(.007, .040, .068), open), shoal = mix(vec3(.03, .07, .062), vec3(.055, .185, .175), open);
+          vec3 deep = mix(vec3(.014, .040, .040), vec3(.007, .040, .068), open), shoal = mix(vec3(.03, .07, .062), vec3(.055, .185, .175), open);${CITY.river ? ' deep = vec3(.036, .042, .022); shoal = vec3(.062, .066, .036); // a river carries the earth of the plain' : ''}
           float shallow = clamp((smoothstep(.10, .62, shore.g) * .6 + .7 * near * near) * mix(.25, 1., open), 0., 1.);
           vec3 water = mix(deep, shoal, shallow) * (1. + .35 * clamp(high / wind, -1., 2.) * open);
           vec3 dome = mix(horizon, zenith, .5), sum = (uLight * max(uSun.y, 0.) * .9 + 2.2 * mix(dome, vec3(.74, .78, .84) * dot(dome, vec3(.3, .5, .2)), cover)) * RECIPROCAL_PI;
@@ -105,7 +106,7 @@ export class Sea {
           float foam = smoothstep(.72, .98, near + (grit - .5) * .5) * mix(.06, .8, open);
           foam += smoothstep(.45, .92, run) * smoothstep(1., .95, run) * smoothstep(.15, .6, near) * smoothstep(.4, .7, g2.r * .6 + grit * .4 + (run - .8) * .5) * .75 * open;
           foam += smoothstep(2.6, 3.8, high / wind + 2. * (gust - 1.) + 1.2 * cover + (grit - .5) * 1.4) * .5 * open * smoothstep(500., 60., D);
-          col = mix(col, .72 * sum, clamp(foam, 0., .9));
+          col = mix(col, .72 * sum, clamp(foam, 0., .9)${CITY.river ? ' * 0.' : ''});
           gl_FragColor = vec4(col, 1.);
           #include <fog_fragment>
         }`,

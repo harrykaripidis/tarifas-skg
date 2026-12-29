@@ -22,6 +22,7 @@ import { owe } from './owed';
 import { keep, type Change } from './radio';
 import { FIRST, SIGNS } from '../src/cities/signs.js';
 import { MOST, hold, settle, settled, type Mode, type Settings } from './settings';
+import { shelter } from './terms';
 import { heard, trouble } from './spoken';
 import { questions } from './stats';
 import { bill } from './talk/prices';
@@ -159,10 +160,11 @@ export async function change({ radio, ...rest }: { fine?: boolean; radio?: boole
   if (radio !== undefined && radio !== !!(await settled()).radio) set.radio = radio ? Date.now() : 0; // the time says since when: another one, and everybody is asked again
   if (Object.keys(set).length) await settle(set);
 }
-/** Takes one player off the air until then, or with 0 lets them speak again, with no strikes left. */
-export async function silence(who: string, until: number) {
+/** Takes one player off the air until then, or with 0 lets them speak again, with no strikes left. protect: they may be a child. They read kind words, and keep their pass. */
+export async function silence(who: string, until: number, protect = false) {
   if (!until) return pardon(who);
-  await hold('quiet', who, until);
+  await hold('quiet', who, protect ? shelter(until) : until);
+  if (protect) return;
   await owe('quiet', [who], until);
 }
 export { ban } from './bans';

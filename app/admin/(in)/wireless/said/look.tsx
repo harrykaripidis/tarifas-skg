@@ -8,6 +8,16 @@ import { to } from '../to';
 type Asked = Record<string, string | number>;
 const REST = 350; // milliseconds without another letter, and it looks for what is there
 
+let landed = false;
+/** Goes to the line that a link from outside leads to (#here). The lines arrive after the page itself, so the browser has often looked for it too soon. Only when the page has just been opened: from then on Next does it, and whoever loads it again or comes back stays where they were. */
+export function Land() {
+  useEffect(() => {
+    if (!landed && location.hash === '#here' && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'navigate') document.getElementById('here')?.scrollIntoView({ behavior: 'instant' });
+    landed = true;
+  }, []);
+  return null;
+}
+
 /** look: what somebody looks for already. kinds: which lines one can ask for, by what they are called. */
 export function Look({ look, kinds }: { look: Asked; kinds: [key: string, name: string][] }) {
   const router = useRouter(), q = String(look.q || ''), [text, write] = useState(q), asked = useRef(q), [busy, go] = useTransition(), later = useRef<ReturnType<typeof setTimeout>>(undefined);

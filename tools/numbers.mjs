@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import { CHUNK, Hash, X0, Z0 } from './geo.mjs';
 import { chains } from './dividers.mjs';
+import { strolled } from './strolled.mjs';
 import { onStreet } from '../src/game/decks.js';
 import { fronts, nth, square } from '../src/world/numbers.js';
 
@@ -144,6 +145,8 @@ export function numbers(nav, pieces, told = {}) {
       best = cost;
       on = { o, cls: e.cls, s: o.from + ((o.to - o.from) * s) / e.len, side: sign((dx * (w.z - z) - dz * (w.x - x)) * (o.to >= o.from ? 1 : -1)) || 1 };
     }
+    const walk = strolled(w.x, w.z, w.nx, w.nz);
+    if (walk && walk.d - 4 < best) on = { o: { id: `strolled${walk.street}` }, cls: 3, s: walk.s, side: walk.side };
     if (!on) continue;
     const k = on.o.id, key = w.h, street = rows.get(k) ?? rows.set(k, new Map()).get(k), house = street.get(key) ?? street.set(key, { sum: 0, n: 0, left: 0, no: 0, d: NEAR, x: w.x, z: w.z }).get(key);
     (house.sum += on.s), house.n++, (house.left += on.side), (w.house = house), (w.street = k), (w.cls = on.cls);

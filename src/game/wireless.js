@@ -549,7 +549,7 @@ export default class Wireless {
     if (m.t === 'busy') return this.drop(), this.click(0.12), this.seat.only ? this.only() : m.mum ? (this.g.record.use('air held'), hud.toast(`Κρατάτε το κουμπί, αλλά δεν ακούγεται τίποτα. Ξανά σε ${m.mum === 1 ? 'ένα δευτερόλεπτο' : `${m.mum} δευτερόλεπτα`}, για να μιλήσουν και οι άλλοι.`, 5)) : hud.toast(this.channel && this.theirs !== BASE && this.g.fares.done ? 'Μιλάει άλλος. Περιμένετε, ή αλλάξτε κανάλι.' : 'Μιλάει άλλος. Περιμένετε να τελειώσει.', 2.2);
     if (m.t === 'quiet' && this.nudge) this.nudge.shut = performance.now() + m.secs * 1000;
     if (m.t === 'quiet' && m.later) return this.drop(), this.g.record.use('air later'), hud.toast(`Για εσάς ο ασύρματος ανοίγει σε ${long(m.secs)}. Ως τότε ακούτε, αλλά δεν μιλάτε.`, 7); // they have done nothing: somebody else at their address was cut off
-    if (m.t === 'quiet') return this.drop(), m.young ? this.adults(m) : m.extreme ? this.extreme(m) : m.kind ? this.scold(strike(m)) : this.sign || hud.toast(`${m.mutes ? 'Δέκα συνάδελφοι σας έβαλαν σε σίγαση' : m.ai ? 'Το AI σας έκλεισε τον ασύρματο' : 'Ο ασύρματός σας είναι κλειστός'}${m.secs > 366 * 86400 ? '' : ` για ${long(m.secs)}`}. ${m.ai ? 'Δεν σας ανέφερε κανείς. ' : ''}Ακούτε, αλλά δεν μιλάτε.`, 7);
+    if (m.t === 'quiet') return this.drop(), m.guard ? this.shelter(m) : m.young ? this.adults(m) : m.extreme ? this.extreme(m) : m.kind ? this.scold(strike(m)) : this.sign || hud.toast(`${m.mutes ? 'Δέκα συνάδελφοι σας έβαλαν σε σίγαση' : m.ai ? 'Το AI σας έκλεισε τον ασύρματο' : 'Ο ασύρματός σας είναι κλειστός'}${m.secs > 366 * 86400 ? '' : ` για ${long(m.secs)}`}. ${m.ai ? 'Δεν σας ανέφερε κανείς. ' : ''}Ακούτε, αλλά δεν μιλάτε.`, 7);
     if (m.licence === null) {
       if (this.mine) this.drop(true), this.seat.only && this.only(); // it was changed while they spoke
       else if (this.theirs) this.click(0.18, this.left), this.heard();
@@ -586,7 +586,7 @@ export default class Wireless {
     if ((this.fine &&= line.waiting < most)) line.send(finer);
   }
   /** Over most of the screen, until they have put it away. They were driving, and now they see nothing: the cab stands at once, and stays where it is (main.js asks for `sign`). A cab that stands runs into nobody. */
-  scold(text, head = 'Παρακαλώ να μιλάτε όμορφα στους συναδέλφους', kind = false, use = kind ? 'air young' : 'air strike') {
+  scold(text, head = 'Παρακαλώ να μιλάτε όμορφα στους συναδέλφους', kind = false, use = kind ? 'air young' : 'air strike', judge = AI) {
     const { car, record } = this.g;
     record.use(use);
     void this.release();
@@ -595,7 +595,7 @@ export default class Wireless {
     const e = (this.sign = Object.assign(document.createElement('div'), { className: `scold${kind ? ' kind' : ''}`, innerHTML: '<div role="alertdialog" aria-modal="true" aria-labelledby="scold" aria-describedby="scold-judge scold-why"><h2 id="scold"></h2><p class="judge" id="scold-judge"></p><p id="scold-why"></p><button disabled>Εντάξει</button></div>' }));
     const b = e.querySelector('button');
     e.querySelector('h2').textContent = head;
-    e.querySelector('.judge').textContent = AI;
+    e.querySelector('.judge').textContent = judge;
     e.querySelector('.judge + p').textContent = text;
     b.onclick = () => (e.remove(), (this.sign = null));
     document.body.append(e);
@@ -606,6 +606,13 @@ export default class Wireless {
   /** They have said that they are a child (lib/shield.ts). Not a punishment, and it must not read like one. The wireless closes, and opens only for whoever says once more that they are an adult: to hear it, because the city does not let them speak any more, and shows this again if they try. who: what they write to us if it is a mistake, so that we find them. */
   adults({ who }) {
     this.scold(`Καταλάβαμε ότι είστε μικρότεροι. Δεν κάνατε κάτι κακό, και η βάρδια σας συνεχίζεται κανονικά. Στον ασύρματο μιλάνε άγνωστοι μεταξύ τους, γι’ αυτό σας τον κλείσαμε οριστικά. Αν έγινε λάθος, γράψτε μας στο https://github.com/harrykaripidis/tarifas-skg/issues με τον κωδικό ${who}.`, 'Ο ασύρματος είναι για 18 και πάνω', true);
+    this.agreed = false;
+    this.choose(false);
+    this.tune(false);
+  }
+  /** An admin has taken them off it to protect them, because they may be a child. No punishment either, and the wireless closes in the same way. secs: for how long. */
+  shelter({ secs, who }) {
+    this.scold(`Στον ασύρματο μιλάνε άγνωστοι μεταξύ τους, και ίσως είστε μικρότεροι. Γι’ αυτό σας τον κλείσαμε ${secs > 366 * 86400 ? 'οριστικά' : `για ${long(secs)}`}. Η βάρδια σας συνεχίζεται κανονικά. Μη λέτε ποτέ σε αγνώστους πού μένετε. Αν έγινε λάθος, γράψτε μας στο hello@tarifas.cab με τον κωδικό ${who}.`, 'Ο ασύρματος είναι για 18 και πάνω', true, 'air shelter', 'Δεν είναι τιμωρία. Το κάναμε για να σας προστατέψουμε.');
     this.agreed = false;
     this.choose(false);
     this.tune(false);

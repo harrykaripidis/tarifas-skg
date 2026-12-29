@@ -50,7 +50,19 @@ const ELSEWHERE: Record<string, { names: Record<string, string>; streets: Record
     skip: ['Μεγάλο Αμφιθέατρο Πα.Πελ.', 'Μικρό Αμφιθέατρο Πα.Πελ.', "Πτέρυγα Ζ'", 'Κεντρικό κτήριο Πολυτεχνικής Σχολής ΠΑ.ΠΕΛ.', 'Τμήμα Διοίκησης Τουρισμού', 'Τμήμα Διοικητικής Επιστήμης & Τεχνολογίας', 'Τμήμα Νοσηλευτικής', 'Τμήμα Θεατρικών Σπουδών', 'Πρυτανεία, Κτίριο Α', 'Τμήμα Φιλοσοφίας',
       'Τμήμα Αρχιτεκτόνων Μηχανικών', 'Τμήμα Ιστορίας - Αρχαιολογίας', 'Hamlet Student Flats', 'Αρχ. Μουσείο Πατρών', 'Village', 'TrabaΛa', 'Νοσημάτων Θώρακος', 'Moxy Hotel (Patras Marina)', 'Airotel Patras Smart', 'Απόλλωνας'],
   },
+  larissa: {
+    names: {
+      'Hotel Park': 'Ξενοδοχείο Παρκ', 'Hotel Asteras': 'Ξενοδοχείο Αστέρας', 'Dionissos Hotel': 'Ξενοδοχείο Διόνυσος', 'Larissa Imperial Hotel': 'Λάρισα Ιμπέριαλ', 'Ambassadeur': 'Αμπασαντέρ', 'Πανθεον': 'Πάνθεον', 'Διεθνες': 'Διεθνές',
+      'VICTORIA Cinemas': 'Βικτώρια', 'Μουσείο κούκλας Λάρισας': 'Μουσείο Κούκλας', 'Δημοτικό Θέατρο Ο.Υ.Η.Λ.': 'Δημοτικό Θέατρο Ουήλ',
+    },
+    streets: {},
+    kinds: { hotel: [/hotel|ξενοδοχείο|palace/i, 'Ξενοδοχείο'], cinema: [/σινέ/i, 'Σινεμά'] },
+    // a doctor's surgery, and what passengers ask for already as a place that everybody knows
+    skip: ['Παθολογικό ιατρείο', 'Μουσείο Εθνικής Αντίστασης', 'Μουσείο Σιτηρών και Αλεύρων', 'Γενικό Νοσοκομείο Λάρισας', "Β' Αρχαίο Θέατρο Λάρισας", 'Στάδιο Αλκαζάρ'],
+  },
 };
+// without this its passengers would ask for hotels and streets of Athens, and nobody would notice before all of it is recorded
+if (CITY.files && !ELSEWHERE[CITY.id]) throw new Error(`tools/asked.ts knows no names of ${CITY.id}: it needs an entry in ELSEWHERE`);
 const OWN = ELSEWHERE[CITY.id], [NAMED, STREET] = OWN ? [OWN.names, OWN.streets] : [NAMES, STREETS];
 /** Who has said it already, words and voice: with a few more addresses on the map every one after them would fall to another voice, and all of them would have to be recorded again. */
 const HAD = new Map(OWN ? Object.entries(JSON.parse(readFileSync(new URL(`../src/cities/${CITY.id}/asked.json`, import.meta.url), 'utf8'))).flatMap(([who, said]) => Object.keys(said as object).map((text) => [text, who] as const)) : []);

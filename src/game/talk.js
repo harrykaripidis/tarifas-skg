@@ -16,7 +16,8 @@ import { label as keyLabel } from './hotkeys.js';
 import { doubts, sends } from './out.js';
 import { scribe, terms } from './scribe.js';
 import { Ears } from '../ui/ears.js';
-import { euros, fetchPass } from '../ui/pay.js';
+import { euros, fetchPass, till } from '../ui/pay.js';
+import { keeps } from './updates.js';
 import { APP, DEAF, SAFARI, elsewhere, friend, refused, said, tuck } from '../ui/where.js';
 import { ABROAD, ADVICE, ASK, HEARD, HEAVY, LOUD, NODS, OPENERS, OPENERS_EN, PARDON, REACT, isGreek, nodding, worth } from './tales.js';
 import { OWNERS, deal } from './workshop.js';
@@ -78,6 +79,7 @@ const ENOUGH = {
   waits: 'Τα credits μας τελείωσαν. Όσο δεν σας απαντούν, ο χρόνος του πάσου σας δεν μετράει.',
   own: 'Τα κλειδιά σας δεν έχουν άλλα credits.',
   off: 'Το πάσο σας τελείωσε.',
+  rider: 'Το πάσο του Χρήστου τελείωσε.',
 };
 const TASTED = 'Η πρώτη κουβέντα ήταν κερασμένη. Για τις επόμενες υπάρχει το πάσο.';
 const NO_MIC = {
@@ -351,11 +353,12 @@ export class Talk {
   look(keep) {
     this.looked = performance.now();
     return status().then((v) => {
-      const { tasting } = this.can;
+      const { tasting, paid: had } = this.can;
       if (v || !keep) this.can = { ...v, told: this.told, ...(this.got && { got: this.got }) };
       if (v && (tasting || this.f.ride?.host)) this.pour(); // or the server knows only since a moment ago that their first passenger answers them
       if (APP && v?.paid?.code) this.carry(v.paid.code);
       this.g.hud.plain(this.plain);
+      if (had?.waits && v?.paid?.rider && !v.paid.waits) this.g.hud.toast(`Οι 2 ώρες σας άρχισαν: ως ${till(v.paid.until)}.`, 6);
       return this.can;
     });
   }
@@ -533,23 +536,30 @@ export class Talk {
     if (e.message !== 'enough' || !this.on) return;
     if (this.can.tasting) return this.tasted(true);
     this.can = { ...this.can, hear: false, speak: false, quick: false, think: false, plain: true };
-    this.over(e.who);
-    if (e.who === 'off') void this.look(true).then(() => this.offers(AGAIN)); // as long as they had a pass there was none for sale to them
+    const { rider } = this.can.paid || {};
+    this.over(e.who, rider);
+    if (e.who === 'off') void this.look(true).then(() => this.goesOn(rider)); // as long as they had a pass there was none for sale to them
   }
-  over(who) {
+  /** Another pass, for whoever's is over: in the button, and to whoever had only the two hours that a passenger left them also in words. Not a word while none is to be had. */
+  goesOn(rider) {
+    if (this.can.full) return;
+    this.offers(AGAIN);
+    if (rider && this.price) this.g.updates?.tell(keeps(this.price));
+  }
+  over(who, rider) {
     this.g.record.note('enough', who);
     this.leave();
     this.g.hud.plain(true);
-    this.g.hud.toast(`${ENOUGH[who === 'dry' && this.can.paid ? 'waits' : who] || ENOUGH.off} Η βάρδιά σας συνεχίζεται.`, 9);
+    this.g.hud.toast(`${ENOUGH[who === 'dry' && this.can.paid ? 'waits' : who === 'off' && rider ? 'rider' : who] || ENOUGH.off} Η βάρδιά σας συνεχίζεται.`, 9);
   }
   /** The city says that what they have may have changed, in the middle of a shift: most often their pass is over. Whoever is talking finishes first. */
   async changed() {
     if (this.asking) return;
     this.asking = true;
     while (this.busy) await wait(300);
-    const had = this.can.paid && this.can.think, { paid } = await this.look(true); // think: or a passenger who fell silent has told them already
+    const had = this.can.paid && this.can.think, rider = this.can.paid?.rider, { paid } = await this.look(true); // think: or a passenger who fell silent has told them already
     this.asking = false;
-    if (had && !(paid && (paid.talk ?? 1)) && this.plain) this.over('off'), this.offers(AGAIN);
+    if (had && !(paid && (paid.talk ?? 1)) && this.plain) this.over('off', rider), this.goesOn(rider);
   }
 
   // ---- a ride
@@ -560,6 +570,7 @@ export class Talk {
     R.person = { ...who, woman: R.p.woman, facts: [...who.facts].sort(() => Math.random() - 0.5).slice(0, 2) };
     Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: this.tales.length ? 14 + Math.random() * 7 : 11, still: 0, run: 0, shy: 0 });
     this.taste();
+    if (this.can.paid?.waits && this.on && !was && !R.p.guest) this.g.hud.toast('Μιλήστε στον πελάτη: με την πρώτη κουβέντα αρχίζουν οι 2 ώρες που σας άφησε ο Χρήστος.', 9);
     if (was) {
       Object.assign(R, was, { openAt: was.t + 12 });
       if (R.turns) this.g.hud.thirst(this.f.shown(R.worth));
@@ -951,6 +962,7 @@ export class Talk {
     this.abort = null;
     this.state = 'idle';
     this.f.hush = Math.max(this.f.hush, 0.4);
+    if (this.can.paid?.waits && rhythm !== 'alone') void this.look(true); // that was their first word, and now it has begun
   }
   ride(R) {
     const { clock, weather, car, cabin } = this.g, h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60), [k] = this.f.closest(car.x, car.z);

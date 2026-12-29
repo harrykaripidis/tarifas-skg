@@ -884,7 +884,18 @@ export async function makeMaterials(csm) {
               t = textureGrad(tSurf, uvw, gx, gy); m = textureGrad(tSurfMat, uvw, gx, gy);
               vec2 id = floor(q * k * tile + .001); float h = h21(id), sunk = step(.93, h21(id + 31.));
               int laid = vLayer == 1 ? int(vTurn / 12.56637 + .01) : 0; // PAVINGS in streets.js
-              if (laid > 0) {
+              if (laid > 3) { // SLABS in slabs.js
+                float grain = mix(1., dot(t.rgb, vec3(.34)) / .3, laid == 4 || laid == 7 || laid == 11 ? .5 : .3), w = max(fwidth(q.x), fwidth(q.y));
+                if (laid == 4) t.rgb = mix(vec3(.225, .178, .168), vec3(.262, .208, .196), h) * mix(1., 1.55, (1. - smoothstep(.05, .05 + w, abs(fract(q.y / 2.68) - .5) * 2.68)) * .8);
+                else if (laid == 7) t.rgb = vec3(.43, .42, .395);
+                else if (laid == 11) t.rgb = mix(vec3(.225, .222, .214), vec3(.275, .270, .258), h);
+                else if (laid > 7 && laid < 10) { float s = laid == 8 ? q.x : q.y; t.rgb = mix(vec3(.43, .42, .395), vec3(.115, .115, .118), smoothstep(.11 + w, .11 - w, abs(fract(s / .62) - .5) * .62) * (1. - smoothstep(.25, .6, w)) + .32 * smoothstep(.25, .6, w)); }
+                else {
+                  vec2 e = q / vec2(.22, .11); e.x += .5 * mod(floor(e.y), 2.); vec2 one = floor(e), j = abs(fract(e) - .5), f = fwidth(e); float close = 1. - smoothstep(.35, 1., max(f.x, f.y));
+                  t.rgb = (laid == 5 ? vec3(.215, .118, .100) : laid == 10 ? vec3(.330, .215, .185) : vec3(.185, .183, .178)) * mix(1., .8 + .4 * h21(one), close) * (1. - .45 * close * smoothstep(.40, .47, max(j.x * 1.06, j.y)));
+                }
+                t.rgb *= grain;
+              } else if (laid > 0) {
                 float grain = mix(1., dot(t.rgb, vec3(.34)) / .3, .55); vec3 red = mix(vec3(.300, .160, .125), vec3(.265, .150, .125), step(.7, h21(id + 23.))), pale = vec3(.410, .390, .350);
                 bool strip = laid == 2 || laid == 3 && mod(id.x, 6.) < 1.;
                 t.rgb = grain * (strip ? pale : step(.975, h21(id + 41.)) > 0. ? vec3(.27, .265, .25) : red); // whoever mends them takes what there is
@@ -977,7 +988,7 @@ export async function makeMaterials(csm) {
           }
         }
         #endif
-        if (vLayer == 8 || vLayer == 2) {
+        if (${LOOK.marble === false ? 'false' : 'vLayer == 8 || vLayer == 2'}) {
           // the marble of Syntagma: big pale slabs, darker bands, rings round the fountain
           vec2 q = vWP.xz - vec2(8., -7.);
           float sq = 1. - smoothstep(0., 3., length(max(abs(vWP.xz - vec2(22., -2.)) - vec2(112., 72.), 0.)));
@@ -1011,7 +1022,7 @@ export async function makeMaterials(csm) {
             // squares are laid in fields with darker bands between them, a shade apart, so that large ones do not go blank
             float cs = cos(vTurn), sn = sin(vTurn); vec2 q = mat2(cs, -sn, sn, cs) * vWP.xz / 5.6, id = floor(q), e = abs(fract(q) - .5), w = fwidth(q);
             float fade = 1. - smoothstep(.12, .5, max(w.x, w.y)), band = max(smoothstep(.462 - w.x, .462 + w.x, e.x), smoothstep(.462 - w.y, .462 + w.y, e.y));
-            bool square = max(abs(vWP.x - 22.) - 112., abs(vWP.z + 2.) - 72.) < 0.;
+            bool square = ${LOOK.marble === false ? 'false' : 'true'} && max(abs(vWP.x - 22.) - 112., abs(vWP.z + 2.) - 72.) < 0.;
             if (!square) diffuseColor.rgb *= (.74 + .14 * h21(id + 13.) * fade + .05 * (1. - fade)) * mix(1. - .03, 1. - .34 * band, fade);
             diffuseColor.rgb *= .86 + .28 * smoothstep(.3, .7, texture2D(tNoise, vWP.xz * .0061 + .4).g);
           }

@@ -17,6 +17,8 @@ export const TRIALS = {
 export type Trial = keyof typeof TRIALS;
 /** Which of them the first passenger is in now (lib/tutorial.ts), and which it was in before. Whoever tries another version of it takes another name here: then it counts from nothing, and nobody who had the last one is in it. */
 export const FIRST = 'near' satisfies Trial, BEFORE = ['shorter', 'tutorial'] as const satisfies Trial[];
+/** The last of them that ran to its end. It stays beside the one that runs now, which has nothing to show at first. */
+export const ENDED = 'tutorial' satisfies Trial;
 
 /** A number from 0 up to 1 that is always the same for this player and this purpose, and says nothing about any other. */
 export const lot = (purpose: string, player: string) => createHash('sha256').update(`${purpose}:${player}`).digest().readUInt32BE() / 2 ** 32;

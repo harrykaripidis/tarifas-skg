@@ -4,7 +4,7 @@ import { LINES } from '../src/game/host.js';
 import { rows } from './db';
 import { today } from './guard';
 import { period } from './period';
-import { FEW, FIRST, TRIALS, type Apart, type Arm, type Says, type Till, apart, says, till } from './trials';
+import { FEW, FIRST, TRIALS, type Apart, type Arm, type Says, type Till, type Trial, apart, says, till } from './trials';
 
 /** So many of the new ones did it, each within 24 hours. people: all who began a shift. boarded: a passenger got in. paid: one has paid them. again: a second one got in. twice: and two have paid. spoke: said something to a passenger. bought: paid for a pass. long: and were at the wheel for LONG minutes, out of `ripe`, those who came HOURS ago or more: nobody can have done it sooner than that, and the last ones would pull it down. next: drove on the day after their first one, out of `due`, those for whom that day is over. minutes: at the wheel, the middle one of them. wait: seconds from the start until the first passenger got in, the middle one. */
 export type Firsts = { people: number; boarded: number; paid: number; again: number; twice: number; spoke: number; bought: number; long: number; ripe: number; next: number; due: number; minutes: number; wait: number | null };
@@ -39,25 +39,25 @@ export async function firsts(days: number): Promise<{ all: Firsts; phone: Firsts
 export const ASKED = ['long', 'again', 'paid', 'twice', 'spoke', 'next', 'bought'] as const;
 export type Asked = (typeof ASKED)[number];
 export type Compared = { what: Asked; on: { n: number; of: number }; off: { n: number; of: number }; apart: Apart | null; few: boolean }; // apart: null while one of the halves has nobody. few: one has fewer than FEW
-/** since: when the first was drawn. per: how many of each half have to count for the first line of `compared` before it says anything. pace: how many of the smaller half came to count for it in the last day. Null until there is a whole day to count from. halves: those who are counted. drawn: all of them, also those of the last hour. phone, computer: the first line of `compared`, by device. */
-export type Tried = { since: number; says: Says; per: number; pace: number | null; halves: Record<Arm, Firsts>; drawn: number; phone: Compared; computer: Compared; compared: Compared[]; till: Record<Arm, Till> };
+/** since, until: when the first and the last were drawn. per: how many of each half have to count for the first line of `compared` before it says anything. pace: how many of the smaller half came to count for it in the last day. Null until there is a whole day to count from. halves: those who are counted. drawn: all of them, also those of the last hour. phone, computer: the first line of `compared`, by device. */
+export type Tried = { since: number; until: number; says: Says; per: number; pace: number | null; halves: Record<Arm, Firsts>; drawn: number; phone: Compared; computer: Compared; compared: Compared[]; till: Record<Arm, Till> };
 const SOON = 1; // hours after the draw in which nobody is counted: their first ride may not be over
 const compare = (what: Asked, on: Firsts, off: Firsts): Compared => {
   const of = (f: Firsts) => ({ n: f[what], of: what === 'next' ? f.due : what === 'long' ? f.ripe : what === 'bought' ? f.people : f.boarded }), [a, b] = [of(on), of(off)];
   return { what, on: a, off: b, apart: apart(a, b), few: Math.min(a.of, b.of) < FEW };
 };
-/** The trial so far, from its first day. Null: nobody has been drawn yet, or not for long enough. */
-export async function tried(): Promise<Tried | null> {
+/** A trial so far, from its first day: the one that runs now, unless another is named. Null: nobody has been drawn yet, or not for long enough. */
+export async function tried(name: Trial = FIRST): Promise<Tried | null> {
   const [list, money, [when]] = await Promise.all([
     rows<Firsts & { arm: Arm; touch: boolean | null; lately: boolean | null; by: number }>(sql`
-      with ${each(sql`select player_id as player, at as t0, arm, at > now() - ${24 + HOURS}::int * interval '1 hour' as lately from trials where name = ${FIRST} and at < now() - ${SOON}::int * interval '1 hour'`)}
+      with ${each(sql`select player_id as player, at as t0, arm, at > now() - ${24 + HOURS}::int * interval '1 hour' as lately from trials where name = ${name} and at < now() - ${SOON}::int * interval '1 hour'`)}
       select grouping(touch, lately)::int as by, arm, touch, lately, ${SUMS} from w group by grouping sets ((arm), (arm, touch), (arm, lately))`),
-    till(FIRST), rows<{ since: number | null }>(sql`select (extract(epoch from min(at)) * 1000)::float8 as since from trials where name = ${FIRST}`),
+    till(name), rows<{ since: number | null; until: number }>(sql`select (extract(epoch from min(at)) * 1000)::float8 as since, (extract(epoch from max(at)) * 1000)::float8 as until from trials where name = ${name}`),
   ]);
   if (!list.length || !when.since) return null;
   const half = (by: number, ok: (r: (typeof list)[number]) => boolean = () => true) => Object.fromEntries((['on', 'off'] as const).map((arm) => { const r = list.find((r) => r.by === by && r.arm === arm && ok(r)); if (!r) return [arm, { ...NONE }]; const { by: _, arm: __, touch: ___, lately: ____, ...f } = r; return [arm, f]; })) as Record<Arm, Firsts>;
   const all = half(3), phone = half(1, (r) => r.touch === true), computer = half(1, (r) => r.touch === false), last = half(2, (r) => r.lately === true), compared = ASKED.map((what) => compare(what, all.on, all.off));
-  return { since: when.since, says: says(FIRST, compared[0].on, compared[0].off), per: TRIALS[FIRST].per, pace: Date.now() - when.since < (24 + HOURS) * 3600_000 ? null : Math.min(last.on.ripe, last.off.ripe), halves: all, drawn: money.on.people + money.off.people, phone: compare(ASKED[0], phone.on, phone.off), computer: compare(ASKED[0], computer.on, computer.off), compared, till: money };
+  return { since: when.since, until: when.until, says: says(name, compared[0].on, compared[0].off), per: TRIALS[name].per, pace: Date.now() - when.since < (24 + HOURS) * 3600_000 ? null : Math.min(last.on.ripe, last.off.ripe), halves: all, drawn: money.on.people + money.off.people, phone: compare(ASKED[0], phone.on, phone.off), computer: compare(ASKED[0], computer.on, computer.off), compared, till: money };
 }
 
 /** What the passenger has said in these days, and what they were asked. rides: how many had them, and said: how many of those heard each line, in the order in which they come. `has` is said in place of `pass` to whoever has one, and is counted with it. asked: how many asked something, and answers: how often. today: answers of today, for all. talks: the last of them, word for word. */

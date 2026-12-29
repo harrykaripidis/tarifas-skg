@@ -30,6 +30,10 @@ export const brought = ({ counted, pass, hours }) => ({ id: pass ? 'friends' : '
 
 /** What a driver reads who was given a pass from /admin (hand() in lib/gift.ts), or null. can: what the server says of them now. */
 export const given = ({ gift, paid, think }) => (gift && paid ? { id: 'gift', title: `Δώρο από τον Χρήστο: έχετε πάσο ως ${till(paid.until)}.${think ? ' Οι πελάτες σάς απαντούν.' : ''}`, page: '/odigos' } : null);
+/** A passenger has left them two hours (rare.js), which begin when they talk. */
+export const LEFT = { id: 'rider', title: 'Ο Χρήστος σας άφησε 2 ώρες πάσο. Μιλήστε στον επόμενο πελάτη και αρχίζουν.', page: '/odigos', big: true };
+/** Those two hours are over (talk.js). price: of the least that goes on. sells: a press opens the page about the pass, here over the street. */
+export const keeps = (price) => ({ id: 'rider-over', title: `Σας άρεσε η κουβέντα; Συνεχίστε την με πάσο, από ${price}. Πληρώνετε μία φορά, δεν είναι συνδρομή.`, sells: true });
 /** The server says at every report that there is such a gift, until we say that it was read. ready(): nobody is in the middle of a word. look(): what the server says of them now, which starts it, or null if nobody answers. tell: shows it. read: says so. Whoever has read it already only says so again. */
 export function gifts({ ready, look, tell, read, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   let busy = false, told = false;
@@ -61,7 +65,7 @@ export class Updates {
       const old = this.list.filter((u) => u.ago > age);
       this.keep(old), this.read(old.map((u) => u.id));
     }
-    if (this.on && !this.on.page && !list.some((u) => u.id === this.on.id)) this.hide(); // it was taken back
+    if (this.on && !this.on.page && !this.on.sells && !list.some((u) => u.id === this.on.id)) this.hide(); // it was taken back
   }
   /** Something that is for this driver alone, in the same place and before all others: { id, title, page }. page: where they read about it. */
   tell(what) {
@@ -99,7 +103,7 @@ export class Updates {
   /** They have pressed it. */
   open() {
     if (!this.on) return;
-    if (!this.on.page) this.read(this.list.map((u) => u.id)); // where that leads has all of them
+    if (!this.on.page && !this.on.sells) this.read(this.list.map((u) => u.id)); // where that leads has all of them
     this.record.note('update', { id: this.on.id, ...(this.on.late && { late: true }), opened: true });
     this.hide();
   }

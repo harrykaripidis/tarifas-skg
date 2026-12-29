@@ -320,9 +320,9 @@ export class Menu {
     const is = JSON.stringify([paid, think && 1]);
     if (!paid || is === this.has) return; // it is told again when the city is there, and somebody may be typing in it
     this.has = is;
-    const { name, code, mail, until, fine, talk = until } = paid; // talk: until when the passengers answer, or 0
+    const { name, code, mail, until, fine, waits, talk = until } = paid; // talk: until when the passengers answer, or 0
     e.classList.toggle('fine', !!name);
-    e.innerHTML = `<p><b>${name ? CREST + esc(name) : think && talk ? 'Παίζετε με κουβέντα' : 'Παίζετε χωρίς ουρά'}</b><span>ως ${till(name ? fine : talk || until)}</span></p>
+    e.innerHTML = `<p><b>${name ? CREST + esc(name) : think && talk ? 'Παίζετε με κουβέντα' : 'Παίζετε χωρίς ουρά'}</b><span>${waits ? 'για 2 ώρες, από την πρώτη σας κουβέντα' : `ως ${till(name ? fine : talk || until)}`}</span></p>
       ${name && talk - fine > 60e3 ? `<p class="then">Μετά συνεχίζετε με το απλό πάσο, ως ${till(talk)}.</p>` : ''}
       ${!talk ? '<p class="then">Δεν έχει κουβέντα: οι πελάτες δεν σας απαντούν.</p>' : until - talk > 60e3 ? `<p class="then">Μετά μπαίνετε χωρίς ουρά, αλλά χωρίς κουβέντα, ως ${till(until)}.</p>` : ''}`;
     if (code) e.append(secret(code, 'Πάσο για άλλη συσκευή'), ...(mail ? [(this.elsewhere ??= another())] : []));

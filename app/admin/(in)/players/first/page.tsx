@@ -5,6 +5,7 @@ import { requireReader } from '@/lib/admin';
 import type { Asked, Compared, Firsts, Tried } from '@/lib/firsttime';
 import { HOURS, LONG } from '@/lib/firsttime';
 import { TASTES, settled } from '@/lib/settings';
+import { ENDED } from '@/lib/trials';
 import { tryLink } from '@/lib/trying';
 import { LINES } from '@/src/game/host.js';
 import { Columns, Gauge, Key, Parts, Steps } from '../../charts';
@@ -50,12 +51,29 @@ function Halves({ list }: { list: [name: string, c: Compared][] }) {
   );
 }
 const Both = () => <Key of={[[WITH, 'var(--data)'], [WITHOUT, 'var(--cost)']]} />;
+const DAY = { day: 'numeric', month: 'long', ...CLOCK } as const;
+/** A trial with what it says, its halves and how they were counted. ended: the last one that ran to its end, below the one that runs now. */
+function Trial({ t, ended }: { t: Tried; ended?: boolean }) {
+  return (
+    <section>
+      <header><h2>{ended ? 'Η προηγούμενη δοκιμή' : 'Η δοκιμή της υποδοχής'}</h2><span className={SAYS[t.says][0]}>{SAYS[t.says][1]}</span></header>
+      <p className="lead">{verdict(t)}</p>
+      {t.says === 'early' && <Gauge part={Math.min(t.compared[0].on.of, t.compared[0].off.of) / t.per} />}
+      <Both />
+      <Halves list={[...t.compared.map((c): [string, Compared] => [DID[c.what], c]), [`${LONG} λεπτά, σε κινητό`, t.phone], [`${LONG} λεπτά, σε υπολογιστή`, t.computer]]} />
+      {ended
+        ? <p className="under">Με πιο μακρινή πρώτη κούρσα, από {at(t.since, DAY)} έως {at(t.until, DAY)}. Κληρώθηκαν {players(t.drawn)}, {n1(t.till.on.people)} με υποδοχή και {n1(t.till.off.people)} όπως πριν. Στα {LONG} λεπτά μετράει μόνο ο χρόνος στο τιμόνι, σε όσους πήραν πελάτη. Την απόφαση την έδωσε μόνο η πρώτη γραμμή. Οι άλλες βοηθάνε να καταλάβουμε το γιατί, και κάποια διαφέρει πάντα από τύχη.</p>
+        : <p className="under">Από {at(t.since, DAY)} {t.drawn === 1 ? 'κληρώθηκε' : 'κληρώθηκαν'} {players(t.drawn)}. Μετράνε {n1(t.halves.on.people)} με υποδοχή και {n1(t.halves.off.people)} όπως πριν, γιατί όσοι κληρώθηκαν την τελευταία ώρα δεν έχουν προλάβει ακόμα. Στα {LONG} λεπτά μετράει ο χρόνος στο τιμόνι με το παιχνίδι μπροστά τους, όχι η ουρά ούτε μια σελίδα που έμεινε ανοιχτή, σε όσους κληρώθηκαν πριν από {HOURS} ώρες και πάνω και πήραν πελάτη. Την απόφαση τη δίνει μόνο η πρώτη γραμμή. Οι άλλες βοηθάνε να καταλάβουμε το γιατί, και κάποια θα διαφέρει πάντα από τύχη. Η γραμμή δίπλα στη διαφορά δείχνει πόση μπορεί να είναι: όσο περνάει πάνω από τη μέση, μπορεί και να μην υπάρχει.</p>}
+      <p className="under">Πάσο από τότε που κληρώθηκαν: με υποδοχή {bought(t.till.on)}, όπως πριν {bought(t.till.off)}.</p>
+    </section>
+  );
+}
 
 /** The first day of those who are new: how far they get, the trial of the passenger who welcomes them, what that one says and is asked, and the switch. */
 export default async function Page({ searchParams }: PageProps<'/admin/players/first'>) {
   await requireReader();
   const q = await searchParams, days = pick(q.days, SPANS, 7);
-  const [f, t, h, s, { today }, more] = await Promise.all([newcomers(days), trial(), hosts(days, TALKS), settled(), sums(1), tabs()]);
+  const [f, t, last, h, s, { today }, more] = await Promise.all([newcomers(days), trial(), trial(ENDED), hosts(days, TALKS), settled(), sums(1), tabs()]);
   const { all } = f, { at: names, ends } = along(f.days), each = today.each ? `Κάθε απάντηση κοστίζει περίπου ${n1(today.each * 100)} σεντς του δολαρίου.` : '', full = s.tutorialAnswers ? h.today / s.tutorialAnswers : 1;
   const Device = ({ name, of }: { name: string; of: Firsts }) => <tr><td>{name}</td><td className="n">{n1(of.people)}</td><td className="n">{part(of.boarded, of.people)}</td><td className="n">{part(of.paid, of.people)}</td><td className="n">{part(of.again, of.people)}</td><td className="n">{part(of.next, of.due)}</td><td className="n">{part(of.bought, of.people)}</td></tr>;
   return (
@@ -72,16 +90,11 @@ export default async function Page({ searchParams }: PageProps<'/admin/players/f
           <div className="tile"><span>Ξανάπαιξαν την επομένη</span><b>{part(all.next, all.due)}</b><small>{all.due ? `από ${n1(all.due)} που πέρασε η επομένη τους` : 'δεν έχει περάσει ακόμα'}</small></div>
           <div className="tile"><span>Λεπτά την πρώτη μέρα</span><b>{n1(all.minutes)}</b><small>ο μεσαίος παίκτης</small></div>
         </div>
-        {t && <section>
-          <header><h2>Η δοκιμή της υποδοχής</h2><span className={SAYS[t.says][0]}>{SAYS[t.says][1]}</span></header>
-          <p className="lead">{verdict(t)}</p>
-          {t.says === 'early' && <Gauge part={Math.min(t.compared[0].on.of, t.compared[0].off.of) / t.per} />}
-          <Both />
-          <Halves list={[...t.compared.map((c): [string, Compared] => [DID[c.what], c]), [`${LONG} λεπτά, σε κινητό`, t.phone], [`${LONG} λεπτά, σε υπολογιστή`, t.computer]]} />
-          <p className="under">Από {at(t.since, { day: 'numeric', month: 'long', ...CLOCK })} {t.drawn === 1 ? 'κληρώθηκε' : 'κληρώθηκαν'} {players(t.drawn)}. Μετράνε {n1(t.halves.on.people)} με υποδοχή και {n1(t.halves.off.people)} όπως πριν, γιατί όσοι κληρώθηκαν την τελευταία ώρα δεν έχουν προλάβει ακόμα. Στα {LONG} λεπτά μετράει ο χρόνος στο τιμόνι με το παιχνίδι μπροστά τους, όχι η ουρά ούτε μια σελίδα που έμεινε ανοιχτή, σε όσους κληρώθηκαν πριν από {HOURS} ώρες και πάνω και πήραν πελάτη. Την απόφαση τη δίνει μόνο η πρώτη γραμμή. Οι άλλες βοηθάνε να καταλάβουμε το γιατί, και κάποια θα διαφέρει πάντα από τύχη. Η γραμμή δίπλα στη διαφορά δείχνει πόση μπορεί να είναι: όσο περνάει πάνω από τη μέση, μπορεί και να μην υπάρχει.</p>
-          <p className="under">Πάσο από τότε που κληρώθηκαν: με υποδοχή {bought(t.till.on)}, όπως πριν {bought(t.till.off)}.</p>
-          <p className="under">Είναι η δεύτερη εκδοχή της υποδοχής, με πιο κοντινή πρώτη κούρσα. Η πρώτη τελείωσε στις 29 Δεκεμβρίου χωρίς διαφορά: {LONG} λεπτά και πάνω οδήγησαν 52,5% με υποδοχή και 50,8% όπως πριν.</p>
+        {t ? <Trial t={t} /> : s.tutorial === 'trial' && <section>
+          <header><h2>Η δοκιμή της υποδοχής</h2><span className="pill pass">Μόλις άρχισε</span></header>
+          <p className="lead">Μετράει από την αρχή, με πιο κοντινή πρώτη κούρσα, και δεν έχει ακόμα κανέναν παίκτη να συγκρίνει. Οι πρώτοι αριθμοί φαίνονται μία ώρα αφού κληρωθεί ο πρώτος.{s.tutorialAnswers > 0 && h.today >= s.tutorialAnswers ? ` Οι ${n1(s.tutorialAnswers)} απαντήσεις της ημέρας τελείωσαν, οπότε κληρώνονται ξανά παίκτες μετά τα μεσάνυχτα.` : ''}</p>
         </section>}
+        {last && <Trial t={last} ended />}
         <section className="c6">
           <header><h2>Πόσο μακριά φτάνουν</h2><span className="soft">στις πρώτες 24 ώρες</span></header>
           <Steps data={[['Ξεκίνησαν βάρδια', all.people], ['Πήραν πελάτη', all.boarded], ['Πληρώθηκαν', all.paid], ['Πήραν δεύτερο', all.again], ['Πληρώθηκαν ξανά', all.twice]]} />

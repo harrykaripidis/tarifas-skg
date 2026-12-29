@@ -37,6 +37,7 @@ import { shopIn } from './inside.js';
 import { arcades } from './arcades.js';
 import { paving, turns } from './paving.js';
 import * as streets from './streets.js';
+import { PAVED, SLABS } from './slabs.js';
 import * as edges from './edges.js';
 import { bin, free, own } from './bins.js';
 import * as isles from './islands.js';
@@ -143,7 +144,7 @@ function groundNormal(x, z) {
 }
 
 // ------------------------------------------------------------------ base
-const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground', 'sand', 'site', 'track', 'tar', 'run', 'lot', 'earth', 'wood', 'scrub', 'pit', 'dell'], SAND = 9, YARD = 10, STRIP = 12, YELLOW = 13; // sand is drawn as the ground under trees is, and has a mark; a yard is the cracked asphalt of photo.js; the strip for the blind is drawn as a kerbstone is, and has a mark, and so is a painted kerb
+const LAYERS = ['asphalt', 'walk', 'ped', 'grass', 'forest', 'pitch', 'water', 'rock', 'ground', 'sand', 'site', 'track', 'tar', 'run', 'lot', 'earth', 'wood', 'scrub', 'pit', 'dell', ...PAVED], SAND = 9, YARD = 10, STRIP = 12, YELLOW = 13; // sand is drawn as the ground under trees is, and has a mark; a yard is the cracked asphalt of photo.js; the strip for the blind is drawn as a kerbstone is, and has a mark, and so is a painted kerb
 /** Those of the old airport of Athens (airfield.js), each drawn as another one with a mark: which one, and the mark. Earth and wood are the ways and the floor of the woods on the hills (slopes.js), as high as the ground beside them. And the asphalt round the pumps of a petrol station (station.js), as high as the pavement. And the floor of a wood with undergrowth (campus-grounds.js). And the floors of digs, bare and with grass (src/cities/thessaloniki/digs.js). */
 const AIRFIELD = { site: [4, 128], track: [4, 150], earth: [4, 150], wood: [4, 134], tar: [YARD, 0], run: [5, 255], lot: [0, 0], scrub: [4, 100], pit: [4, 0], dell: [3, 0] };
 const BED = -1.6; // metres: a wall in the sea goes down to here
@@ -165,7 +166,8 @@ function surfaces(c, ox, oz, road) {
     const lift = li === 0 || l === 'track' ? 0 : li === 6 ? -0.1 : KERB;
     const base = v;
     if (NEW && (li === 1 || li === 2 || li === 8)) turn.set(li === 1 ? slabs : turns(P, I), v);
-    if (AIRFIELD[l]) turn.fill(NEW ? AIRFIELD[l][1] : 0, v, v + P.length / 2), (li = NEW ? AIRFIELD[l][0] : l === 'scrub' ? 3 : AIRFIELD[l][0] === YARD ? 0 : AIRFIELD[l][0]); // without the photographs only a lawn is green
+    if (SLABS[l]) turn.fill(NEW ? SLABS[l][1] : 0, v, v + P.length / 2), (li = NEW ? SLABS[l][0] : 1); // without the photographs all pavements are alike
+    else if (AIRFIELD[l]) turn.fill(NEW ? AIRFIELD[l][1] : 0, v, v + P.length / 2), (li = NEW ? AIRFIELD[l][0] : l === 'scrub' ? 3 : AIRFIELD[l][0] === YARD ? 0 : AIRFIELD[l][0]); // without the photographs only a lawn is green
     else if (li === SAND) turn.fill(255, v, v + P.length / 2), (li = NEW ? 4 : 8);
     else if (li === 8 && NEW && yard(ox, oz)) li = YARD; // between the houses round the port nobody has laid slabs
     for (let k = 0; k < P.length; k += 2, v++) {
@@ -768,7 +770,7 @@ const walled = (c, b, i) => c.walled.has(b.seed * 64 + i);
 function planted(c) {
   if (c.garden) return c.garden;
   const T = c.s.trees || NONE, taken = [c.s.stuff, c.s.lamps, T].flatMap((s) => Array.from({ length: (s?.length || 0) / 4 }, (_, k) => [s[k * 4] * Q, s[k * 4 + 1] * Q]));
-  const paved = (x, z) => ['walk', 'ped', 'asphalt'].some((kind) => {
+  const paved = (x, z) => ['walk', 'ped', 'asphalt', ...PAVED].some((kind) => {
     const P = c.s[kind + 'P'], I = c.s[kind + 'I'] || NONE, u = x / Q, v = z / Q;
     for (let k = 0; k < I.length; k += 3) {
       const a = I[k] * 2, b = I[k + 1] * 2, d = I[k + 2] * 2, A = P[a] - u, B = P[b] - u, D = P[d] - u; // most of them lie to one side

@@ -66,6 +66,10 @@ html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; fon
 .insta i { font-style: normal; }
 .update b { margin-right: 3px; color: var(--cab); font-weight: 800; }
 .onair.update { line-height: 1.45; white-space: normal; }
+.onair.update.big { max-width: 380px; padding: 11px 16px 12px 12px; background: #ffc400; color: #1b1a17; font-size: 16px; font-weight: 600; } /* what one of the passengers has left them: it is there once, and in small letters nobody saw it */
+.onair.update.big:hover { background: #ffd23d; }
+.onair.update.big span { text-decoration-thickness: 1px; }
+.onair.update.big kbd { border-color: currentColor; color: inherit; }
 .update.late { cursor: pointer; }
 @keyframes slip { from { opacity: 0; translate: 10px 0; } }
 .help:hover { background: #000; }
@@ -624,12 +628,15 @@ body:not(.touch) .thumbs { display: none; }
 .fold:hover { background: #ffc400; color: #16150f; }
 .fold:focus-visible { outline: 3px solid #ffc400; outline-offset: 3px; }
 /* the map with every shop (atlas.js): what is on it, printed on its lower edge, where one picks a kind. And before one has it what it costs, in the same place */
-.legend, .atlas { position: absolute; right: calc(7vw + 20px); bottom: calc(10vh + 20px); visibility: hidden; opacity: 0; transition: opacity .2s; }
-.map.on ~ .legend:not([hidden]), .map.on ~ .atlas:not([hidden]) { visibility: visible; opacity: 1; transition: opacity .3s .2s; }
+.kinds { position: absolute; right: calc(7vw + 20px); bottom: calc(10vh + 20px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; }
+.legend, .atlas { visibility: hidden; opacity: 0; transition: opacity .2s; }
+.legend[hidden], .atlas[hidden] { display: none; }
+.map.on ~ .kinds > :not([hidden]) { visibility: visible; opacity: 1; transition: opacity .3s .2s; }
 .legend { display: flex; background: #fbf6e8; box-shadow: 0 0 0 1.5px #a58e63, 0 6px 22px rgba(60,45,15,.25); }
 .legend > * { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 14px; border: 0; background: none; color: #2b2417; font: 700 15px var(--text); }
 .legend button { cursor: pointer; }
-@media (max-width: 1440px) { body:not(.touch) .legend { display: grid; grid-template-columns: repeat(3, auto); } } /* two rows: in one, six of them would lie on what the map says beside them (hud.js) */
+@media (max-width: 1900px) { body:not(.touch) .legend:has(:nth-child(4)) { display: grid; grid-template-columns: repeat(4, auto); } } /* two rows: in one, seven of them would lie on what the map says beside them (hud.js) */
+@media (max-width: 1200px) { body:not(.touch) .legend:has(:nth-child(4)) { grid-template-columns: repeat(3, auto); } }
 .legend svg { width: 24px; height: 24px; flex: none; }
 @media (hover: hover) { .legend button:not([aria-pressed=true]):hover { background: #efe4c8; } .atlas:enabled:hover u { background: #fff; } } /* a finger leaves no mouse behind */
 .legend button[aria-pressed=true] { background: #16150f; color: #fff; }
@@ -911,11 +918,14 @@ body:not(.geared) .with-gears { display: none !important; }
 .touch .playing .map.on ~ .pads { display: none; } /* they would keep a third of the map from the fingers */
 .touch .playing:has(.receipt.on) .prompt { visibility: hidden; } /* first the receipt, then the next passenger */
 .touch .spot, .touch .fold { left: calc(3% + 12px); top: calc(4% + 12px); }
-.touch .legend, .touch .atlas { right: calc(3% + 12px); bottom: calc(4% + 34px); }
+.touch .kinds { right: calc(3% + 12px); bottom: calc(4% + 34px); max-width: calc(94% - 24px); }
+.touch .legend > * { padding: 0 10px; font-size: 14px; }
 @media (max-width: 620px) {
-  .touch .legend, .touch .atlas { left: calc(3% + 12px); max-width: none; }
+  .touch .kinds { left: calc(3% + 12px); align-items: stretch; }
+  .touch .atlas { max-width: none; }
   .legend { flex-wrap: wrap; }
-  .legend > * { flex: 1 0 33%; box-sizing: border-box; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 13px; } /* two rows of three */
+  .touch .legend > * { flex: 1 0 25%; box-sizing: border-box; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 13px; }
+  .touch .legend:has(:nth-child(4)) > * { flex-direction: column; gap: 3px; min-height: 54px; font-size: 12.5px; } /* two rows of four */
 }
 @media (max-height: 520px) { .spot { max-width: 230px; padding: 12px 15px 14px; } .spot b { font-size: 23px; } .spot p { font-size: 13.5px; } .spot button { margin-top: 10px; font-size: 17px; } }
 @media (max-height: 520px) {

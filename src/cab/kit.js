@@ -298,13 +298,15 @@ export function mesh(geo, mat, parent, shade = true) {
   parent.add(m);
   return m;
 }
-/** Hands such parts to the graphics card, out of sight and without holding up the picture. */
+const LONG = 20e3; // ms
+/** Hands such parts to the graphics card, out of sight and without holding up the picture. Some cards never say that they are done (src/warm.js): then the parts are drawn all the same, or whoever has bought them would never see them. */
 export async function compiled({ renderer, cab }, cabin, parts) {
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(cab);
   const done = Promise.all(parts.map((o) => renderer.compileAsync(o, cabin.camera, cabin.scene)));
   renderer.setRenderTarget(was);
-  await done;
+  let t;
+  await Promise.race([done, new Promise((go) => { t = setTimeout(go, LONG); })]).finally(() => clearTimeout(t));
 }
 
 // the trim band and the buttons wear one shader

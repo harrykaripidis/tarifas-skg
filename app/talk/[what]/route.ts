@@ -15,10 +15,10 @@ import { link, shown } from '@/lib/codes';
 import { type Id, cityOf } from '@/lib/city';
 import { untold } from '@/lib/gift';
 import { shop } from '@/lib/prices';
-import { held } from '@/lib/hours';
+import { begin, held } from '@/lib/hours';
 import { priced, wanted } from '@/lib/passes';
 import { place as roomFor } from '@/lib/rooms';
-import { place, seat, sells, soon, testing, wallet } from '@/lib/pay';
+import { place, seat, sells, sold, soon, testing, wallet } from '@/lib/pay';
 import { Turn, city, heard, judged, line, replied, said } from '@/lib/play';
 import { hostOf, pass } from '@/lib/straight';
 import { SITE } from '@/lib/site';
@@ -54,6 +54,9 @@ const Ear = z.object({});
 const Speak = z.object({ who: Turn.shape.who, english: z.boolean().default(false), text: z.string().min(1).max(500) });
 const Judge = z.object({ city, ride: z.uuid(), talk: z.array(line).max(40), person: Turn.shape.person.optional() });
 
+/** Whether the driver has said something here, and not only the passenger to themselves. */
+const speaks = (t: Turn) => !t.host && t.rhythm !== 'alone' && t.talk.at(-1)?.who === 'd';
+
 const ASK = { turn: Turn, ear: Ear, speak: Speak, judge: Judge };
 
 /** Lines of JSON, one at a time, while they are being made. `work` goes on being waited for if the driver hangs up. */
@@ -88,7 +91,7 @@ export async function GET(req: Request, { params }: RouteContext<'/talk/[what]'>
     const jar = await cookies(), only = trying(req.headers), S = only === undefined ? own(jar) : null, player = only === undefined ? signed(jar.get(PLAYER)?.value, 'player') : null, paid = await held(player); // whoever only tries the first ride is nobody, whatever their cookie says
     const code = friendly(new URL(req.url).searchParams.get('f') || ''), friends = await Promise.all([greeting(player, code, req.headers), player ? waiting(player) : false]).then(([sent, pass]) => ({ ...(sent && { sent }), ...(pass && { pass }) }), (e) => (console.warn('[talk] friends:', (e as Error).message), {}));
     const { fine, radio, friends: brings } = await settled(), { plain, less, dear } = priced((await shop()).now), air = { ...(radio && { air: radio }), apart: true, ...(brings === 'on' && { brings: true }), ...(Object.keys(friends).length && { friends }) }; // no radio: not a word about it. brings: whether they can bring friends for a pass, and friends: what there is to say about that (lib/friends.ts). apart: only pages that were opened on 24 December 2026 or before still read it
-    const pass = paid && { until: paid.until, free: paid.free, ...(paid.talk !== undefined && { talk: paid.talk }), ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code), ...(!paid.free && mails() && { mail: true }) }) }; // mail: they can have it sent to another address
+    const pass = paid && { until: paid.until, free: paid.free, ...(paid.rider && { rider: true }), ...(paid.waits && { waits: true }), ...(paid.talk !== undefined && { talk: paid.talk }), ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code), ...(!paid.free && mails() && { mail: true }) }) }; // mail: they can have it sent to another address
     const gift = !!paid && !!player && (await untold(player).catch((e) => (console.warn('[talk] gift:', (e as Error).message), false))); // an admin has put it into their cab, and they do not know yet
     const talks = answered(paid), wait = !talks && player ? await soon(player) : null; // until they get the month for less
     const drove = player && wait === 0 ? await driven(player) : 0; // and why they do, in hours
@@ -103,7 +106,8 @@ export async function GET(req: Request, { params }: RouteContext<'/talk/[what]'>
     // nobody pays for passengers who do not answer, unless it is not real money
     const sale = till((can.think && why !== 'dry') || testing(), why === 'you');
     const some = why === 'off' && can.think && can.hear ? only === undefined ? await free(player) : only && { left: HOSTED.turn[0] } : null; // without a pass, but new
-    return json({ ...(why ? OFF : can), ...air, paid: pass, ...(gift && { gift }), ...sale, ...(some?.left && { taste: { left: some.left, hear: true, think: true, quick: can.quick } }) }); // whoever cannot talk drives all the same
+    const full = 'passes' in sale && !!player && (await sold(player).catch(() => false)); // as many have one as an admin allows: nobody new gets one just now
+    return json({ ...(why ? OFF : can), ...air, paid: pass, ...(gift && { gift }), ...sale, ...(full && { full }), ...(some?.left && { taste: { left: some.left, hear: true, think: true, quick: can.quick } }) }); // whoever cannot talk drives all the same
   } catch (e) {
     console.warn('[talk] database:', why(e));
     return json(OFF, 503); // no answer: a page in the middle of a shift keeps what it has
@@ -184,6 +188,7 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
     const paid = mine || only ? null : await held(player), some = only ? { most: TRIES, as: 'trying' as const } : mine || answered(paid) ? null : await free(player);
     const tired = !mine && dry() && what !== 'judge' ? 'dry' : await limited(what as keyof typeof ASK, player, req.headers, mine ? { own: true } : { paid, taste: some?.most, as: some?.as });
     if (tired) return json({ error: 'enough', who: tired }, 429);
+    if (paid?.waits && what === 'turn' && speaks(parsed.data as Turn)) await begin(player).catch((e) => console.warn('[talk] begin:', why(e))); // then it begins with the next one
     /** Whose account is empty, if that is what went wrong. */
     const empty = async (why: string | undefined, account: 'claude' | 'voice') => {
       if (!why || !DRY.test(why)) return null;

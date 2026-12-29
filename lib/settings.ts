@@ -69,7 +69,8 @@ export const DEFAULTS: Settings = Settings.parse({});
 export async function settled(city: string = FIRST): Promise<Settings> {
   const l = await rows<{ key: string; value: unknown }>(sql`select key, value from settings`), all = Object.fromEntries(l.map((r) => [r.key, r.value]));
   const s = Settings.parse({ ...all, ...Object.fromEntries(OWN.map((key) => [key, all[named(key, city)]])) });
-  return { ...s, quiet: await through(s.quiet) };
+  // A city that is not open gives no licence without a pass, also one that no admin has ever opened or closed: its server may run before that, and whoever finds its line would drive there
+  return { ...s, members: s.members || (city !== FIRST && !s.open.includes(city)), quiet: await through(s.quiet) };
 }
 const PLAYER = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
 /** Which passes are good, and whose they are. */

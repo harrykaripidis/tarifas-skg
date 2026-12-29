@@ -54,7 +54,7 @@ export function Leave({ gifts, most }: { gifts: number; most: number }) {
   return (
     <form className="form" action={act}>
       <h2>Πάσα από τον Χρήστο</h2>
-      <p className="soft" style={{ maxWidth: '64ch' }}>Ο Χρήστος, ο σπάνιος επιβάτης της Αθήνας, αφήνει στο τέλος της διαδρομής ένα πάσο για 2 ώρες, μία φορά σε κάθε παίκτη και μόνο σε όποιον δεν έχει πάσο εκείνη την ώρα.</p>
+      <p className="soft" style={{ maxWidth: '64ch' }}>Ο Χρήστος, ο σπάνιος επιβάτης της Αθήνας, αφήνει στο τέλος της διαδρομής ένα πάσο για 2 ώρες, που αρχίζουν με την πρώτη κουβέντα του οδηγού σε πελάτη (αλλιώς λήγει σε 24 ώρες), μία φορά σε κάθε παίκτη και μόνο σε όποιον δεν έχει πάσο εκείνη την ώρα.</p>
       <label>Πάσα την ημέρα, για όλους μαζί <input type="number" name="gifts" min={0} max={most} required defaultValue={gifts} /></label>
       <p className="soft">Με 0 δεν δίνει κανένα.</p>
       <button className="go" disabled={busy}>Αποθήκευση</button>

@@ -5,9 +5,9 @@ import { EVER } from '@/lib/terms';
 import { Acts, Who } from '../player';
 import { CLOCK, at, n1 } from '../say';
 
-export type Off = { player: string; licence: number | null; until: number; ai: boolean; young: boolean; extreme: boolean; strikes: number };
+export type Off = { player: string; licence: number | null; until: number; ai: boolean; young: boolean; guard: boolean; extreme: boolean; strikes: number };
 const SOME = 6, MANY = 12; // how many show before somebody asks for the rest, and from how many on there is a box to find one
-const code = (o: Off) => o.player.slice(0, 8), why = (o: Off): [string, string] => (o.young ? ['παιδί', 'Είπε ότι είναι παιδί'] : o.extreme ? ['εξτρεμισμός', 'Για εξτρεμισμό'] : o.ai ? [`${o.strikes}η φορά`, `Για την ${o.strikes}η προειδοποίηση`] : ['διαχειριστής', 'Από διαχειριστή']); // short enough for one line, and in full
+const code = (o: Off) => o.player.slice(0, 8), why = (o: Off): [string, string] => (o.guard ? ['προστασία', 'Από διαχειριστή, για προστασία: ίσως είναι παιδί'] : o.young ? ['παιδί', 'Είπε ότι είναι παιδί'] : o.extreme ? ['εξτρεμισμός', 'Για εξτρεμισμό'] : o.ai ? [`${o.strikes}η φορά`, `Για την ${o.strikes}η προειδοποίηση`] : ['διαχειριστής', 'Από διαχειριστή']); // short enough for one line, and in full
 
 const List = ({ of }: { of: Off[] }) => (
   <ul className="muted">{of.map((o) => (

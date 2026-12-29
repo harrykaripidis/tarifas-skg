@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { FIRST } = await import('./trials'), { db } = await import('./db'), { firsts, hostedTalk, tried } = await import('./firsttime'), { count } = await import('./guard');
+const { ENDED, FIRST } = await import('./trials'), { db } = await import('./db'), { firsts, hostedTalk, tried } = await import('./firsttime'), { count } = await import('./guard');
 let n = 0;
 type How = { ago: number; arm?: 'on' | 'off'; touch?: boolean; rides?: ('paid' | 'left' | 'riding')[]; late?: boolean; spoke?: string; next?: boolean; bought?: 'soon' | 'later' | 'back'; lines?: string[]; before?: number; drove?: number };
 /** Somebody who came so many hours ago. late: their second ride only after a day. next: drove the day after too. before: they had come, without being drawn, so many hours before that. */
@@ -82,4 +82,17 @@ test('half an hour at the wheel, for whoever was there before it was counted too
   await came({ ago: 5, arm: 'off', rides: ['left'], drove: 4000 });
   const c = (await tried())!.compared.find((l) => l.what === 'long')!;
   assert.deepEqual([c.on, c.off, c.few], [{ n: 1, of: 3 }, { n: 1, of: 1 }, true]);
+});
+test('the trial that ended keeps its numbers when another begins from nothing', async () => {
+  await (await db()).execute(sql`delete from trials`);
+  await came({ ago: 5, arm: 'on', rides: ['paid'], drove: 1800 });
+  await came({ ago: 4, arm: 'off', rides: ['paid'], drove: 600 });
+  const { pace: _, ...was } = (await tried())!;
+  await (await db()).execute(sql`update trials set name = ${ENDED}`);
+  assert.equal(await tried(), null, 'nobody is in the new one');
+  await came({ ago: 3, arm: 'off', rides: ['paid'], drove: 1800 });
+  const { pace: __, ...is } = (await tried(ENDED))!;
+  assert.deepEqual({ ...is, per: was.per }, was, 'and whoever is in the new one is not in the old');
+  assert.ok(is.until > is.since);
+  assert.equal((await tried())!.drawn, 1);
 });

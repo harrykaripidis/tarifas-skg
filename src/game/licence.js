@@ -3,7 +3,7 @@ import { CITY } from '#here';
 import { FLAG } from '../actors/others.js';
 import { SIGNS, depart } from '../cities/signs.js';
 import { BOTH } from './flow.js';
-import { goOn } from '../going.js';
+import { ANEW, goOn } from '../going.js';
 import { watched } from './season.js';
 import { Sheets } from '../ui/sheet.js';
 import { Line } from './line.js';
@@ -41,6 +41,7 @@ export class Licence {
     this.felt = new Map(); // other cabs, and when we last felt them
     this.line = new Line((m) => this.hear(m), (b) => this.bytes(b));
     game.traffic.tell = (m) => this.line.say(m);
+    addEventListener(ANEW, () => this.line.say({ t: 'again' }));
     door.onGo = (also) => this.pressed(also);
     door.onBuy = (what) => this.state === 'wait' && this.pay(what);
     door.onCode = (text) => this.code(text);

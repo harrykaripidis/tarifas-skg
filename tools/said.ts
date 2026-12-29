@@ -17,7 +17,7 @@ import { FIRST } from '../src/cities/signs.js';
 import { packAll } from './pack';
 
 /** What a voice would spell letter by letter, or say as a number. */
-const READ: [RegExp, string][] = [[/ΔΕΘ/, 'Δεθ'], [/ 22/, ' είκοσι δύο'], [/ΧΑΝΘ/, 'Χανθ'], [/ΑΧΕΠΑ/, 'Αχέπα'], [/ΦΙΞ/, 'Φιξ'], [/ΚΤΕΛ/, 'Κτελ'], [/ΠΑΟΚ/, 'Πάοκ'], [/ΤΑΞΙ/, 'ταξί'], [/the 424/, 'the four twenty-four'], [/424/, 'τετρακόσια είκοσι τέσσερα'], [/FIX/, 'Fix'], [/AHEPA/, 'Ahepa'],
+const READ: [RegExp, string][] = [[/ΔΕΘ/, 'Δεθ'], [/ 22/, ' είκοσι δύο'], [/ΧΑΝΘ/, 'Χανθ'], [/ΑΧΕΠΑ/, 'Αχέπα'], [/ΦΙΞ/, 'Φιξ'], [/ΚΤΕΛ/, 'Κτελ'], [/ΠΑΟΚ/, 'Πάοκ'], [/ΤΑΞΙ/, 'ταξί'], [/ΑΕΛ/, 'Αέλ'], [/AEL/, 'Ael'], [/the 404/, 'the four-oh-four'], [/404/, 'τετρακόσια τέσσερα'], [/the 424/, 'the four twenty-four'], [/424/, 'τετρακόσια είκοσι τέσσερα'], [/FIX/, 'Fix'], [/AHEPA/, 'Ahepa'],
   [/blockchain/, 'μπλόκτσεϊν'], [/Bitcoin/, 'Μπιτκόιν'], [/NFT/, 'εν εφ τι'], [/2012/, 'δύο χιλιάδες δώδεκα']]; // the voice is told to read Greek
 /** How a few are said, where the words alone do not tell: eleven_v4 follows a word in brackets. */
 const TONES: Record<string, string[]> = {

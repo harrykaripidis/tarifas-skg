@@ -17,11 +17,12 @@ import { went } from './moves';
 import { period } from './period';
 import { settled } from './settings';
 
-export const HOURS = 2; // by the clock, from the moment it is given
+export const HOURS = 2; // by the clock, from the first word to a passenger (begin() in lib/hours.ts)
+export const WAIT = 24; // hours from when it is given until it is over, for whoever never says one. All that time it gets them in at once, so it counts as a pass like any other (holding() in lib/pay.ts)
 const LEAST = { secs: 60, km: 0.5, drove: 300 }, FASTEST = 150; // of the ride, and how long they have to have driven in all. km/h, on average
 const ROOM = 2; // from one network in a day
 
-/** made: it is theirs, from now on. has: they have a pass already, and can still get this one another time. had: they have had it. late: there is none left today. no: that ride does not count. off: an admin gives none. */
+/** made: it is theirs, and waits for them to speak. has: they have a pass already, and can still get this one another time. had: they have had it. late: there is none left today. no: that ride does not count. off: an admin gives none. */
 export type Given = 'made' | 'has' | 'had' | 'late' | 'no' | 'off';
 const gives = (who: string) => (GUESTS as Record<string, { gift?: string; goes: Record<string, string[]> }>)[who];
 
@@ -47,7 +48,7 @@ export async function gift(player: string, ride: string): Promise<Given | null> 
       select (select count(*) from g)::int as day,
         (select count(distinct g.player_id) from g join addresses a on a.player_id = g.player_id join addresses b on b.ip = a.ip where b.player_id = ${player}::uuid)::int as near`, t);
     if (n.day >= gifts || n.near >= ROOM) return 'late';
-    await t.insert(passes).values({ id, code: make(), kind: 'rider', hours: HOURS, cents: 0, playerId: player, until: new Date(now + HOURS * HOUR) });
+    await t.insert(passes).values({ id, code: make(), kind: 'rider', hours: HOURS, cents: 0, playerId: player, until: new Date(now + WAIT * HOUR) });
     return 'made';
   });
   await count({ [`gift:${is}`]: 1 });

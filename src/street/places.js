@@ -7,6 +7,7 @@ import { flee, home, leap, low, pose, SHADE } from './cats.js';
 import { SHOUTS } from './lines.js';
 import { LONG } from './rally.js';
 import { ashore, terrace } from './shore.js';
+import { FIRST } from '../world/slabs.js';
 
 const C = (h) => new THREE.Color(h);
 const FURS = [0xc98a4e, 0x2b2927, 0x9b958b, 0xefe8da, 0x7b6a58, 0xb9a58a, 0x4a4643].map(C), COATS = [0xc8a26a, 0x8a5f3a, 0xe3d2ae, 0x4b3a2c].map(C);
@@ -57,7 +58,7 @@ export class Places {
         if (s * t < 0) continue;
         const u = (P[a] - P[d]) * (pz - P[d + 2]) - (P[a + 2] - P[d + 2]) * (px - P[d]);
         if (s * u < 0 || t * u < 0) continue;
-        const l = L[I[k]];
+        const l = L[I[k]] > FIRST ? 1 : L[I[k]];
         if (l < 9 && (best < 0 || best === 8 || (l && l !== 8 && l > best))) best = l;
       }
       return best;

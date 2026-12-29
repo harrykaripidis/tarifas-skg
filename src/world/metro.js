@@ -14,7 +14,9 @@ import { outline } from '../../tools/rail.mjs';
 
 const KERB = 0.14, WALL = 0.3, RISE = 0.16, RUN = 0.31, DEPTH = 4.4; // of the passage under the street
 const WHITE = 0xeceae3, SAND = 0xd9c9a6, GREY = 0x9a9a98, CHROME = 0xb4b7b8, GREEN = 0x16352a, TILE = 0x7fb8a2, BLACK = 0x101113, CONCRETE = 0xa9a69e;
-const { lines: LINE, ring: RING, field: FIELD, ink: INK, M, sea: SEA, map: MAP, ends: ENDS, build: BUILD, glass: GLASS, stars: STARS, behind: BEHIND = '#e9efe9', board: BOARD, sign: SIGN, roof: ROOF, posts: POSTS } = LOOK.metro;
+/** A city without a metro has a railway all the same, and its rails are laid here. */
+const NONE = { lines: {}, ring: '#fff', field: '#000', ink: '#fff', M: 'round', sea: [], map: [], ends: [], build: 'glass', glass: [], stars: [] };
+const { lines: LINE, ring: RING, field: FIELD, ink: INK, M, sea: SEA, map: MAP, ends: ENDS, build: BUILD, glass: GLASS, stars: STARS, behind: BEHIND = '#e9efe9', board: BOARD, sign: SIGN, roof: ROOF, posts: POSTS } = LOOK.metro || NONE;
 const SURFACES = { GRANITE, PLAIN, SHEET, STEEL };
 
 /** One picture with everything there is to read. Cells: [x, y, w, h] in it, of 1024 by 1024. */

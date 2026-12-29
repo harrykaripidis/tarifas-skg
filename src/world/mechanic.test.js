@@ -51,7 +51,16 @@ test('nobody parks before it and no tree or bin stands there', () => {
   assert.deepEqual([c.s.trees.length, c.s.stuff.length, c.s.cars.length], [4, 0, 4]);
 });
 test('its sign is read by whoever comes up the street and whoever comes down', () => {
-  for (const s of all) { const [b, ...more] = site.boards(...piece(s.x, s.z), () => 0); assert.ok(!more.length && b.gap && Math.abs(b.r[0] * Math.cos(s.a) + b.r[1] * Math.sin(s.a)) < 1e-9, where(s)); }
+  for (const s of all) { const all = site.boards(...piece(s.x, s.z), () => 0); assert.equal(all.length, 2, where(s)); for (const b of all) assert.ok(b.gap && b.y - b.hh > 2.3 && Math.abs(b.r[0] * Math.cos(s.a) + b.r[1] * Math.sin(s.a)) < 1e-9, where(s)); }
+});
+test('whoever stops on the yellow place is there, and all of it is on the street', () => {
+  for (const s of all) {
+    const [i, j] = piece(s.x, s.z), paint = [];
+    site.build({ box() {}, quad: (...q) => paint.push(...q.slice(0, 4)) }, i, j, () => 0);
+    const at = paint.filter((p) => p[1] < 0.05).map(([x, , z]) => s.of(x + X0 + i * CHUNK, z + Z0 + j * CHUNK));
+    assert.ok(at.length > 40, where(s));
+    for (const [u, v] of at) assert.ok(v < -s.kerb && beside(s, ...s.at(u, v)), `${where(s)}: ${u.toFixed(1)}, ${v.toFixed(1)}`);
+  }
 });
 test('the house behind opens, level with the pavement, and the name is over it', async () => {
   const { work } = await import('./chunk.worker.js'), ask = (m) => new Promise((ok) => work(m, ok));

@@ -81,3 +81,12 @@ test('from the wheel to the other server of the city: the place here is given up
   assert.equal(kept.get('tarifas-going'), '1');
   assert.equal(noted[0][1].to, 'athens2');
 });
+test('the city hears that the page is about to load once more', () => {
+  const heard = {}, was = globalThis.addEventListener, said = [];
+  globalThis.addEventListener = (what, then) => (heard[what] = then);
+  const l = new Licence({ traffic: {}, hud: {} }, {}, {});
+  globalThis.addEventListener = was;
+  l.line.say = (m) => said.push(m);
+  heard['tarifas-anew']();
+  assert.deepEqual(said, [{ t: 'again' }]);
+});

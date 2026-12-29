@@ -4,7 +4,7 @@ import { fresh } from './fresh';
 
 // a database of its own, in memory
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'for the tests' });
-const { sql } = await import('drizzle-orm'), { db, rows } = await import('./db'), { gift, hand, riders, told, untold } = await import('./gift'), { held } = await import('./hours'), { settle } = await import('./settings'), { owned } = await import('./codes');
+const { sql } = await import('drizzle-orm'), { db, rows } = await import('./db'), { gift, hand, riders, told, untold } = await import('./gift'), { begin, held, row, alone, put, lay, own } = await import('./hours'), { holding } = await import('./pay'), { settle } = await import('./settings'), { owned } = await import('./codes');
 const { addresses, moves, passes, players, rides, sessions } = await import('../db/schema');
 let last = 0;
 const id = () => `00000000-0000-4000-8000-${String(++last).padStart(12, '0')}`;
@@ -40,6 +40,30 @@ test('whoever has driven that one gets a pass for two hours, of a kind of its ow
   await rows(sql`update passes set until = now() - interval '1 hour' where player_id = ${who}::uuid`);
   assert.equal(await gift(who, await ride(who)), 'had');
   assert.equal((await of(who)).length, 1);
+});
+test('its two hours wait for the first word to a passenger, for a day at most, and meanwhile it counts as a pass', async () => {
+  const who = await driver(), { all } = await holding(), hours = async () => ((await held(who))!.until - Date.now()) / 3600e3, near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.02, `${a} ${b}`);
+  await gift(who, await ride(who));
+  near(await hours(), 24);
+  assert.deepEqual([(await held(who))?.waits, (await held(who))?.rider, (await owned(who))[0].waits, (await holding()).all - all], [true, true, true, 1]);
+  await begin(who), near(await hours(), 2);
+  assert.deepEqual([(await held(who))?.waits, (await held(who))?.rider, (await owned(who))[0].waits], [undefined, true, false]);
+  await rows(sql`update passes set until = until - interval '30 minutes' where player_id = ${who}::uuid`);
+  await begin(who), near(await hours(), 1.5);
+});
+test('nobody else\'s hours change with a first word, and whoever buys more meanwhile has all of both', async () => {
+  const other = await driver(), who = await driver(), until = new Date(Date.now() + 200 * 3600e3);
+  await (await db()).insert(passes).values({ id: 'a year', kind: 'gift', hours: 8760, playerId: other, until, cents: 0 });
+  await begin(other), assert.equal((await held(other))?.until, +until);
+  await gift(who, await ride(who));
+  await alone(async (t, now) => {
+    const has = await row(t, who, now), [p] = await t.insert(passes).values({ id: 'bought meanwhile', kind: 'paid', hours: 168, playerId: who, until: new Date(now + 168 * 3600e3), cents: 690 }).returning();
+    await lay(t, who, put(has, own(p, 168 * 3600e3)), now, has);
+  });
+  const now = await held(who);
+  assert.ok(Math.abs((now!.until - Date.now()) / 3600e3 - 170) < 0.02);
+  assert.deepEqual([now?.waits, now?.rider], [undefined, undefined]);
+  await begin(who), assert.equal((await held(who))?.until, now?.until);
 });
 test('two calls at once make one pass', async () => {
   const who = await driver(), r = await ride(who);

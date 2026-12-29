@@ -15,7 +15,7 @@ import { Channels, Live, Stream, Up } from '../live';
 import { one, to } from '../to';
 import { towns as airs } from '../towns';
 import { Way } from '../way';
-import { Look, Tape } from './look';
+import { Land, Look, Tape } from './look';
 
 export const metadata: Metadata = { title: 'Τι ειπώθηκε στον ασύρματο' };
 const WHICH: Record<NonNullable<Asked['only']>, string> = { strikes: 'Με προειδοποίηση', guarded: 'Παιδιά, και πολλοί εναντίον ενός', unchecked: 'Χωρίς έλεγχο', thanked: 'Με ευχαριστώ', in_role: 'Σαν ταρίφες', not_in_role: 'Όχι σαν ταρίφες', marked_wrong: 'Σημειωμένα λάθος' };
@@ -63,6 +63,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/wireless/
         })}{said.length > 0 && cut === said.length && mark}</Stream>
         {then ? log.later && <p className="more"><Link href={to({ ...look, at: said[said.length - 1].at })}>Πιο μετά</Link></p>
           : (log.later || log.sooner) && <nav className="pick">{log.later && <Link href={to({ ...look, page: page - 1 })}>Νεότερα</Link>}{log.sooner && <Link href={to({ ...look, page: page + 1 })}>Παλιότερα</Link>}</nav>}
+        <Land />
       </section>
     </Live>
   );

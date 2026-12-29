@@ -648,8 +648,9 @@ export class Fares {
       if (!host) return make(one);
       const off = this.strays(one, at, ...HOSTS.road.toReversed());
       if (off < HOSTS.road[1]) return make(one);
-      if (!(off >= best?.off)) best = { off, make: () => make(one) };
+      if (!(off >= best?.off)) best = { off, make: () => make(one), x: one[at] / 10, z: one[at + 1] / 10 };
     }
+    if (best) yield [best]; // its street may have gone while others were considered
     return best?.make();
   }
   /** The shortest ride, in metres as the crow flies: close by at first. */

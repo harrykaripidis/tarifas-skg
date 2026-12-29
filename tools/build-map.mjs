@@ -37,7 +37,8 @@ import { delta, forWorker, onRamp } from './delta.mjs';
 import { corners } from './kiosks.mjs';
 import { segDist, walls } from './cemetery.mjs';
 import { PLACE } from './cities/index.mjs';
-import { CEILING, sand, sea, shore, soak, water as waters } from './coast.mjs';
+import * as COAST from './coast.mjs';
+import * as RIVER from './river.mjs';
 import { covered, finish as metro, gone, open as cuttings, railway, stations, unnamed } from './rail.mjs';
 import { southern, tram } from './tram.mjs';
 import { lay } from '../src/game/tram.js';
@@ -117,7 +118,8 @@ const GRID = JOIN ? JOIN.WHOLE : G.CENTRE, { x0: GX, z0: GZ, nx: HNX, nz: HNZ } 
 /** Which chunks are made. */
 const made = JOIN ? JOIN.ours : (i, j) => i >= G.CENTRE.i0 && j >= G.CENTRE.j0 && i < G.CENTRE.i0 + G.CENTRE.ni && j < G.CENTRE.j0 + G.CENTRE.nj;
 const chunkOf = (x, z) => [Math.floor((x - G.X0) / G.CHUNK), Math.floor((z - G.Z0) / G.CHUNK)];
-const coast = WEST ? W.INLAND : SEA && sea(RAWS.at(-1), P);
+const { CEILING, sand, sea, shore } = COAST, { soak, water: waters } = CITY.river ? RIVER : COAST; // a river is the water of a city that has no sea
+const coast = WEST ? W.INLAND : CITY.river ? RIVER.river(els, P) : SEA && sea(RAWS.at(-1), P);
 
 // ---------------------------------------------------------------- terrain
 const Z = 13;
@@ -189,10 +191,11 @@ for (let j = 0; j < HNZ; j++)
     heights[k] = Math.round((soft[k] * (1 - t) + fine[k] * t) * 10) / 10;
   }
 PLACE.land(heights, GRID);
-if (SEA) shore(heights, { grid: GRID, wet, coast, mounds: PLACE.mounds, flats: PLACE.flats, ...(SOUTH && { inland: CEILING }) });
+if (CITY.river) log('the water falls from', RIVER.settle(heights, GRID, raw, wet).map((v) => v.toFixed(1)).join(' '), 'm (in the middle, to the east, to the south)');
+else if (SEA) shore(heights, { grid: GRID, wet, coast, mounds: PLACE.mounds, flats: PLACE.flats, ...(SOUTH && { inland: CEILING }) });
 if (JOIN) JOIN.meet(heights, GRID, new Int16Array(fs.readFileSync(path.join(MAP, 'height.bin')).buffer.slice(0)));
 else heights.forEach((h, k) => (heights[k] = Math.round(h * 10) / 10));
-if (SEA) sand(heights, { grid: GRID, wet, coast });
+if (SEA && !CITY.river) sand(heights, { grid: GRID, wet, coast });
 const H = G.makeHeight(heights, GRID);
 log('terrain:', PLACE.peaks.map(([name, lat, lon]) => `${name} ${H(G.toX(lon), G.toZ(lat)).toFixed(0)} m`).join(', '));
 
@@ -301,7 +304,8 @@ for (const e of els.values()) {
   const cls = CLASS[t.highway.replace(/_link$/, '')];
   const pts = e.geometry.map((g, i) => shifted.get(e.nodes[i]) || P(g));
   if (!cls) {
-    if (/^(pedestrian|footway|path|steps|cycleway|track)$/.test(t.highway) && !/^(sidewalk|crossing)$/.test(t.footway || '') && t.tunnel !== 'yes' && t.indoor !== 'yes')
+    if (/^(pedestrian|footway|path|steps|cycleway|track)$/.test(t.highway) && !(CITY.river && /^(?!no$)./.test(t.bridge || '')) && // over the river they are drawn by hand, or are the pavement of a bridge
+      !/^(sidewalk|crossing)$/.test(t.footway || '') && t.tunnel !== 'yes' && t.indoor !== 'yes')
       peds.push({ pts, kind: t.highway, area: t.area === 'yes' && pts.length > 3, main: t.highway === 'pedestrian' || /asphalt|concrete|paving|paved/.test(t.surface || '') });
     continue;
   }
@@ -529,6 +533,11 @@ if (trams && !SOUTH) lay(trams.data, nav), log('tram', trams.data.lines.map((l) 
 const raise = (tracks) => { for (const [e, up] of lift(edges, { fixed: (e) => JOIN && e.i < base.edges.length, tracks, names, level: PLACE.level, joined: PLACE.joined, log })) e.up = nav.edges[e.i].up = up; };
 for (const [x, z] of (!SOUTH && PLACE.ramps) || []) { const { e } = nearestEdge(x, z, 8, (o) => o.cls < 6); e.tags = { ...e.tags, bridge: undefined, layer: undefined }; }
 if (SEA && !SOUTH) raise(WEST ? railLines : []);
+if (CITY.river) {
+  RIVER.dig(heights, { grid: GRID, wet, coast, edges, tracks: railLines, on: (e) => /^(?!no$)./.test(e.tags?.bridge || ''), log,
+    meadows: [...els.values()].filter((e) => e.type === 'way' && e.geometry?.length > 3 && (/^(grass|meadow|forest)$/.test(e.tags?.landuse) || /^(grassland|scrub|wood|heath)$/.test(e.tags?.natural))).map((e) => e.geometry.map(P)) });
+  for (const e of edges) if (e.up) nav.edges[e.i].up = e.up;
+}
 // a bridge over the sea is as high as its ships need it, whatever passes under its ends: `spans` in the PLACE
 // rise, over: how high its road is at `from`, and in how many metres inland it comes down from there, with its slip roads, to where it only just clears a street
 for (const { name, from, to, high, bend, rise = 0, over = 1 } of JOIN ? [] : PLACE.spans || []) {
@@ -643,7 +652,7 @@ for (const e of els.values()) {
   if (/^(park|garden|playground)$/.test(t.leisure) || /^(grass|village_green|recreation_ground|cemetery|meadow)$/.test(t.landuse)) kind = 1;
   if (/^(wood|scrub)$/.test(t.natural) || t.landuse === 'forest') kind = 2;
   if (/^(pitch)$/.test(t.leisure)) kind = 3;
-  if (t.natural === 'water') kind = 4;
+  if (t.natural === 'water' && !(CITY.river && t.water === 'river')) kind = 4;
   if (t.natural === 'bare_rock') kind = 5;
   if (t.landuse === 'cemetery') kind = 6;
   if (!kind || t.building) continue;
@@ -766,7 +775,7 @@ if (SEA) {
 log('parks', parks.length, 'trees', trees.length, 'pois', pois.length, 'fields', fields.length);
 
 // the streets as they are written below, in decimetres: that alone can take one over into the next cell
-log('streets that were too steep:', gentle(heights, streetsOf(graph()), { sheet: GRID, still: JOIN ? JOIN.ofCentre(GRID) : undefined }), 'points of the ground moved');
+log('streets that were too steep:', gentle(heights, streetsOf(graph()).filter((_, i) => !(CITY.river && edges[i].up)), { sheet: GRID, still: JOIN ? JOIN.ofCentre(GRID) : undefined }), 'points of the ground moved');
 
 // ---------------------------------------------------------------- write shared files
 const quick = process.argv.includes('--famous'); // only landmarks.json, while working on a recipe
@@ -850,7 +859,8 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ ...(DYTIKA ? W.
 const M = 30; // margin around a chunk so shapes match across seams
 const bins = new Map();
 const inWater = SEA && waters(coast);
-if (SEA && !WEST) fs.writeFileSync(path.join(OUT, 'boats.json'), JSON.stringify(boats(coast, inWater, SOUTH ? BERTHS : PLACE.berths || [], PLACE.boats)));
+if (CITY.river) fs.writeFileSync(path.join(OUT, 'river.json'), JSON.stringify(coast.islands.map((r) => r.flat().map(Math.round)))); // for tools/small-map.mjs
+else if (SEA && !WEST) fs.writeFileSync(path.join(OUT, 'boats.json'), JSON.stringify(boats(coast, inWater, SOUTH ? BERTHS : PLACE.berths || [], PLACE.boats)));
 const water = (i, j) => inWater(G.X0 + i * G.CHUNK - M, G.Z0 + j * G.CHUNK - M, G.X0 + (i + 1) * G.CHUNK + M, G.Z0 + (j + 1) * G.CHUNK + M);
 const bin = (x0, z0, x1, z1, field, v) => {
   for (let i = Math.floor((x0 - M - G.X0) / G.CHUNK); i <= Math.floor((x1 + M - G.X0) / G.CHUNK); i++)

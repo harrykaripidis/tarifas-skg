@@ -55,7 +55,6 @@ test('it is fetched only by those who have any of it, and goes with the car', as
   bought.clear(), garage.clear();
   let fetched = 0;
   const shown = [], better = { id: 'octavia2', on: false }, own = Object.assign(new Own({ car: {}, map: {}, cabin: {} }, null), { better, line: async () => (fetched++, { Trim: class { show({ seats, dash }, finer) { shown.push([seats, dash, finer].join(' ')); } } }) }), soon = () => new Promise((ok) => setImmediate(ok)), look = async () => { own.update(0.016, true), await soon(), own.update(0.016, true); };
-  own.later = -1;
   await look();
   assert.equal(fetched, 0);
   garage.buyFit('seats', 'red'), garage.put('octavia2', 'seats', 'red');

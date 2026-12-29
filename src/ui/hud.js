@@ -8,6 +8,7 @@ import { Menu } from './menu.js';
 import { Options } from './options.js';
 import { TOUCH, hold } from './touch.js';
 import { SYSTEM, leave } from './where.js';
+import { PRICES } from '../game/bought.js';
 import { signed } from '../game/doors.js';
 import { label as keyLabel } from '../game/hotkeys.js';
 import { brief } from '../game/onair.js';
@@ -307,10 +308,10 @@ export class Hud {
     const a = this.kb.children[1];
     a.hidden = !what;
     if (!what) return this.lines();
-    a.classList.toggle('late', !!what.late);
-    a.innerHTML = `<kbd>${keyLabel('visit', { primary: true })}</kbd><i>${what.page ? '' : '<b>Νέο</b> '}${what.late ? `${esc(what.title)}<br><span>Ανανεώστε τη σελίδα</span>. Η βάρδια σας μένει.` : `<span>${esc(what.title)}</span>`}</i>`;
+    a.classList.toggle('late', !!what.late), a.classList.toggle('big', !!what.big);
+    a.innerHTML = `<kbd>${keyLabel('visit', { primary: true })}</kbd><i>${what.page || what.sells ? '' : '<b>Νέο</b> '}${what.late ? `${esc(what.title)}<br><span>Ανανεώστε τη σελίδα</span>. Η βάρδια σας μένει.` : `<span>${esc(what.title)}</span>`}</i>`;
     this.lines();
-    if (!what.late) return (a.href = pageOf(what)), this.opens(a, () => this.onUpdate?.());
+    if (!what.late && !what.sells) return (a.href = pageOf(what)), this.opens(a, () => this.onUpdate?.());
     a.removeAttribute('href');
     a.onclick = () => this.onUpdate?.();
     a.onpointerup = (e) => e.isPrimary || this.onUpdate?.(); // see opens
@@ -949,12 +950,42 @@ export class PaperMap {
       g.fillStyle = pal ? PLATE.cab : PLATE.ink;
       g.fillText(c.licence, a, b + 1);
     }
+    // the rough circle of the cab while there is no GPS: drawn over the paper, like the cab itself
+    const round = this.car && !this.guide && !this.here ? this.ring : null;
+    if (round) {
+      const a = (round.x - x) * k + W / 2, b = (round.z - z) * k + H / 2, r = round.r * k;
+      g.fillStyle = 'rgba(218,46,28,.13)';
+      g.strokeStyle = HERE;
+      g.lineWidth = 3;
+      g.setLineDash([10, 7]);
+      g.beginPath(), g.arc(a, b, r, 0, 7), g.fill(), g.stroke();
+      g.setLineDash([]);
+      if (Math.abs(a - W / 2) < W / 2 + r) {
+        const cx = Math.min(Math.max(a, 85), W - 85), y = b - r - 19 > 24 ? b - r - 19 : Math.min(b + r + 19, H - 20);
+        this.label(g, 'Είστε κάπου εδώ', cx, y, HERE);
+      }
+    }
     // the driver's own cab: where it is and which way it faces, on top of the paper and of every other sign
     const me = this.here || this.car;
     if (me) {
       const a = (me.x - x) * k + W / 2, b = (me.z - z) * k + H / 2;
       if (a > -48 && a < W + 48 && b > -48 && b < H + 48) cab(g, a, b, me.h || 0);
       if (a > -20 && a < W + 20 && b > -20 && b < H + 20) this.mine(g, a, b, W, H);
+    }
+    // how one gets a GPS: on the paper it is told over it, not baked into it
+    if (this.car && !this.guide && !this.here) {
+      const touch = document.body.classList.contains('touch'), one = touch ? 108 : H - 59;
+      g.font = `700 14px ${GAME}${FONT}`;
+      g.textAlign = 'left';
+      g.textBaseline = 'alphabetic';
+      const t = W > 620 ? `Πού ακριβώς είστε το δείχνει το GPS. Το πουλάνε τα γκαράζ, ${PRICES.gps} €` : `Το GPS δείχνει πού ακριβώς: ${PRICES.gps} €, στα γκαράζ`;
+      g.lineWidth = 6;
+      g.strokeStyle = '#f7f1e1';
+      g.strokeText(t, 16, one);
+      g.fillStyle = '#16150f';
+      g.fillText(t, 16, one);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
     }
     this.compass(g, W, H);
   }
@@ -986,11 +1017,12 @@ export class PaperMap {
     if (!this.sea) void this.shore();
     this.turned = this.nav.shut.turn;
     const { X, Z, words } = chart(g, this.nav, this.view, [W, H], { sea: this.sea, known: [...this.known.on.values()], shut: this.nav.shut.on, quick });
-    this.where(); // keeps the rough circle of the cab up to date for turn() and update(); the cab itself is drawn in over()
-    const ranks = this.ranks?.() || [], touch = document.body.classList.contains('touch'), [one, two] = touch ? [108, 84] : [H - 59, H - 37]; // where the map says something, twice at most: on a touch screen the pedals stand over the lower edge, so what the map says is under the button that closes it
-    this.atlas?.draw(g, this.view, [W, H], { words: [...words, [170, (one + two) / 2, 170, 22], [105, H - 16, 100, 8]], posts: [...ranks.map((s) => [X(s.x), Z(s.z), k > 0.3 ? 19 : 7, 8]), ...(this.garages?.() || []).map((s) => [X(s.x), Z(s.z), 12, 12])] });
+    this.where(); // keeps the rough circle of the cab up to date for turn(), update() and over()
+    const only = this.atlas?.only, own = (kind, list) => (!only || only === kind ? list?.() || [] : []), ranks = own('rank', this.ranks), garages = own('garage', this.garages); // only: what they have picked below
+    const touch = document.body.classList.contains('touch'), [one, two] = touch ? [108, 84] : [H - 59, H - 37]; // where the map says something, twice at most: on a touch screen the pedals stand over the lower edge, so what the map says is under the button that closes it
+    this.atlas?.draw(g, this.view, [W, H], { words: [...words, [170, (one + two) / 2, 170, 22], [105, H - 16, 100, 8]], posts: [...ranks.map((s) => [X(s.x), Z(s.z), k > 0.3 ? 19 : 7, 8]), ...garages.map((s) => [X(s.x), Z(s.z), 17, 17])] });
     for (const s of ranks) rank(g, X(s.x), Z(s.z), k);
-    for (const s of this.garages?.() || []) sign(g, 'garage', X(s.x), Z(s.z)); // so few that everybody has to be told where
+    for (const s of garages) sign(g, 'garage', X(s.x), Z(s.z)); // so few that everybody has to be told where
     for (const { mid, title } of this.nav.shut.on) this.label(g, title, X(mid.x), Z(mid.z) - 24, '#b3261e');
     this.led = this.guide?.routes;
     if (this.guide) this.way(g, X, Z);
@@ -1060,6 +1092,7 @@ export class PaperMap {
       const says = touch ? `Με κόκκινο, όσα ξέρετε: ${many}` : `Με κόκκινο, όπου έχετε οδηγήσει: ${many} από τους ${of.toLocaleString('el')}`;
       say(says, two, '#b3261e');
     }
+    if (only === 'garage') for (const s of garages) sign(g, 'garage', X(s.x), Z(s.z)); // once more, over every word: whoever has picked them wants to see all of them
     // the map stays as it is until it is moved; the cabs on top of it do not
     const { paper } = (this.paper ??= document.createElement('canvas'), this);
     paper.width = this.c.width;

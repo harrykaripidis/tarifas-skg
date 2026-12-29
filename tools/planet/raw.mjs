@@ -53,7 +53,8 @@ save('coast.json', all.filter((e) => (e.type === 'way' && (e.tags.natural === 'c
 
 /** The outline of a municipality that goes on beyond what was read: closed along the edge of that, the way round that has `spot` in it. */
 const box = degrees(sides(ROOM)), corners = [[box.w, box.n], [box.e, box.n], [box.e, box.s], [box.w, box.s]].map(([lon, lat]) => ({ lon, lat }));
-save('boundary.json', all.filter((e) => e.type === 'relation' && e.tags.boundary === 'administrative' && e.tags.admin_level === '7' && e.members.some((m) => m.geometry?.some(here))).map((e) => {
+const towns = (level) => all.filter((e) => e.type === 'relation' && e.tags.boundary === 'administrative' && e.tags.admin_level === level && e.members.some((m) => m.geometry?.some(here)));
+save('boundary.json', [towns('7'), towns('8')].find((l) => l.length).map((e) => { // a map that lies in one municipality from end to end (Larissa) goes by the towns that this was put together from
   const lines = e.members.filter((m) => m.role === 'outer' && m.geometry).map((m) => m.geometry.slice()), key = (p) => p.lat + ',' + p.lon, chains = [];
   while (lines.length) {
     let c = lines.shift();

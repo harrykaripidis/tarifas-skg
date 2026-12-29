@@ -1,7 +1,7 @@
 // Who the rare passengers are is in guests.js. Here: which ride is one of theirs, and how it goes.
 import { CITY } from '#here';
 import { LOOKS } from '../cab/guests.js';
-import { till } from '../ui/pay.js';
+import { LEFT } from './updates.js';
 import { means } from './answers.js';
 import { AWAY, GUESTS, NAMES, opening, where } from './guests.js';
 import { plain } from './out.js';
@@ -177,7 +177,7 @@ export class Rare {
     if (is !== 'made') return;
     while (f.hush > 0 && !f.ride) await new Promise((ok) => setTimeout(ok, 100)); // they say goodbye first
     if (!f.ride) f.show(gift), (f.hush = Math.max(f.hush, f.g.sound.say(gift, id) + 0.4));
-    const end = (await f.g.hud.onPaid?.())?.paid?.until;
-    f.g.hud.toast(`Έχετε πάσο ${end ? `ως ${till(end)}` : 'για 2 ώρες'}. Οι επιβάτες σάς απαντάνε.`, 6);
+    await f.g.hud.onPaid?.(true); // the city hears of it too, and says when it is over
+    f.g.updates?.tell(LEFT);
   }
 }

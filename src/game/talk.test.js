@@ -308,6 +308,27 @@ test('when their pass is over they hear it once, and can buy another one where t
   void v.t.enough({ message: 'enough', who: 'off' }), await v.t.changed(), await soon();
   assert.deepEqual([v.toasts.length, v.offers.length, v.over()], [1, 1, 1]);
 });
+test('the two hours that a passenger has left begin with the first word, and when they are over there is a way to go on, unless none is to be had', async () => {
+  const v = paid('on', 86400e3), told = [];
+  v.t.g.updates = { tell: (what) => told.push(what) };
+  const says = (can) => (globalThis.fetch = async () => Response.json(can)), until = Date.now() + 2 * 3600e3, passes = [{ hours: 4, cents: 180 }];
+  Object.assign(v.t.can.paid, { rider: true, waits: true });
+  says({ think: true, paid: { until: until + 1e8, rider: true, waits: true } }), await v.t.look(true);
+  assert.deepEqual(v.toasts, [], 'still waiting');
+  says({ think: true, paid: { until, rider: true } }), await v.t.look(true), await v.t.look(true);
+  assert.equal(v.toasts.length, 1), assert.match(v.toasts[0], /άρχισαν: ως .+ στ(η|ις) \d+:\d\d\./);
+  says({ think: false, paid: null, passes }), await v.t.changed();
+  assert.deepEqual([v.toasts[1], v.offers.length, told.length, told[0].sells], ['Το πάσο του Χρήστου τελείωσε. Η βάρδιά σας συνεχίζεται.', 1, 1, true]);
+  assert.match(told[0].title, /από 1,80\u00a0€.+δεν είναι συνδρομή/);
+  const w = paid('over');
+  w.t.g.updates = v.t.g.updates, w.t.can.paid.rider = true;
+  says({ think: false, paid: null, passes, full: true }), void w.t.enough({ message: 'enough', who: 'off' }), await soon();
+  assert.deepEqual([w.toasts.length, w.offers.length, told.length], [1, 0, 1], 'all passes are taken');
+  const x = paid('over');
+  x.t.g.updates = v.t.g.updates;
+  await x.t.changed();
+  assert.deepEqual([x.offers.length, told.length], [1, 1], 'a pass of another kind');
+});
 test('and not while they are talking, nor if they have more hours, nor if nobody answers', async () => {
   const v = paid('over');
   v.t.state = 'thinking', void v.t.changed(), await soon();

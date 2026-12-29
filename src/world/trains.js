@@ -47,7 +47,7 @@ export class Trains {
         x: o.mid[n & ~1], z: o.mid[(n & ~1) + 1] };
     });
     const M = new THREE.Matrix4();
-    const ends = LOOK.metro.ends; // none where all of it is under the ground
+    const ends = LOOK.metro?.ends || []; // none where all of it is under the ground
     this.kinds = (ends.length ? [['', 0], ...ends.flatMap((to) => [[to, 1], [to, -1]])] : []).map(([to, end]) => {
       const m = new THREE.InstancedMesh(car(end, to, cell), mat, 2 * CARS);
       (m.count = 0), (m.visible = false), (m.frustumCulled = false), casts(m, SMALL ? 0 : CLOSE).receiveShadow = true;
