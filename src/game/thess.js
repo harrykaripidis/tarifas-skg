@@ -1,12 +1,13 @@
 // «ThessTarifas»: the phone app that now and then sends a cab to somebody waiting nearby.
-// The switch is the only thing kept between sessions; a request lasts until picked up, cancelled or expired.
+// The switch is the only thing kept between sessions; a request stays until accepted, rejected, cancelled or the app is switched off.
 import { randomName } from './passengers.js';
 
 export const STORE = 'tarifas-thesstarifas';
 export const FIRST_WAIT = 5; // seconds after switching on before the first request
-export const WAIT = [7, 13]; // seconds between requests while free: plenty of them are on the phone
-export const EXPIRE = 90; // seconds a pending request waits before it lapses
+export const WAIT = [7, 13]; // seconds between requests while the list has room
+export const MAX_PENDING = 12; // pending requests kept in the list at once; they never expire, so this bounds list, pins and planning state
 export const RANGE = [220, 650]; // metres from the cab to look for a pickup street
+export const TOURIST = 0.25; // share of women callers who are English-speaking tourists
 
 const TRIES = 40; // candidate points around the cab for one request
 const REACH = 80; // metres from a candidate point to the nearest street
@@ -33,9 +34,8 @@ export class ThessTarifas {
     } catch {
       this.enabled = false;
     }
-    this.offers_ = []; // pending requests shown in the list, each with its own countdown
+    this.offers_ = []; // pending requests shown in the list
     this.active_ = null; // the one the driver accepted: the passenger to pick up
-    this.left_ = new WeakMap(); // the remaining time a request had when it was accepted, for switching to another
     this.wait = FIRST_WAIT;
     this.revision = 0;
     this.seq = 0;
@@ -85,8 +85,9 @@ export class ThessTarifas {
     return this.enabled;
   }
 
-  /** Called every frame. Pending requests count down; new ones keep coming while the cab is free. */
-  update(dt, { car, nav, riding = false, playing = true } = {}) {
+  /** Called every frame. Pending requests never expire; new ones come while the list has room.
+   *  greek: the first rides of a new driver, when everybody speaks Greek. */
+  update(dt, { car, nav, riding = false, playing = true, greek = false } = {}) {
     const current = () => this.active_ || this.offers_[0] || null;
     if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) return current();
     if (!this.enabled) {
@@ -106,50 +107,29 @@ export class ThessTarifas {
       if (had) this.bump();
       return null;
     }
-    let expired = false;
-    if (this.offers_.length) {
-      const keep = [];
-      for (const req of this.offers_) {
-        req.remaining -= dt;
-        if (req.remaining <= 0) {
-          req.remaining = 0;
-          expired = true;
-        } else keep.push(req);
-      }
-      if (expired) {
-        this.offers_ = keep;
-        if (!this.offers_.length && !this.active_) this.wait = this.nextWait();
-        this.bump();
-        return current(); // do not also make a new one in the same huge step
-      }
-    }
-    this.wait -= dt;
-    if (this.wait <= 0) {
-      const req = this.find(nav, car);
-      if (req) {
-        this.offers_.push(req);
-        this.wait = this.nextWait();
-        this.bump();
-      } else {
-        this.wait = RETRY;
+    if (this.offers_.length < MAX_PENDING) {
+      this.wait -= dt;
+      if (this.wait <= 0) {
+        const req = this.find(nav, car, greek);
+        if (req) {
+          this.offers_.push(req);
+          this.wait = this.nextWait();
+          this.bump();
+        } else {
+          this.wait = RETRY;
+        }
       }
     }
     return current();
   }
 
-  /** Accepts a pending request, making it the active passenger to collect. Another active request goes back to the list with the time it had left. */
+  /** Accepts a pending request, making it the active passenger to collect. Another active request goes back to the list. */
   accept(id) {
     if (!id) return null;
     const i = this.offers_.findIndex((r) => r.id === id);
     if (i < 0) return null;
     const [req] = this.offers_.splice(i, 1);
-    if (this.active_) {
-      const old = this.active_;
-      old.remaining = Math.max(1, this.left_.get(old) ?? EXPIRE);
-      this.offers_.unshift(old);
-    }
-    this.left_.set(req, req.remaining);
-    req.remaining = null; // accepted jobs do not expire
+    if (this.active_) this.offers_.unshift(this.active_);
     this.active_ = req;
     this.bump();
     return req;
@@ -211,7 +191,7 @@ export class ThessTarifas {
   }
 
   /** Looks for a pickup street around the cab. Null if none turned up in reasonable tries. */
-  find(nav, car) {
+  find(nav, car, greek = false) {
     if (!nav || typeof nav.nearest !== 'function' || !car) return null;
     const cx = Number(car.x);
     const cz = Number(car.z);
@@ -234,18 +214,18 @@ export class ThessTarifas {
       const street = nav.names?.[streetId]?.[0];
       if (typeof street !== 'string' || !street.trim()) continue;
       const woman = r() < 0.5;
+      const tourist = !greek && woman && r() > 1 - TOURIST; // top corner of the roll keeps rng()=0 a Greek woman
       return {
         id: `thess-${++this.seq}`,
-        name: randomName(woman, r),
+        name: randomName(woman, r, tourist),
         woman,
+        tourist,
         street,
         streetId,
         s,
         side: r() < 0.5 ? 1 : -1,
         x,
         z,
-        remaining: EXPIRE,
-        total: EXPIRE,
       };
     }
     return null;

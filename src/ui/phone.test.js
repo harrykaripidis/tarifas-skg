@@ -301,16 +301,15 @@ test('launcher badge follows an active request even while the phone is closed', 
   phone.update();
   assert.equal(phone.launchBadge.hidden, true);
 
-  service.request = { id: 'thess-1', name: 'Μαρία', street: 'Εγνατία 12', remaining: 42.9, total: 90 };
+  service.request = { id: 'thess-1', name: 'Μαρία', street: 'Εγνατία 12' };
   phone.update(0.016);
   assert.equal(phone.launchBadge.hidden, false, 'badge visible with the phone closed');
   assert.equal(phone.launchBadge.textContent, '!');
   assert.match(phone.launchLive.textContent, /αίτημα/);
   assert.ok(phone.launcher.classList.contains('has-request'));
 
-  service.request.remaining = 20.1;
   phone.update(0.5);
-  assert.equal(phone.launchBadge.hidden, false, 'countdown ticks keep the badge');
+  assert.equal(phone.launchBadge.hidden, false, 'updates keep the badge');
 
   service.request = null;
   phone.update();
@@ -329,14 +328,14 @@ test('home screen follows service, request and tariff state without rebuilding e
   phone.update(0.016);
   assert.equal(phone.screenEl.htmlWrites, before, 'unchanged home is not rebuilt');
 
-  // a request's countdown tick does not rebuild the home tile either
+  // updates that do not change the request do not rebuild the home tile either
   service.on = true;
-  service.request = { id: 'r1', name: 'Μαρία', street: 'Εγνατία', remaining: 30 };
+  service.request = { id: 'r1', name: 'Μαρία', street: 'Εγνατία' };
   phone.update();
   assert.ok(phone.screenEl.innerHTML.includes('Ενεργό αίτημα'));
   const withRequest = phone.screenEl.htmlWrites;
-  service.request.remaining = 29.2;
   phone.update();
+  phone.update(1);
   assert.equal(phone.screenEl.htmlWrites, withRequest, 'only the request id/name matter on home');
 
   service.request = null;
@@ -436,7 +435,7 @@ test('navigation: home to history, rows shown, live refresh, clear, back and cle
   assert.equal(phone.backBtn.hidden, true);
 });
 
-test('ThessTarifas app: toggle, request countdown refresh, cancel and request arrival', () => {
+test('ThessTarifas app: toggle, request updates, cancel and request arrival', () => {
   const s = setup();
   const { phone, service, events } = s;
   phone.open();
@@ -458,30 +457,24 @@ test('ThessTarifas app: toggle, request countdown refresh, cancel and request ar
   phone.update();
   assert.equal(phone.screenEl.htmlWrites, afterToggle, 'no extra redraw after the app already refreshed');
 
-  // a request arrives: the card shows name, street and remaining whole seconds
-  service.request = { id: 'thess-7', name: 'Μαρία', street: 'Εγνατία 12', remaining: 42.7, total: 90, woman: true };
+  // a request arrives: the card shows name and street, with no countdown
+  service.request = { id: 'thess-7', name: 'Μαρία', street: 'Εγνατία 12', woman: true };
   phone.update();
   assert.ok(phone.screenEl.innerHTML.includes('Μαρία'));
   assert.ok(phone.screenEl.innerHTML.includes('Εγνατία 12'));
-  assert.match(phone.screenEl.innerHTML, /<p class="remaining"><b>42<\/b> δευτ\.<\/p>/);
+  assert.doesNotMatch(phone.screenEl.innerHTML, /remaining|δευτ\./);
   assert.equal(phone.launchBadge.hidden, false);
-  // the destination arrives a moment later: redraw at once, even within the same countdown second
+  // the destination arrives a moment later: redraw at once
   service.request.dest = { el: 'στη Βουλή', en: 'Parliament', x: 1500, z: 0, px: 1500, pz: 0 };
   phone.update();
   assert.ok(phone.screenEl.innerHTML.includes('Βουλή'));
   assert.ok(phone.screenEl.innerHTML.includes('Προορισμός'));
   const shown = phone.screenEl.htmlWrites;
 
-  service.request.remaining = 42.4;
   phone.update(0.1);
-  assert.equal(phone.screenEl.htmlWrites, shown, 'same floor second: no redraw');
-  service.request.remaining = 41.9;
-  phone.update(0.1);
-  assert.ok(phone.screenEl.htmlWrites > shown, 'a new second redraws');
-  assert.match(phone.screenEl.innerHTML, /<p class="remaining"><b>41<\/b> δευτ\.<\/p>/);
-  const nextSecond = phone.screenEl.htmlWrites;
-  phone.update(0.1);
-  assert.equal(phone.screenEl.htmlWrites, nextSecond);
+  phone.update(1);
+  assert.equal(phone.screenEl.htmlWrites, shown, 'no redraw while the request is unchanged');
+  assert.doesNotMatch(phone.screenEl.innerHTML, /remaining|δευτ\./);
 
   // cancel through the app
   phone.screenEl.fire('click', { target: { className: 'cancel', parentElement: { className: 'request on' } } });
@@ -505,14 +498,14 @@ test('ThessTarifas app: toggle, request countdown refresh, cancel and request ar
   phone.backBtn.fire('click');
   assert.ok(phone.screenEl.innerHTML.includes('Κλειστή'));
   service.on = true;
-  service.request = { id: 'thess-9', name: 'Νίκος', street: 'Τσιμισκή 4', remaining: 20.2, total: 90 };
+  service.request = { id: 'thess-9', name: 'Νίκος', street: 'Τσιμισκή 4' };
   phone.update();
   assert.ok(phone.screenEl.innerHTML.includes('Ενεργό αίτημα'));
   assert.equal(phone.launchBadge.hidden, false);
   clickApp(phone, 'thess');
   assert.ok(phone.screenEl.innerHTML.includes('Νίκος'));
   assert.ok(phone.screenEl.innerHTML.includes('Τσιμισκή 4'));
-  assert.match(phone.screenEl.innerHTML, /<b>20<\/b> δευτ\./);
+  assert.doesNotMatch(phone.screenEl.innerHTML, /remaining|δευτ\./);
 });
 
 test('ThessTarifas offers list: accepts or rejects a request, shows the active pickup, and the badge counts pending offers', () => {
@@ -520,19 +513,15 @@ test('ThessTarifas offers list: accepts or rejects a request, shows the active p
     on: true,
     active: null,
     offers: [
-      { id: 'thess-1', name: 'Μαρία', street: 'Εγνατία 12', remaining: 30, dest: { el: 'στη Βουλή', px: 1, pz: 2 } },
-      { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή 4', remaining: 40 },
+      { id: 'thess-1', name: 'Μαρία', street: 'Εγνατία 12', dest: { el: 'στη Βουλή', px: 1, pz: 2 } },
+      { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή 4' },
     ],
     set(next) { this.on = !!next; return this.on; },
     accept(id) {
       const i = this.offers.findIndex((r) => r.id === id);
       if (i < 0) return null;
       const req = this.offers.splice(i, 1)[0];
-      if (this.active) {
-        this.active.remaining = 15;
-        this.offers.unshift(this.active);
-      }
-      req.remaining = null;
+      if (this.active) this.offers.unshift(this.active);
       this.active = req;
       return req;
     },
@@ -579,7 +568,7 @@ test('ThessTarifas offers list: accepts or rejects a request, shows the active p
   assert.equal(phone.launchBadge.hidden, true);
 
   // a pending offer while closed puts the badge up and the home tile says how many
-  service.offers = [{ id: 'thess-3', name: 'Άννα', street: 'Εγνατία', remaining: 12 }];
+  service.offers = [{ id: 'thess-3', name: 'Άννα', street: 'Εγνατία' }];
   phone.close();
   phone.update();
   assert.equal(phone.launchBadge.hidden, false);

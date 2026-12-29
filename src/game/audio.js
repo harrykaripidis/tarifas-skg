@@ -564,11 +564,13 @@ export function castFor(p) {
   return p.woman ? (p.old ? 'chrysa' : 'anna') : p.old ? 'miltiadis' : 'stavros';
 }
 /** The same for a passenger, who may turn out to be a tourist. There is one English voice, a young woman.
+ * An explicit p.tourist (true or false) is kept; otherwise who is a tourist is decided here.
  * greek: not this time. */
 export function voiceFor(p, greek) {
   if (!p.voice) {
     p.voice = castFor(p);
-    p.tourist = !greek && p.voice === 'anna' && Math.random() < 0.5;
+    p.tourist = !greek && (p.tourist ?? (p.voice === 'anna' && Math.random() < 0.5));
+    if (p.tourist) p.old = false;
     if (p.tourist) p.voice = 'sloane';
   }
   return p.voice;

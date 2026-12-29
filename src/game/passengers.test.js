@@ -15,6 +15,7 @@ globalThis.localStorage = storage;
 const {
   SPECIAL_NAME, SPECIAL,
   MALE_FIRST, FEMALE_FIRST, MALE_SURNAMES, FEMALE_SURNAMES,
+  FOREIGN_MALE_FIRST, FOREIGN_FEMALE_FIRST, FOREIGN_SURNAMES,
   randomName, isSpecial,
   STORE, KEEP, Passengers, passengers,
 } = await import('./passengers.js');
@@ -85,6 +86,32 @@ test('randomName picks a first name and a surname of the right gender from r()',
   );
   assert.equal(i, 2, 'r is called once for the first name and once for the surname');
   assert.equal(randomName(false, () => 1), `${MALE_FIRST.at(-1)} ${MALE_SURNAMES.at(-1)}`);
+});
+
+test('foreign names use Latin pools, picked by gender with the same r()', () => {
+  assert.ok(FOREIGN_MALE_FIRST.length >= 40, `male foreign first names: ${FOREIGN_MALE_FIRST.length}`);
+  assert.ok(FOREIGN_FEMALE_FIRST.length >= 40, `female foreign first names: ${FOREIGN_FEMALE_FIRST.length}`);
+  assert.ok(FOREIGN_SURNAMES.length >= 50, `foreign surnames: ${FOREIGN_SURNAMES.length}`);
+  for (const [label, list] of Object.entries({ FOREIGN_MALE_FIRST, FOREIGN_FEMALE_FIRST, FOREIGN_SURNAMES })) {
+    assert.equal(new Set(list).size, list.length, `${label} has duplicates`);
+    for (const name of list) {
+      assert.equal(typeof name, 'string', label);
+      assert.ok(name.length > 0 && name === name.trim(), `${label}: ${JSON.stringify(name)}`);
+      assert.ok(/^[A-Za-z]+$/.test(name), `${label}: ${name}`);
+    }
+  }
+  assert.equal(FOREIGN_MALE_FIRST.filter((n) => FOREIGN_FEMALE_FIRST.includes(n)).length, 0);
+  assert.equal(randomName(false, () => 0, true), `${FOREIGN_MALE_FIRST[0]} ${FOREIGN_SURNAMES[0]}`);
+  assert.equal(randomName(true, () => 0, true), `${FOREIGN_FEMALE_FIRST[0]} ${FOREIGN_SURNAMES[0]}`);
+  assert.equal(randomName(false, () => 0.999999, true), `${FOREIGN_MALE_FIRST.at(-1)} ${FOREIGN_SURNAMES.at(-1)}`);
+  assert.equal(randomName(true, () => 0.999999, true), `${FOREIGN_FEMALE_FIRST.at(-1)} ${FOREIGN_SURNAMES.at(-1)}`);
+  const seq = [0.25, 0.5];
+  let i = 0;
+  const r = () => seq[i++];
+  assert.equal(randomName(true, r, true), `${FOREIGN_FEMALE_FIRST[Math.floor(0.25 * FOREIGN_FEMALE_FIRST.length)]} ${FOREIGN_SURNAMES[Math.floor(0.5 * FOREIGN_SURNAMES.length)]}`);
+  assert.equal(i, 2, 'r is called once for the first name and once for the surname');
+  assert.doesNotMatch(randomName(true, () => 0, true), /[Α-Ωα-ω]/, 'foreign names are not Greek');
+  assert.equal(randomName(true, () => 0), `${FEMALE_FIRST[0]} ${FEMALE_SURNAMES[0]}`, 'without the flag names are still Greek');
 });
 
 test('randomName always joins a first name with a surname of the same gender and never the special name', () => {

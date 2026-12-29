@@ -12,10 +12,6 @@ const shown = (value, fallback) => {
   return s.trim() ? esc(s) : fallback;
 };
 const attr = (value) => esc(value).replace(/"/g, '&quot;');
-const seconds = (value) => {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-};
 const hasClass = (node, name) => {
   if (!node) return false;
   const list = node.classList;
@@ -60,23 +56,20 @@ const legs = (req) => {
   };
 };
 
-const activeCard = (req, accepted) => {
+const activeCard = (req) => {
   const l = legs(req);
-  const hideTimer = accepted && (req.remaining === null || req.remaining === undefined);
-  const timer = hideTimer ? '' : `<p class="remaining"><b>${seconds(req.remaining)}</b> δευτ.</p>`;
-  return `<article class="request on"${req.id != null ? ` data-id="${attr(req.id)}"` : ''}><p class="who">${l.name}</p><p class="leg-label">Παραλαβή</p><p class="where">${l.street}</p><p class="leg-label">Προορισμός</p><p class="to${l.dest ? '' : ' pending'}">${l.to}</p>${timer}<p class="accept-note">${PICKUP_NOTE}</p><button type="button" class="cancel">Ακύρωση</button></article>`;
+  return `<article class="request on"${req.id != null ? ` data-id="${attr(req.id)}"` : ''}><p class="who">${l.name}</p><p class="leg-label">Παραλαβή</p><p class="where">${l.street}</p><p class="leg-label">Προορισμός</p><p class="to${l.dest ? '' : ' pending'}">${l.to}</p><p class="accept-note">${PICKUP_NOTE}</p><button type="button" class="cancel">Ακύρωση</button></article>`;
 };
 
 const offerCard = (req) => {
   const l = legs(req), id = req.id != null ? String(req.id) : '';
-  return `<article class="request offer"${id ? ` data-id="${attr(id)}"` : ''}><p class="who">${l.name}</p><p class="leg-label">Παραλαβή</p><p class="where">${l.street}</p><p class="leg-label">Προορισμός</p><p class="to${l.dest ? '' : ' pending'}">${l.to}</p><p class="remaining"><b>${seconds(req.remaining)}</b> δευτ.</p><div class="offer-actions"><button type="button" class="accept" data-id="${attr(id)}">Αποδοχή</button><button type="button" class="reject" data-id="${attr(id)}">Απόρριψη</button></div></article>`;
+  return `<article class="request offer"${id ? ` data-id="${attr(id)}"` : ''}><p class="who">${l.name}</p><p class="leg-label">Παραλαβή</p><p class="where">${l.street}</p><p class="leg-label">Προορισμός</p><p class="to${l.dest ? '' : ' pending'}">${l.to}</p><div class="offer-actions"><button type="button" class="accept" data-id="${attr(id)}">Αποδοχή</button><button type="button" class="reject" data-id="${attr(id)}">Απόρριψη</button></div></article>`;
 };
 
 export function thessHtml(state = {}) {
   const s = state && typeof state === 'object' ? state : {};
   const enabled = !!s.enabled;
-  const accepted = s.active !== undefined;
-  const active = accepted ? (s.active && typeof s.active === 'object' ? s.active : null) : s.request && typeof s.request === 'object' ? s.request : null;
+  const active = s.active !== undefined ? (s.active && typeof s.active === 'object' ? s.active : null) : s.request && typeof s.request === 'object' ? s.request : null;
   const offers = Array.isArray(s.offers) ? s.offers.filter((r) => r && typeof r === 'object') : [];
   const label = enabled ? 'Ενεργή' : 'Κλειστή';
   const head = `<header class="app-head"><h3>${APP_NAME}</h3><p class="app-sub">${TAGLINE}</p><button type="button" class="thess-toggle toggle" role="switch" aria-checked="${enabled}" aria-label="Ειδοποιήσεις επιβατών"><span class="toggle-label">${label}</span><i aria-hidden="true"></i></button></header>`;
@@ -87,7 +80,7 @@ export function thessHtml(state = {}) {
     body = '<p class="thess-status waiting" role="status">Αναμονή για νέο επιβάτη…</p>';
   } else {
     const cards = offers.length ? `<section class="offers" aria-label="Αιτήματα πελατών"><h3 class="offers-title">Αιτήματα πελατών</h3>${offers.map((r) => offerCard(r)).join('')}</section>` : '';
-    body = `${active ? activeCard(active, accepted) : ''}${cards}`;
+    body = `${active ? activeCard(active) : ''}${cards}`;
   }
   return `<section class="thess-app${enabled ? ' on' : ''}" data-enabled="${enabled}" aria-label="${APP_NAME}">${head}${body}</section>`;
 }

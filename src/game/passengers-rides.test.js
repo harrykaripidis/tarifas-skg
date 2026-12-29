@@ -6,7 +6,7 @@ globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = String(v); }, removeItem(k) { delete this.kept[k]; } };
 const { Fares } = await import('./fares.js'), { Talk } = await import('./talk.js'), { Tape } = await import('./tape.js'), { Answers } = await import('./answers.js'), { Refusal } = await import('./refuse.js'), { Rare } = await import('./rare.js'), { Last } = await import('./last.js');
-const { passengers, STORE, KEEP, SPECIAL, SPECIAL_NAME } = await import('./passengers.js'), { words } = await import('./remarks.js'), { NAMES } = await import('./guests.js');
+const { passengers, STORE, KEEP, SPECIAL, SPECIAL_NAME, FOREIGN_FEMALE_FIRST, FOREIGN_SURNAMES } = await import('./passengers.js'), { words } = await import('./remarks.js'), { NAMES } = await import('./guests.js');
 const { SIGNS } = await import('../cities/signs.js'), { CITY } = await import('#here'), CITY_NAME = SIGNS[CITY.id].is;
 const { tariff } = await import('./tariff.js');
 
@@ -59,6 +59,82 @@ test('every ordinary passenger gets a Greek name, shown in the cab and in the ri
   assert.equal(saved.city, CITY_NAME);
   assert.ok(r.riders.some(([name, special]) => name === saved.name && !special), 'the name stands in the cab');
   assert.deepEqual(JSON.parse(localStorage.kept[STORE]), passengers.list);
+});
+
+test('a tourist passenger gets a foreign name and the English voice, while Greek passengers keep Greek names', () => {
+  const savedRandom = Math.random;
+  Math.random = () => 0; // foreign pools' first names and surname
+  try {
+    const r = cab().with({ street: 7, tourist: true });
+    const p = r.f.ride.p;
+    assert.equal(p.tourist, true);
+    assert.equal(p.voice, 'sloane');
+    assert.equal(r.f.ride.tourist, true);
+    const [first, last] = p.name.split(' ');
+    assert.ok(FOREIGN_FEMALE_FIRST.includes(first), p.name);
+    assert.ok(FOREIGN_SURNAMES.includes(last), p.name);
+    assert.doesNotMatch(p.name, /[Α-Ωα-ω]/, 'no Greek letters in a foreign name');
+    assert.ok(r.riders.some(([name]) => name === p.name));
+    assert.equal(Last.prototype.ride(r.f.ride).p.name, p.name);
+    arrive(r);
+    const [saved] = passengers.list;
+    assert.equal(saved.name, p.name);
+    assert.equal(saved.special, false);
+
+    // an explicit false is respected and never rolled into a tourist, even with Math.random()=0
+    Math.random = () => 0;
+    const greek = cab().with({ street: 7, tourist: false });
+    assert.equal(greek.f.ride.p.tourist, false);
+    assert.equal(greek.f.ride.p.voice, 'anna');
+    assert.equal(greek.f.ride.tourist, false);
+    assert.match(greek.f.ride.p.name, /[Α-Ωα-ω]/);
+
+    // on the first rides of a new driver there are no tourists
+    Math.random = () => 0;
+    const fresh = cab({ done: 1 }).with({ street: 7, tourist: true });
+    assert.equal(fresh.f.ride.p.tourist, false);
+    assert.equal(fresh.f.ride.p.voice, 'anna');
+    assert.match(fresh.f.ride.p.name, /[Α-Ωα-ω]/);
+  } finally {
+    Math.random = savedRandom;
+  }
+});
+
+test('ThessTarifas carries the tourist flag and foreign name to the passenger and the ride', () => {
+  const savedRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    const r = cab();
+    r.f.ensureThess();
+    const req = { id: 'thess-1', name: 'Emma Smith', woman: true, tourist: true, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0 };
+    const p = r.f.thessPassenger(req);
+    assert.deepEqual([p.name, p.woman, p.tourist], ['Emma Smith', true, true]);
+    r.f.board(p);
+    assert.equal(r.f.ride.p.tourist, true);
+    assert.equal(r.f.ride.p.voice, 'sloane');
+    assert.equal(r.f.ride.p.name, 'Emma Smith');
+    assert.equal(r.f.ride.tourist, true);
+
+    // a foreign tourist request with no name is named from the foreign pools
+    const r2 = cab();
+    r2.f.ensureThess();
+    const blank = r2.f.thessPassenger({ id: 'thess-2', woman: true, tourist: true, streetId: 7, s: 50, side: 1, x: 150, z: 0 });
+    r2.f.board(blank);
+    const [first, last] = r2.f.ride.p.name.split(' ');
+    assert.ok(FOREIGN_FEMALE_FIRST.includes(first));
+    assert.ok(FOREIGN_SURNAMES.includes(last));
+
+    // a Greek request keeps its Greek name and stays non-tourist even with Math.random()=0
+    const r3 = cab();
+    r3.f.ensureThess();
+    const greek = r3.f.thessPassenger({ id: 'thess-3', name: 'Μαρία', woman: true, tourist: false, streetId: 7, s: 50, side: 1, x: 150, z: 0 });
+    r3.f.board(greek);
+    assert.equal(r3.f.ride.p.name, 'Μαρία');
+    assert.equal(r3.f.ride.p.tourist, false);
+    assert.equal(r3.f.ride.p.voice, 'anna');
+  } finally {
+    Math.random = savedRandom;
+  }
 });
 
 test('the owner Haris Karipidis is rare, gives five stars and ten euros over the meter, and has his own review', () => {

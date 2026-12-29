@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LOUDEST, STATIONS, Sound, USUAL_VOLUME } from './audio.js';
+import { LOUDEST, STATIONS, Sound, USUAL_VOLUME, voiceFor } from './audio.js';
 
 /** A Sound without a loudspeaker. played: what has been started, each to be ended by hand. */
 function set() {
@@ -15,6 +15,39 @@ function set() {
   return { s, played };
 }
 const PIECE = btoa(String.fromCharCode(...new Uint8Array(480)));
+
+test('voiceFor keeps an explicit tourist flag and only rolls it for a young woman when unset', () => {
+  const look = () => ({ kind: [0.87, 1, 0, 0], hair: { r: 0.1 } });
+  const saved = Math.random;
+  try {
+    Math.random = () => {
+      throw new Error('Math.random used for an explicit tourist flag');
+    };
+    const greek = { look: look(), tourist: false };
+    assert.equal(voiceFor(greek, false), 'anna');
+    assert.equal(greek.tourist, false);
+    const visitor = { look: look(), tourist: true };
+    assert.equal(voiceFor(visitor, false), 'sloane');
+    assert.deepEqual([visitor.tourist, visitor.old, visitor.woman], [true, false, true]);
+    const forced = { look: look(), tourist: true };
+    assert.equal(voiceFor(forced, true), 'anna');
+    assert.equal(forced.tourist, false);
+
+    Math.random = () => 0;
+    const unset = { look: look() };
+    assert.equal(voiceFor(unset, false), 'sloane');
+    assert.equal(unset.tourist, true);
+    const fresh = { look: look() };
+    assert.equal(voiceFor(fresh, true), 'anna');
+    assert.equal(fresh.tourist, false);
+    Math.random = () => 0.9;
+    const ordinary = { look: look() };
+    assert.equal(voiceFor(ordinary, false), 'anna');
+    assert.equal(ordinary.tourist, false);
+  } finally {
+    Math.random = saved;
+  }
+});
 
 test('a live voice that begins while the one before still sounds is heard to its end', async () => {
   const { s, played } = set(), one = s.stream(24000, 'anna');

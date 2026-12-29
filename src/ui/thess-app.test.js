@@ -29,7 +29,7 @@ const node = (className, parentElement = null) => ({ className, parentElement })
 
 test('off: the app names itself, says it is closed, and shows no request even if one is left over', () => {
   assert.equal(APP_NAME, 'ThessTarifas');
-  for (const html of [thessHtml(), thessHtml(null), thessHtml({ enabled: false }), thessHtml({ enabled: false, request: { name: 'Κρυφός', street: 'Κρυφή οδός', remaining: 9 } })]) {
+  for (const html of [thessHtml(), thessHtml(null), thessHtml({ enabled: false }), thessHtml({ enabled: false, request: { name: 'Κρυφός', street: 'Κρυφή οδός' } })]) {
     assert.match(html, /<section class="thess-app"[^>]*>/);
     assert.match(html, /<header class="app-head"><h3>ThessTarifas<\/h3>/);
     assert.match(html, /Ειδοποιήσεις για επιβάτες κοντά σας/);
@@ -54,43 +54,42 @@ test('on and idle: the switch is on and the app waits for a passenger', () => {
   assert.doesNotMatch(html, /Η εφαρμογή είναι κλειστή/);
 });
 
-test('on with a request: the card says who, where, how long and what to do, with a cancel button', () => {
-  const html = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία 12', remaining: 42.9, woman: true } });
+test('on with a request: the card says who, where and what to do, with a cancel button', () => {
+  const html = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία 12', woman: true } });
   assert.match(html, /<section class="thess-app on"/);
   assert.match(html, /<article class="request on"[^>]*>/);
   assert.match(html, /<p class="who">Μαρία<\/p>/);
   assert.match(html, /<p class="where">Εγνατία 12<\/p>/);
-  assert.match(html, /<p class="remaining"><b>42<\/b> δευτ\.<\/p>/);
   assert.match(html, /<p class="accept-note">Πηγαίνετε να παραλάβετε τον επιβάτη<\/p>/);
   assert.match(html, /<button type="button" class="cancel">Ακύρωση<\/button>/);
   assert.doesNotMatch(html, /Αναμονή για νέο επιβάτη/);
-  assert.doesNotMatch(html, /42\.9/);
+  assert.doesNotMatch(html, /remaining|δευτ\./, 'requests have no countdown');
 });
 
 test('on with a request: shows pickup street and chosen destination, and waits for the destination when not chosen yet', () => {
-  const html = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία 12', remaining: 30, woman: true, dest: { el: 'στη Βουλή', en: 'Parliament', x: 1500, z: 0, px: 1500, pz: 0 } } });
+  const html = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία 12', woman: true, dest: { el: 'στη Βουλή', en: 'Parliament', x: 1500, z: 0, px: 1500, pz: 0 } } });
   assert.match(html, /<p class="leg-label">Παραλαβή<\/p><p class="where">Εγνατία 12<\/p>/);
   assert.match(html, /<p class="leg-label">Προορισμός<\/p><p class="to">Βουλή<\/p>/);
   assert.ok(!html.includes('Καθορίζεται'));
-  const waiting = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία 12', remaining: 30 } });
+  const waiting = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία 12' } });
   assert.match(waiting, /<p class="leg-label">Προορισμός<\/p><p class="to pending">Καθορίζεται…<\/p>/);
-  assert.match(thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining: 3, dest: {} } }), /<p class="to">Άγνωστος προορισμός<\/p>/);
-  assert.match(thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining: 3, dest: { el: '   ' } } }), /<p class="to">Άγνωστος προορισμός<\/p>/);
+  assert.match(thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', dest: {} } }), /<p class="to">Άγνωστος προορισμός<\/p>/);
+  assert.match(thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', dest: { el: '   ' } } }), /<p class="to">Άγνωστος προορισμός<\/p>/);
 });
 
 test('a destination with markup stays text, and missing destination pieces never say undefined or NaN', () => {
-  const html = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία', remaining: 5, dest: { el: '<img src=x onerror=alert(1)> & "q"; στη <b>πλατεία</b>' } } });
+  const html = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία', dest: { el: '<img src=x onerror=alert(1)> & "q"; στη <b>πλατεία</b>' } } });
   assert.doesNotMatch(html, /<img src=x|<b>πλατεία/);
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt; &amp; "q"; στη &lt;b&gt;πλατεία&lt;\/b&gt;/);
-  const text = thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining: 0, dest: { el: null, en: undefined, x: NaN, z: null } } });
+  const text = thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', dest: { el: null, en: undefined, x: NaN, z: null } } });
   assert.doesNotMatch(text, /undefined|NaN/);
   assert.match(text, /<p class="to">Άγνωστος προορισμός<\/p>/);
 });
 
 test('on with pending offers: a list with name, pickup, destination and accept/reject buttons', () => {
   const html = thessHtml({ enabled: true, offers: [
-    { id: 'thess-1', name: 'Μαρία', street: 'Εγνατία 12', remaining: 42.9, dest: { el: 'στη Βουλή' } },
-    { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή 4', remaining: 30 },
+    { id: 'thess-1', name: 'Μαρία', street: 'Εγνατία 12', dest: { el: 'στη Βουλή' } },
+    { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή 4' },
   ] });
   assert.match(html, /<section class="thess-app on"/);
   assert.match(html, /<section class="offers" aria-label="Αιτήματα πελατών"><h3 class="offers-title">Αιτήματα πελατών<\/h3>/);
@@ -99,25 +98,26 @@ test('on with pending offers: a list with name, pickup, destination and accept/r
   assert.match(html, /<p class="who">Νίκος<\/p>/);
   assert.match(html, /<p class="where">Εγνατία 12<\/p>/);
   assert.match(html, /<p class="to">Βουλή<\/p>/);
-  assert.match(html, /<p class="remaining"><b>42<\/b> δευτ\.<\/p>/);
+  assert.doesNotMatch(html, /class="remaining"|δευτ\./, 'no countdown on offers');
   assert.match(html, /<button type="button" class="accept" data-id="thess-1">Αποδοχή<\/button>/);
   assert.match(html, /<button type="button" class="reject" data-id="thess-1">Απόρριψη<\/button>/);
   assert.ok(!html.includes('class="request on"'));
-  const withActive = thessHtml({ enabled: true, active: { id: 'thess-9', name: 'Άννα', street: 'Εγνατία', remaining: null }, offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία', remaining: 10 }] });
+  const withActive = thessHtml({ enabled: true, active: { id: 'thess-9', name: 'Άννα', street: 'Εγνατία' }, offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία' }] });
   assert.match(withActive, /<article class="request on" data-id="thess-9"/);
   assert.match(withActive, /<button type="button" class="accept" data-id="thess-1">Αποδοχή<\/button>/);
   assert.ok(!withActive.includes('disabled'), 'another request can always be chosen');
   assert.match(withActive, /<p class="who">Άννα<\/p>/);
   assert.ok(withActive.includes('class="request offer"'));
+  assert.doesNotMatch(withActive, /class="remaining"|δευτ\./);
 });
 
-test('accept and reject clicks reach the callbacks with the request id, and an active request hides its timer when accepted', () => {
+test('accept and reject clicks reach the callbacks with the request id, and choosing another swaps the active one', () => {
   for (const [id, safe] of [['<img src=x>', '&lt;img src=x&gt;'], ['a"b;c', 'a&quot;b;c']]) {
-    const html = thessHtml({ enabled: true, offers: [{ id, name: 'Α', street: 'Β', remaining: 5 }] });
+    const html = thessHtml({ enabled: true, offers: [{ id, name: 'Α', street: 'Β' }] });
     assert.doesNotMatch(html, /<img src=x>/);
     assert.ok(html.includes(`data-id="${safe}"`));
   }
-  let current = { enabled: true, active: null, offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία', remaining: 20 }, { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή', remaining: 10 }] };
+  let current = { enabled: true, active: null, offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία' }, { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή' }] };
   const calls = [];
   const page = new FakePage();
   const app = thessApp(page, {
@@ -126,8 +126,8 @@ test('accept and reject clicks reach the callbacks with the request id, and an a
       calls.push(['accept', id]);
       const req = current.offers.find((r) => r.id === id);
       const rest = current.offers.filter((r) => r.id !== id);
-      const prev = current.active ? [{ ...current.active, remaining: 15 }] : [];
-      current = { ...current, active: { ...req, remaining: null }, offers: [...prev, ...rest] };
+      const prev = current.active ? [current.active] : [];
+      current = { ...current, active: req, offers: [...prev, ...rest] };
     },
     onReject: (id) => {
       calls.push(['reject', id]);
@@ -137,8 +137,7 @@ test('accept and reject clicks reach the callbacks with the request id, and an a
   page.click({ className: 'accept', dataset: { id: 'thess-1' } });
   assert.deepEqual(calls, [['accept', 'thess-1']]);
   assert.match(page.innerHTML, /<article class="request on" data-id="thess-1"/);
-  let activeCardHtml = page.innerHTML.match(/<article class="request on"[\s\S]*?<\/article>/)?.[0] || '';
-  assert.ok(!activeCardHtml.includes('class="remaining"'), 'an accepted request does not count down');
+  assert.doesNotMatch(page.innerHTML, /class="remaining"|δευτ\./);
   assert.match(page.innerHTML, /<button type="button" class="accept" data-id="thess-2">Αποδοχή<\/button>/, 'another request can be chosen while one is active');
   page.click({ className: 'accept', dataset: { id: 'thess-2' } });
   assert.deepEqual(calls, [['accept', 'thess-1'], ['accept', 'thess-2']]);
@@ -151,16 +150,17 @@ test('accept and reject clicks reach the callbacks with the request id, and an a
   app.destroy();
 });
 
-test('remaining is whole seconds, never below zero, and bad numbers are zero', () => {
-  const left = (remaining) => {
-    const html = thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining } });
-    return html.match(/<p class="remaining"><b>(\d+)<\/b> δευτ\.<\/p>/)?.[1];
-  };
-  assert.deepEqual([left(0), left(-7), left(NaN), left(undefined), left(null), left(''), left('15.9'), left(Infinity), left(0.9), left(120)], ['0', '0', '0', '0', '0', '0', '15', '0', '0', '120']);
+test('no countdown is rendered for pending or accepted requests, even with legacy remaining data', () => {
+  const html = thessHtml({
+    enabled: true,
+    active: { id: 'thess-9', name: 'Άννα', street: 'Εγνατία', remaining: 42 },
+    offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία', remaining: 15 }],
+  });
+  assert.doesNotMatch(html, /remaining|δευτ\.|42|15/);
 });
 
 test('what a passenger or a street is called is only text', () => {
-  const html = thessHtml({ enabled: true, request: { name: '<img src=x onerror=alert(1)>', street: '<script>alert("x")</script> & "quoted"', remaining: 5 } });
+  const html = thessHtml({ enabled: true, request: { name: '<img src=x onerror=alert(1)>', street: '<script>alert("x")</script> & "quoted"' } });
   assert.doesNotMatch(html, /<img|<script/);
   assert.match(html, /<p class="who">&lt;img src=x onerror=alert\(1\)&gt;<\/p>/);
   assert.match(html, /<p class="where">&lt;script&gt;alert\("x"\)&lt;\/script&gt; &amp; "quoted"<\/p>/);
@@ -168,20 +168,19 @@ test('what a passenger or a street is called is only text', () => {
 });
 
 test('missing pieces of a request are safe and still leave a usable card', () => {
-  for (const request of [{}, { name: '', street: '   ', remaining: null }, { name: null, street: undefined }, { name: 0, street: 12, remaining: '3' }]) {
+  for (const request of [{}, { name: '', street: '   ' }, { name: null, street: undefined }, { name: 0, street: 12 }]) {
     const html = thessHtml({ enabled: true, request }), shown = text(html);
     assert.match(html, /class="request on"/);
     assert.match(html, /class="cancel"/);
     assert.doesNotMatch(shown, /undefined|NaN/);
-    assert.match(html, /<p class="remaining"><b>\d+<\/b> δευτ\.<\/p>/);
+    assert.doesNotMatch(html, /class="remaining"|δευτ\./);
   }
   const empty = thessHtml({ enabled: true, request: {} });
   assert.match(empty, /<p class="who">Επιβάτης<\/p>/);
   assert.match(empty, /<p class="where">Άγνωστη διεύθυνση<\/p>/);
-  const zero = thessHtml({ enabled: true, request: { name: 0, street: 12, remaining: 3 } });
+  const zero = thessHtml({ enabled: true, request: { name: 0, street: 12 } });
   assert.match(zero, /<p class="who">0<\/p>/);
   assert.match(zero, /<p class="where">12<\/p>/);
-  assert.match(zero, /<b>3<\/b>/);
 });
 
 test('the app renders from state, refreshes from a function or an object, and flips only through the game', () => {
@@ -202,23 +201,23 @@ test('the app renders from state, refreshes from a function or an object, and fl
   assert.match(page.innerHTML, /Η εφαρμογή είναι κλειστή/);
 
   // refresh reads the state function again, without a press
-  current = { enabled: true, request: { name: 'Νίκος', street: 'Τσιμισκή 4', remaining: 11 } };
+  current = { enabled: true, request: { name: 'Νίκος', street: 'Τσιμισκή 4' } };
   app.refresh();
   assert.match(page.innerHTML, /Νίκος/);
-  assert.match(page.innerHTML, /<b>11<\/b>/);
+  assert.match(page.innerHTML, /<p class="where">Τσιμισκή 4<\/p>/);
 
   // an object state is read live too
   const state = { enabled: true, request: null };
   const page2 = new FakePage();
   const app2 = thessApp(page2, { state });
-  state.request = { name: 'Άννα', street: 'Αριστοτέλους', remaining: 30 };
+  state.request = { name: 'Άννα', street: 'Αριστοτέλους' };
   app2.refresh();
   assert.match(page2.innerHTML, /Άννα/);
   assert.equal(page2.handlers.length, 1);
 });
 
 test('cancel calls onDismiss and redraws; unrelated clicks do nothing; no options works too', () => {
-  let current = { enabled: true, request: { name: 'Μαρία', street: 'Εγνατία', remaining: 20 } };
+  let current = { enabled: true, request: { name: 'Μαρία', street: 'Εγνατία' } };
   const calls = [];
   const page = new FakePage();
   const app = thessApp(page, {
@@ -257,7 +256,7 @@ test('destroy removes the listener, stops redrawing and is safe to repeat', () =
   page.click(node('thess-toggle'));
   page.click(node('cancel'));
   assert.deepEqual(calls, []);
-  current = { enabled: true, request: { name: 'Χ', street: 'Ψ', remaining: 1 } };
+  current = { enabled: true, request: { name: 'Χ', street: 'Ψ' } };
   app.refresh();
   assert.equal(page.innerHTML, before);
 });
@@ -279,7 +278,7 @@ test('a page without optional methods and a missing page do not throw', () => {
 
 test('the app sets no timers of its own', (t) => {
   const intervals = t.mock.method(globalThis, 'setInterval'), timeouts = t.mock.method(globalThis, 'setTimeout');
-  let current = { enabled: true, request: { name: 'Α', street: 'Β', remaining: 10 } };
+  let current = { enabled: true, request: { name: 'Α', street: 'Β' } };
   const page = new FakePage();
   const app = thessApp(page, { state: () => current, onDismiss: () => (current = { enabled: true, request: null }) });
   app.refresh();

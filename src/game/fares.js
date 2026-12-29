@@ -693,7 +693,7 @@ export class Fares {
     const l = look();
     if (l?.kind) l.kind[0] = req.woman ? 0.88 : 0.99; // the name matches who is standing there
     h = Math.atan2(-dx * (req.side || 1), dz * (req.side || 1));
-    return { x, z, h, look: dressed(l, quarter(x, z), theirs(x, z).wear), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true, street: req.streetId, thess: req.id, name: req.name, woman: !!req.woman, tourist: false };
+    return { x, z, h, look: dressed(l, quarter(x, z), theirs(x, z).wear), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true, street: req.streetId, thess: req.id, name: req.name, woman: !!req.woman, tourist: !!req.tourist };
   }
   /** The maps and sets that track the requests; the constructor makes them, and a bare prototype made in a test gets them here. */
   ensureThess() {
@@ -827,7 +827,7 @@ export class Fares {
     // ThessTarifas: pending requests come for the app list; only an accepted one puts a passenger in the street near by
     this.ensureThess();
     const app = (this.thess ??= thess);
-    app.update(dt, { car, nav, riding: !!this.ride || this.state !== 'free' });
+    app.update(dt, { car, nav, riding: !!this.ride || this.state !== 'free', greek: this.fresh });
     const list = this.thessOffers(), activeReq = this.thessActive();
     const ids = new Set(list.map((r) => r.id));
     const keep = this.state === 'boarding' && this.p?.thess ? this.p.thess : null;
@@ -935,7 +935,10 @@ export class Fares {
     else if (this.state === 'leaving') {
       this.wait -= dt;
       if (this.wait <= 0) (this.state = 'free'), (this.paper = PAPER), this.strikes();
-      if (this.wait <= 0 && this.second && this.sees) sound.say(this.sees.tourist ? 'Taxi!' : 'Ταξί!', voiceFor(this.sees, this.fresh), 0.5); // from further down the road
+      if (this.wait <= 0 && this.second && this.sees) {
+        const voice = voiceFor(this.sees, this.fresh);
+        sound.say(this.sees.tourist ? 'Taxi!' : 'Ταξί!', voice, 0.5); // from further down the road
+      }
     }
     if (this.paper > 0 && ((this.paper -= hud.awaits ? 0 : dt) <= 0 || speed > 3 || !this.looks)) (this.paper = 0), (this.slip = null), hud.receipt(null);
 
@@ -1028,7 +1031,10 @@ export class Fares {
     this.p = p;
     if (p.special) Object.assign(p, { name: SPECIAL.name, woman: false, old: false, tourist: false, voice: p.voice || 'stavros' });
     voiceFor(p, this.fresh);
-    if (!p.name) p.name = p.guest ? GUESTS[p.guest]?.person?.name || randomName(p.woman, Math.random) : randomName(p.woman, Math.random);
+    if (!p.name) {
+      const known = p.guest ? GUESTS[p.guest]?.person?.name : '';
+      p.name = known || randomName(p.woman, Math.random, !!p.tourist);
+    }
     const muted = sound.mute ? 'Οι φωνές είναι κλειστές. Με το K ανοίγουν.' : '';
     this.tourist = p.tourist;
     const planned = !was && p.thess ? this.thessDests.get(p.thess) || null : null;

@@ -248,15 +248,40 @@ const SURNAME_PAIRS = `
 export const MALE_SURNAMES = Object.freeze(SURNAME_PAIRS.map(([man]) => man));
 export const FEMALE_SURNAMES = Object.freeze(SURNAME_PAIRS.map(([, woman]) => woman));
 
+// English-speaking visitors: first names by gender, surnames the same for everybody.
+export const FOREIGN_MALE_FIRST = Object.freeze(`
+James Oliver Harry Jack George Noah Leo Oscar Charlie Jacob Thomas Ethan Lucas Mason
+Logan Liam Benjamin Samuel Alexander Daniel Matthew Joseph Michael David Robert William
+Richard Charles Christopher Andrew Edward Henry Martin Peter Paul Simon Stephen Anthony
+Mark Steven Kenneth Brian Kevin Jason Ryan Adam Nathan Jonathan Patrick Sean
+`.trim().split(/\s+/));
+
+export const FOREIGN_FEMALE_FIRST = Object.freeze(`
+Emma Olivia Sophia Charlotte Amelia Mia Ava Grace Chloe Lily Zoe Sophie Ella Emily Jessica
+Lucy Hannah Isabella Evelyn Abigail Scarlett Victoria Madison Eleanor Alice Anna Clara Daisy
+Eva Florence Freya Harriet Imogen Jasmine Katie Laura Molly Phoebe Rachel Rose Ruby Sarah
+Tessa Violet Wendy Holly Julia Bethany
+`.trim().split(/\s+/));
+
+export const FOREIGN_SURNAMES = Object.freeze(`
+Smith Johnson Williams Brown Jones Garcia Miller Davis Rodriguez Martinez Hernandez Lopez
+Gonzalez Wilson Anderson Thomas Taylor Moore Jackson Martin Lee Perez Thompson White Harris
+Sanchez Clark Ramirez Lewis Robinson Walker Young Allen King Wright Scott Torres Nguyen Hill
+Flores Green Adams Nelson Baker Hall Rivera Campbell Mitchell Carter Roberts Phillips Evans
+Turner Parker Collins Edwards Stewart Morris Murphy Cook
+`.trim().split(/\s+/));
+
 /** Picks one item from a list with r(); r() is expected in [0, 1), and anything outside is clamped. */
 const pick = (list, r) => {
   const n = Math.floor(r() * list.length);
   return list[n < 0 ? 0 : n >= list.length ? list.length - 1 : n];
 };
 
-/** A full Greek name: first name and surname of the same gender.
- *  woman: true for a woman's name; by default chance decides. r: random source, called twice, for first name and surname. */
-export function randomName(woman = Math.random() < 0.5, r = Math.random) {
+/** A full name: first name and surname of the same gender.
+ *  woman: true for a woman's name; by default chance decides. r: random source, called twice, for first name and surname.
+ *  foreign: an English-speaking visitor's Latin name instead of a Greek one. */
+export function randomName(woman = Math.random() < 0.5, r = Math.random, foreign = false) {
+  if (foreign) return woman ? `${pick(FOREIGN_FEMALE_FIRST, r)} ${pick(FOREIGN_SURNAMES, r)}` : `${pick(FOREIGN_MALE_FIRST, r)} ${pick(FOREIGN_SURNAMES, r)}`;
   return woman ? `${pick(FEMALE_FIRST, r)} ${pick(FEMALE_SURNAMES, r)}` : `${pick(MALE_FIRST, r)} ${pick(MALE_SURNAMES, r)}`;
 }
 

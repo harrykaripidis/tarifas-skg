@@ -520,15 +520,11 @@ export class Phone {
     const on = !!this.service?.on;
     if (!on) return '0|';
     const active = activeOf(this.service), offers = offersOf(this.service);
-    const left = (r) => {
-      const n = Number(r?.remaining);
-      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-    };
     const dest = (r) => {
       const d = r?.dest && typeof r.dest === 'object' ? r.dest : null;
       return `${d?.el ?? ''}~${d?.px ?? ''}~${d?.pz ?? ''}`;
     };
-    const one = (r) => `${r?.id ?? ''}|${r?.name ?? ''}|${r?.street ?? ''}|${left(r)}|${dest(r)}`;
+    const one = (r) => `${r?.id ?? ''}|${r?.name ?? ''}|${r?.street ?? ''}|${dest(r)}`;
     return `1|${active ? `A:${one(active)}` : 'A:'}|${offers.map((r) => `O:${one(r)}`).join(';')}`;
   }
 
