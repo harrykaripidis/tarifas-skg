@@ -551,7 +551,8 @@ export class View {
     const k = this.rebuild ? 1 : THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7);
     // Above what the level says the street itself has no more pixels than there: it is put together finer. Down to the last of them, as the canvas is counted, or it is enlarged for nothing.
     const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = this.q.fine ? Math.min(Math.max(0.96, this.q.fine), this.q.fine / scale ** (sharp ? 1 : 0.6)) : 1, w2 = Math.round(W * fine), h2 = Math.round(H * fine), samples = scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa;
-    const key = `${film ? film.join(',') : ''}|${w}|${h}|${scale}|${pr}|${out}|${fine}|${samples}|${this.rebuild ? 1 : 0}`;
+    // The cabin camera is attached after this View is made: the next resize must see it, or the view inside the cab stays stretched.
+    const key = `${film ? film.join(',') : ''}|${w}|${h}|${scale}|${pr}|${out}|${fine}|${samples}|${this.rebuild ? 1 : 0}|${this.cabinCamera ? 1 : 0}`;
     if (this.appliedKey === key) return; // the same picture as the one already made: no new GPU targets for nothing
     this.appliedKey = key;
     this.renderer.setPixelRatio(out);
