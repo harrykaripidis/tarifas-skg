@@ -22,7 +22,7 @@ CITY_ID=thessaloniki npm run city   # in a second window: Thessaloniki multiplay
 
 ## Fork changes
 
-- The start page `/` redirects to `/thessaloniki`, so Thessaloniki is the front door of this fork.
+- The start page `/` redirects to `/thessaloniki` for first-time visitors, so Thessaloniki is the front door of this fork; switching to Athens from the city signs still works (the city cookie sends `/` to the Athens game).
 - Solo mode without the city server: `?alone`, and automatically on `*.vercel.app`.
 - Every built city stays open, without waiting for an admin to open it (`lib/cities.ts`).
 - Social media links/popups (Instagram, Twitter/X, Facebook share buttons) are removed from the UI; site metadata and copy point to Thessaloniki.
