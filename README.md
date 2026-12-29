@@ -6,6 +6,8 @@
 
 Made by **[Harris Karipidis](https://github.com/harrykaripidis)**.
 
+**▶ Play now (solo):** **[https://tarifas-skg.vercel.app/thessaloniki](https://tarifas-skg.vercel.app/thessaloniki)** — hosted free on Vercel. Vercel runs the **solo mode only** (there is no city server there, so you drive alone). To play together with friends, see [Play with friends](#play-with-friends) below.
+
 A game about driving a cab in **Thessaloniki** (and Athens), on the real OpenStreetMap map of the city. Half of it is driving, half is telling passengers stories that never happened. Fork of [`christosporios/tarifas`](https://github.com/christosporios/tarifas), kept up to date with upstream.
 
 ```bash
@@ -20,21 +22,73 @@ npm run dev                         # http://localhost:5180/thessaloniki
 CITY_ID=thessaloniki npm run city   # in a second window: Thessaloniki multiplayer server (port 5191)
 ```
 
+## Play with friends
+
+The Vercel site is **solo only**. To drive together in the same city, one person in your group hosts the game on their Windows PC using **friends mode**. Everyone else just opens the link you share.
+
+### Quick tutorial
+
+1. **Install Node.js 24** on the host PC: download it from <https://nodejs.org>.
+2. **Get this repo:** `git clone https://github.com/harrykaripidis/tarifas-skg` (or download the ZIP from GitHub and unpack it).
+3. **Double-click `start-friends.bat`** in the repo root (or run `start-friends.bat` in a terminal). The first run installs dependencies, builds the app and map pieces, and runs the database migrations — this can take several minutes. Later runs are quick and rebuild automatically if the app, map pieces or migrations changed.
+4. **Wait for the printed share link**, e.g. `https://<pc>.<tailnet>.ts.net/thessaloniki` (Tailscale Funnel) or a temporary `https://<random>...` link (fallback), and send it to your friends.
+5. **Friends open the link** in any modern browser on a phone or PC. Nothing to install, no account. If you want the walkie-talkie, allow the microphone when the browser asks (microphones work only on an `https://` link or `http://localhost`).
+
+**Keep the friends-mode window open while you play.** Your PC is the server, so it must stay on and awake. Press **Ctrl+C** in the window to stop everything (web app, city server, proxy and tunnel). If the window is closed by force, a watchdog stops the servers and turns the tunnel off; `start-friends.bat -Stop` cleans up a leftover session and turns Funnel off.
+
+### Public link: Tailscale Funnel (recommended, free, stable)
+
+If [Tailscale](https://tailscale.com/download) is installed and logged in, friends mode uses **Tailscale Funnel** by default. It is free on the Personal plan and gives the same address every time (`https://<pc>.<tailnet>.ts.net/thessaloniki`, here `https://tarifas-skg.tailbe926f.ts.net/thessaloniki`). One-time setup:
+
+1. Install Tailscale and sign in.
+2. In a terminal run `tailscale up --hostname=tarifas-skg --unattended` and sign in through the browser link it prints.
+3. Open the printed `https://login.tailscale.com/f/funnel?...` link (or the admin console) and enable Funnel for your tailnet.
+
+After that the script runs `tailscale funnel --yes --bg 8080` and prints your stable link. If Tailscale is missing or not logged in, it falls back to a Cloudflare quick tunnel (random `*.trycloudflare.com` link, temporary) or serveo (random link; anonymous serveo tunnels expire after 10 minutes). Force one with `start-friends.bat -Tunnel tailscale|cloudflared|serveo|none`.
+
+### Walkie-talkie («ασύρματος»)
+
+Radio is **on by default** in friends mode and needs no paid AI keys:
+
+- **Hold C** (or the touch button on phones) to talk.
+- **Press L** to turn the radio on or off.
+- **Press Tab** to switch channels 1 / 2 / 3. Channel 2 «Κουβέντα» and channel 3 (veterans) are open to everyone in friends mode.
+- There is no AI moderation, recording or transcript in friends mode. Pass `-NoRadio` to start without voice.
+
+### Options and notes
+
+```
+start-friends.bat -Stop                 stop a leftover session and turn Funnel off
+start-friends.bat -NoRadio              start without the walkie-talkie radio
+start-friends.bat -Licences 40          allow more drivers at once (default 20, max 150)
+start-friends.bat -Tunnel none          local only: http://localhost:8080/thessaloniki
+start-friends.bat -Tunnel tailscale     force Tailscale Funnel (stable link)
+start-friends.bat -Tunnel cloudflared   force Cloudflare quick tunnel (temporary link)
+start-friends.bat -Tunnel serveo        force serveo (temporary; expires after 10 minutes)
+start-friends.bat -NoOpen               do not open the browser automatically
+start-friends.bat -SkipCheck            skip the end-to-end self-check before printing the link
+```
+
+- **Security:** friends mode blanks sensitive keys from `.env.keys` (AI keys, admin password, session secret, payments, email, Instagram, seller details), forces the local databases only, and the tunnel proxy refuses `/admin`, `/mcp`, `/oauth`, `/.well-known` and `/pay`. Paid AI passengers/voice, admin login and payments are off.
+- The local web database is seeded for friends mode (so the radio status matches the city server), and only the Thessaloniki city is exposed.
+- Logs are in `friends\.logs\`. Full details, limits and troubleshooting: [`friends/README.md`](friends/README.md).
+- Playing alone? Use the live Vercel site: <https://tarifas-skg.vercel.app/thessaloniki>.
+
 ## Fork changes
 
 - The start page `/` redirects to `/thessaloniki` for first-time visitors, so Thessaloniki is the front door of this fork; switching to Athens from the city signs still works (the city cookie sends `/` to the Athens game).
-- Solo mode without the city server: `?alone`, and automatically on `*.vercel.app`.
+- Solo mode without the city server: `?alone`, and automatically on `*.vercel.app` (the live solo game is <https://tarifas-skg.vercel.app/thessaloniki>).
 - Every built city stays open, without waiting for an admin to open it (`lib/cities.ts`).
 - Social media links/popups (Instagram, Twitter/X, Facebook share buttons) are removed from the UI; site metadata and copy point to Thessaloniki.
 - `start-windows.bat` and `start-skg.sh` are fixed launchers: they check Node 24, install dependencies, prepare the database (recovering from a corrupt one), build missing map pieces for both cities, start the web app and open the game in the browser. By default they start in solo mode (`?alone`), because the local PGlite database allows only one process; if `DATABASE_URL` for a real Postgres is set in `.env.keys`, they also start the Thessaloniki city server for multiplayer.
-- **Play with friends for free:** double-click `start-friends.bat` (or run `friends/start-friends.ps1`, see `friends/README.md`). It runs the web app and the Thessaloniki city server on this PC with separate local PGlite databases, joins them behind one local proxy (HTTP + WebSocket), opens a free HTTPS tunnel (Tailscale Funnel when logged in — stable URL; Cloudflare quick tunnel / serveo fallback), runs a self-test and prints a share link friends can open in any browser — no accounts or installs. A watchdog stops the servers and turns the tunnel off if the window is closed by force, and the launcher runs DB migrations and rebuilds stale app/map pieces automatically.
+- **Play with friends for free:** double-click `start-friends.bat` (or run `friends/start-friends.ps1`, see `friends/README.md`). It runs the web app and the Thessaloniki city server on this PC with separate local PGlite databases, joins them behind one local proxy (HTTP + WebSocket), opens a free HTTPS tunnel (Tailscale Funnel when logged in — stable URL; Cloudflare quick tunnel / serveo fallback), runs a self-test and prints a share link friends can open in any browser — no accounts or installs. A watchdog stops the servers and turns the tunnel off if the window is closed by force, and the launcher runs DB migrations and rebuilds stale app/map pieces automatically. See [Play with friends](#play-with-friends) for the step-by-step tutorial.
 - **Walkie-talkie («ασύρματος») on by default in friends mode:** live push-to-talk voice between drivers over the city server: hold **C** to talk, **L** to turn it on/off, **Tab** for channels 1/2/3 (channel 2 «Κουβέντα» and channel 3 veterans are open for everyone via `CITY_RADIO=1 CITY_SECOND=on CITY_VETERANS=1`); use `-NoRadio` to turn it off.
 - **Custom hotkeys:** Settings → **Πλήκτρα πληκτρολογίου** lets every action be rebound (click a row, press a key; Delete unbinds; collisions swap; «Όλα όπως ήταν» resets). Saved in the browser under `tarifas-keys`; controller and touch controls keep working.
 - **Extended Thessaloniki map:** the sheet is `[-8, 0, 78, 103]` (x −7.25…12.25 km, z −6.75…19 km) covering Makedonia airport in full, Nea Raidestos, Filothei, Thermi, Peraia, Nea Michaniona, Kalochori and the western industrial belt, rebuilt on 28–29 Dec 2026 from OpenStreetMap, DEM, WorldCover and Overture data. Runways, taxiways, aprons and helipads are drawn from OSM `aeroway` data (`tools/apron.mjs` → `apron-map.js`, laid over the pieces by `airport.js`) with markings; shifts can start at the airport, Nea Raidestos, Καλοχώρι and Νέα Μηχανιώνα. The paper map labels the outskirts, shows a red «Είστε εδώ» arrow and compass, and draws side streets at the default zoom.
 - **Real businesses & detailed shop map:** `Αναλυτικός χάρτης` is always on and free in this fork — every shop is marked on the paper map and filterable by kind (coffee, souvlaki, pie, kiosk, fuel). Overture Maps places (`trades.bin`, 20,570 real locations) and named OSM businesses are added to shopfronts and the map atlas (5,858 coffee, 1,265 souvlaki, 431 pie, 141 kiosks, 51 petrol stations), with 51 real fuel stations across the extended map.
 - **Hidden teleport:** an invisible hotspot in the very top-left corner opens a password prompt (`karipidisskg123`) and a paper-map picker; the chosen point snaps to the nearest open street (works in solo and friends mode).
 - **Branding & docs:** banner and «Made by [Harris Karipidis](https://github.com/harrykaripidis)» credit (README, start menu, text pages); player-facing `tarifas.cab` links and the old upstream contact email replaced with this fork's addresses and GitHub issues; PolyForm Noncommercial licence kept with upstream Required Notice. Upstream is synced **manually** when wanted (no scheduled auto-pull).
-- Vercel git deployments are enabled (`vercel.json`). Thessaloniki map data and generated city modules live in `public/thessaloniki/map` and `src/cities/thessaloniki/`; rebuild pieces with `node tools/pieces.mjs all` when the map changes.
+- Vercel git deployments are enabled (`vercel.json`); the live solo game is at <https://tarifas-skg.vercel.app/thessaloniki>. Thessaloniki map data and generated city modules live in `public/thessaloniki/map` and `src/cities/thessaloniki/`; rebuild pieces with `node tools/pieces.mjs all` when the map changes.
 
 ---
 
