@@ -139,6 +139,18 @@ test('while nobody sees the picture there is nothing of it but a dot, whatever t
   v.rest(false), assert.deepEqual(made, whole, 'and then all of it again');
 });
 
+test('the camera inside the cab is attached after the view is made, and the next resize gives it the window shape', async () => {
+  const { View } = await import('../view.js'), renderer = { setPixelRatio() {}, setSize() {} };
+  Object.assign(globalThis, { innerWidth: 390, innerHeight: 844, devicePixelRatio: 3 });
+  const v = Object.assign(Object.create(View.prototype), { renderer, q: { pixelRatio: 1, msaa: 2 }, pace: { scale: 1, upTo() {} }, sharpen: { material: { uniforms: { k: {} } } }, targets() {} });
+  v.resize();
+  const cam = { aspect: 1, fov: 60, updateProjectionMatrix() { this.updated = (this.updated || 0) + 1; } };
+  v.cabinCamera = cam;
+  v.resize();
+  assert.equal(cam.aspect, 390 / 844);
+  assert.equal(cam.updated, 1);
+});
+
 test('a large picture goes to the card layer by layer, the next one when the last was taken, and is let go at the end', async () => {
   const N = 1024, t = new THREE.DataArrayTexture(new Uint8Array(N * N * 4 * 3), N, N, 3), did = [];
   let busy = 3; // so many times the card says that it is not through

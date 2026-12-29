@@ -534,7 +534,10 @@ export class View {
   }
   /** Nobody sees the picture and something else needs the memory: all that it is made in goes, up to a dot, and is there again before the next one. */
   rest(on) {
-    if (on === !!this.rests) return;
+    if (on === !!this.rests) {
+      if (!on) this.appliedKey = null; // a fresh resize after this applies all of it again
+      return;
+    }
     this.rests = on;
     if (on) (this.appliedKey = null), this.renderer.setPixelRatio(1), this.renderer.setSize(8, 8, false), this.targets(8, 8, 8, 8);
     else this.resize();
