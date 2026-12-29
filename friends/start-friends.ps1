@@ -12,12 +12,17 @@
   playing; press Ctrl+C to stop everything. Run with -Stop to clean up a previous session whose window was
   closed by force.
 
+  The walkie-talkie radio («ασύρματος», push-to-talk voice between drivers) is ON by default in friends mode:
+  hold C to talk, L turns it on/off, Tab switches channels (Channel 2 «Κουβέντα» and Channel 3 for veterans
+  are open to everybody). Use -NoRadio for local play without it.
+
   Examples:
     start-friends.bat                          (auto: Tailscale Funnel if logged in, else Cloudflare/serveo)
     start-friends.bat -Tunnel tailscale        (stable https://<pc>.<tailnet>.ts.net URL via Tailscale Funnel, free)
     start-friends.bat -Tunnel serveo           (force serveo.net over SSH; anonymous tunnels expire after 10 min!)
     start-friends.bat -Tunnel cloudflared      (force Cloudflare quick tunnel, wait as long as needed)
     start-friends.bat -Tunnel none             (local only: http://localhost:8080/thessaloniki)
+    start-friends.bat -NoRadio                 (no walkie-talkie radio; local play without voice)
     start-friends.bat -NoOpen                  (do not open the browser automatically)
     start-friends.bat -Stop                    (stop a leftover session)
 #>
@@ -31,6 +36,7 @@ param(
   [int]$TunnelWait = 45,
   [int]$Licences = 0,
   [switch]$NoTunnel,
+  [switch]$NoRadio,
   [switch]$NoOpen,
   [switch]$SkipCheck,
   [switch]$Stop
@@ -405,36 +411,64 @@ function Wait-For {
   return $false
 }
 
+# Newest LastWriteTimeUtc among files and folders (folders searched recursively). Fast enough for src/app/lib/server.
+function Get-NewestWriteUtc {
+  param([string[]]$Paths)
+  $newest = [DateTime]::MinValue
+  foreach ($path in $Paths) {
+    if (-not (Test-Path -LiteralPath $path)) { continue }
+    $item = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+    if (-not $item) { continue }
+    if ($item.PSIsContainer) {
+      $files = Get-ChildItem -LiteralPath $path -Recurse -File -ErrorAction SilentlyContinue
+    } else {
+      $files = @($item)
+    }
+    foreach ($f in $files) {
+      if ($f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc }
+    }
+  }
+  return $newest
+}
+
+# Newest LastWriteTimeUtc among the files directly inside each folder (not recursive).
+function Get-TopFilesNewestWriteUtc {
+  param([string[]]$Dirs)
+  $newest = [DateTime]::MinValue
+  foreach ($dir in $Dirs) {
+    if (-not (Test-Path -LiteralPath $dir)) { continue }
+    foreach ($f in (Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue)) {
+      if ($f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc }
+    }
+  }
+  return $newest
+}
+
+# Runs selftest.mjs with EXPECT_RADIO telling it whether the city must advertise the walkie-talkie.
+function Invoke-Selftest([string]$Url) {
+  $previous = $env:EXPECT_RADIO
+  if ($NoRadio) { $env:EXPECT_RADIO = '0' } else { $env:EXPECT_RADIO = '1' }
+  try {
+    & node $Selftest $Url | Out-Host
+    $code = $LASTEXITCODE
+    return $code
+  } finally {
+    if ($null -eq $previous) { Remove-Item Env:EXPECT_RADIO -ErrorAction SilentlyContinue }
+    else { $env:EXPECT_RADIO = $previous }
+  }
+}
+
 # ---------------------------------------------------------------------------------------------------------
 $exitCode = 0
 try {
-  # 1. Basics: Node 24+, dependencies, .next build, secrets, DBs
+  # 1. Basics: Node 24+, no leftover session, free ports, dependencies, map pieces, build, secrets, DBs
   $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
   if (-not $nodeCmd) { throw "Node.js is not installed. Install Node.js 24 from https://nodejs.org/ and run this again." }
   $nodeVersion = (& node --version).Trim()
   $nodeMajor = [int](($nodeVersion -replace '^v', '').Split('.')[0])
   if ($nodeMajor -lt 24) { throw "Node.js 24 or newer is required (found $nodeVersion)." }
 
-  if (-not (Test-Path -LiteralPath (Join-Path $Root 'node_modules\next\package.json'))) {
-    Step "Installing dependencies with npm ci (one time)..."
-    $code = Invoke-WithEnv -Cmd 'npm' -CmdArgs @('ci') -EnvVars @{} -UseShell $true
-    if ($code -ne 0) { throw "npm ci failed (exit code $code)." }
-  }
-
-  if (-not (Test-Path -LiteralPath (Join-Path $Root 'public\pieces\first.json')) -or -not (Test-Path -LiteralPath (Join-Path $Root 'public\thessaloniki\pieces\first.json'))) {
-    Step "Generating map pieces (first run only, this can take a few minutes)..."
-    $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/pieces.mjs', 'all') -EnvVars @{}
-    if ($code -ne 0) { throw "Generating map pieces failed (exit code $code)." }
-  }
-
-  if (-not (Test-Path -LiteralPath (Join-Path $Root '.next\BUILD_ID'))) {
-    Step "Building the web app for production (first run only, this can take a few minutes)..."
-    $buildEnv = @{ DATABASE_URL = ''; VERCEL = ''; NEXT_TELEMETRY_DISABLED = '1' }
-    $code = Invoke-WithEnv -Cmd 'npm' -CmdArgs @('run', 'build') -EnvVars $buildEnv -UseShell $true
-    if ($code -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $Root '.next\BUILD_ID'))) { throw "The production build failed (npm run build exited with $code)." }
-  }
-
-  # No leftover session from a forcibly closed window
+  # No leftover session from a forcibly closed window (check before touching databases or rebuilding)
   if (Test-Path -LiteralPath $RunFile) {
     $prev = $null
     try { $prev = Get-Content -LiteralPath $RunFile -Raw | ConvertFrom-Json } catch {}
@@ -460,6 +494,72 @@ try {
     throw "Port already in use: $($busy -join ', '). Close the program using it (or stop an old friends session with: start-friends.bat -Stop) and try again."
   }
 
+  if (-not (Test-Path -LiteralPath (Join-Path $Root 'node_modules\next\package.json'))) {
+    Step "Installing dependencies with npm ci (one time)..."
+    $code = Invoke-WithEnv -Cmd 'npm' -CmdArgs @('ci') -EnvVars @{} -UseShell $true
+    if ($code -ne 0) { throw "npm ci failed (exit code $code)." }
+  }
+
+  # Map pieces: missing on first run, or stale after a pull/merge changed the map or the game code
+  $pieceAthens = Join-Path $Root 'public\pieces\first.json'
+  $pieceThess = Join-Path $Root 'public\thessaloniki\pieces\first.json'
+  $piecesStale = $false
+  if (-not (Test-Path -LiteralPath $pieceAthens) -or -not (Test-Path -LiteralPath $pieceThess)) {
+    $piecesStale = $true
+  } elseif (-not (Test-Path -LiteralPath (Join-Path $Root '.data\pieces\athens.json')) -or -not (Test-Path -LiteralPath (Join-Path $Root '.data\pieces\thessaloniki.json'))) {
+    $piecesStale = $true
+  } else {
+    $piecesAt = (Get-Item -LiteralPath $pieceAthens).LastWriteTimeUtc
+    $thessAt = (Get-Item -LiteralPath $pieceThess).LastWriteTimeUtc
+    if ($thessAt -lt $piecesAt) { $piecesAt = $thessAt }
+    $newestGame = Get-NewestWriteUtc -Paths @(
+      (Join-Path $Root 'src'), (Join-Path $Root 'tools'), (Join-Path $Root 'lib\asked-made.json')
+    )
+    $newestMap = Get-TopFilesNewestWriteUtc -Dirs @(
+      (Join-Path $Root 'public\map'), (Join-Path $Root 'public\thessaloniki\map'),
+      (Join-Path $Root 'public\dytika'), (Join-Path $Root 'public\south')
+    )
+    if ($newestGame -gt $piecesAt -or $newestMap -gt $piecesAt) { $piecesStale = $true }
+  }
+  if ($piecesStale) {
+    Step "Updating map pieces (first run, or the map or game code changed)..."
+    $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/pieces.mjs', 'all') -EnvVars @{}
+    if ($code -ne 0) { throw "Generating map pieces failed (exit code $code)." }
+  }
+
+  # Production build: missing on first run, or stale after a pull/merge changed the app source
+  $buildId = Join-Path $Root '.next\BUILD_ID'
+  $needBuild = $false
+  $buildWhy = ''
+  if (-not (Test-Path -LiteralPath $buildId)) {
+    $needBuild = $true
+    $buildWhy = 'first run'
+  } else {
+    $builtAt = (Get-Item -LiteralPath $buildId).LastWriteTimeUtc
+    $buildInputs = @()
+    foreach ($dir in @('src', 'app', 'lib', 'server', 'db')) { $buildInputs += (Join-Path $Root $dir) }
+    foreach ($f in (Get-ChildItem -LiteralPath $Root -File -ErrorAction SilentlyContinue)) {
+      if ($f.Name -match '^(next\.config\.|postcss\.config\.|tailwind\.config\.|drizzle\.config\.|instrumentation\.ts$|package\.json$|package-lock\.json$|tsconfig\.json$)') {
+        $buildInputs += $f.FullName
+      }
+    }
+    $newestSource = Get-NewestWriteUtc -Paths $buildInputs
+    if ($newestSource -gt $builtAt) {
+      $needBuild = $true
+      $buildWhy = 'source files changed since the last build'
+    }
+  }
+  if ($needBuild) {
+    if ($buildWhy -eq 'first run') {
+      Step "Building the web app for production (first run, this can take a few minutes)..."
+    } else {
+      Step "Rebuilding the web app for production ($buildWhy, this can take a few minutes)..."
+    }
+    $buildEnv = @{ DATABASE_URL = ''; VERCEL = ''; NEXT_TELEMETRY_DISABLED = '1' }
+    $code = Invoke-WithEnv -Cmd 'npm' -CmdArgs @('run', 'build') -EnvVars $buildEnv -UseShell $true
+    if ($code -ne 0 -or -not (Test-Path -LiteralPath $buildId)) { throw "The production build failed (npm run build exited with $code)." }
+  }
+
   # Shared cookie signing secret: .data\secret (created once, used by web and city server alike)
   $dataDir = Join-Path $Root '.data'
   New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
@@ -470,17 +570,22 @@ try {
     [System.IO.File]::WriteAllText($secretFile, $hex)
   }
 
-  # Two separate PGlite databases: web uses .data\db, city server uses .data\city-db (PGlite allows one process per folder)
-  if (-not (Test-Path -LiteralPath (Join-Path $dataDir 'db'))) {
-    Step "Preparing the web database (.data\db)..."
-    $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/db.mjs') -EnvVars @{ DATABASE_URL = ''; LOCAL_DB = '.data/db' }
-    if ($code -ne 0) { throw "Could not prepare .data\db (tools/db.mjs exited with $code)." }
-  }
-  if (-not (Test-Path -LiteralPath (Join-Path $dataDir 'city-db'))) {
-    Step "Preparing the city database (.data\city-db)..."
-    $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/db.mjs') -EnvVars @{ DATABASE_URL = ''; LOCAL_DB = '.data/city-db' }
-    if ($code -ne 0) { throw "Could not prepare .data\city-db (tools/db.mjs exited with $code)." }
-  }
+  # Two separate PGlite databases: web uses .data\db, city server uses .data\city-db (PGlite allows one process per folder).
+  # Migrations are idempotent and always run, so a newer version of the game never starts on an old schema.
+  Step "Updating the web database (.data\db)..."
+  $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/db.mjs') -EnvVars @{ DATABASE_URL = ''; LOCAL_DB = '.data/db' }
+  if ($code -ne 0) { throw "Could not prepare .data\db (tools/db.mjs exited with $code)." }
+
+  # The web app reads the radio switch from its own database (/talk/status, menu ear button); keep it in step with CITY_RADIO.
+  $radioMode = 'on'
+  if ($NoRadio) { $radioMode = 'off' }
+  Step "Setting the walkie-talkie radio in the web database: $radioMode..."
+  $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('friends/seed-radio.mjs', $radioMode) -EnvVars @{ DATABASE_URL = ''; LOCAL_DB = '.data/db' }
+  if ($code -ne 0) { throw "Could not set the radio in .data\db (friends/seed-radio.mjs exited with $code)." }
+
+  Step "Updating the city database (.data\city-db)..."
+  $code = Invoke-WithEnv -Cmd 'node' -CmdArgs @('tools/db.mjs') -EnvVars @{ DATABASE_URL = ''; LOCAL_DB = '.data/city-db' }
+  if ($code -ne 0) { throw "Could not prepare .data\city-db (tools/db.mjs exited with $code)." }
 
   # 2. Public tunnel first, so SITE_URL and the proxy know the public hostname.
   # Watchdog: if the window is closed by force the script's finally never runs. This detached watcher then stops
@@ -567,6 +672,13 @@ try {
     CITY_ID = 'thessaloniki'; CITY_PORT = "$CityPort"; CITY_HOST = '127.0.0.1'; LOCAL_DB = '.data/city-db'
     DATABASE_URL = ''; VERCEL = ''; CITY_URL = ''; CITY_FROM = ''
   }
+  if (-not $NoRadio) {
+    # Walkie-talkie on by default: radio enabled, channel 2 («Κουβέντα») always open, channel 3 open to every driver
+    # (without a database nobody can earn the veteran channel, so CITY_VETERANS gives it to all who drive).
+    $cityEnv['CITY_RADIO'] = '1'
+    $cityEnv['CITY_SECOND'] = 'on'
+    $cityEnv['CITY_VETERANS'] = '1'
+  }
   if ($Licences -gt 0) { $cityEnv['CITY_LICENCES'] = "$Licences" }
   $null = Start-NodeService -Name 'city' -NodeArgs @('node_modules/tsx/dist/cli.mjs', 'server/index.ts') -EnvVars $cityEnv
 
@@ -587,15 +699,15 @@ try {
     if ($public.Provider -eq 'serveo') { $link = "$publicUrl/thessaloniki?serveo-skip-browser-warning=true" }
     if (-not $SkipCheck) {
       Step "Checking the public link end to end (web, city server, two simulated players over WebSocket)..."
-      & node $Selftest $publicUrl
-      if ($LASTEXITCODE -ne 0) { throw "The end-to-end check through the public link failed. Look at the FAIL lines above and in friends\.logs\." }
+      $checkCode = Invoke-Selftest $publicUrl
+      if ($checkCode -ne 0) { throw "The end-to-end check through the public link failed. Look at the FAIL lines above and in friends\.logs\." }
     }
   } else {
     $link = "http://localhost:$ProxyPort/thessaloniki"
     if (-not $SkipCheck) {
       Step "Checking the local stack end to end..."
-      & node $Selftest "http://127.0.0.1:$ProxyPort"
-      if ($LASTEXITCODE -ne 0) { throw "The end-to-end check failed. Look at the FAIL lines above and in friends\.logs\." }
+      $checkCode = Invoke-Selftest "http://127.0.0.1:$ProxyPort"
+      if ($checkCode -ne 0) { throw "The end-to-end check failed. Look at the FAIL lines above and in friends\.logs\." }
     }
   }
 
@@ -622,6 +734,11 @@ try {
   }
   Say "  Tunnel:    $providerName" 'Gray'
   Say "  City:      Thessaloniki ($licencesShown licences, about $licencesShown drivers at once)" 'Gray'
+  if ($NoRadio) {
+    Say '  Wireless:  OFF (-NoRadio) - start without -NoRadio to talk on the walkie-talkie' 'Gray'
+  } else {
+    Say '  Wireless:  ON - hold C to talk, L toggles it, Tab switches channels 1/2/3 (Ch.2 chat + Ch.3 open)' 'Gray'
+  }
   Say '  Friends need: nothing to install - just open the link in a browser (phone or PC).' 'Gray'
   Say ''
   Say '  KEEP THIS WINDOW OPEN while you play. Press Ctrl+C to stop the game and close the link.' 'Yellow'

@@ -12,7 +12,7 @@ import { note as credits } from '../lib/credits';
 import { key, secret } from '../lib/keys';
 import { Moderator, prune } from '../lib/moderate';
 import { lastBreak, spots, wasHeard, wasOpened, wentOut } from '../lib/radio';
-import { settled } from '../lib/settings';
+import { SECONDS, settled } from '../lib/settings';
 import { services } from '../lib/talk/services';
 import { drove, isFor, recent } from '../lib/updates';
 import { veterans } from '../lib/veterans';
@@ -376,9 +376,10 @@ setInterval(() => {
   }
 }, SILENCE);
 
-// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone. CITY_RADIO=1: with the radio. CITY_MEMBERS=1: only whoever has a pass drives. CITY_VETERANS=1: all who drive have the third channel of the radio.
-const { CITY_LICENCES, CITY_RADIO, CITY_MEMBERS, CITY_VETERANS } = process.env;
-if (CITY_LICENCES || CITY_RADIO || CITY_MEMBERS) city.change({ ...city.settings, licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0, members: !!CITY_MEMBERS });
+// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone. CITY_RADIO=1: with the radio. CITY_MEMBERS=1: only whoever has a pass drives. CITY_VETERANS=1: all who drive have the third channel of the radio. CITY_SECOND=on|off|auto: whether the radio has a second channel always, never, or only while the first is full.
+const { CITY_LICENCES, CITY_RADIO, CITY_MEMBERS, CITY_VETERANS, CITY_SECOND } = process.env;
+const second = SECONDS.find((s) => s === CITY_SECOND?.trim().toLowerCase()); // anything else: as it was before
+if (CITY_LICENCES || CITY_RADIO || CITY_MEMBERS || second) city.change({ ...city.settings, licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0, members: !!CITY_MEMBERS, ...(second && { second }) });
 if (CITY_VETERANS) setInterval(() => city.veterans(city.younger), 1000);
 if (key('DATABASE_URL')) {
   let last = Promise.resolve(), next: Promise<void> | null = null; // however many ask while one look goes on, one more is enough for all of them

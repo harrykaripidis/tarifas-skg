@@ -10,10 +10,14 @@ Double-click **`start-friends.bat`** in the repository root (or run it from a te
 
 It will:
 
-1. Check Node.js 24, install dependencies / build the app / generate map pieces **only if missing** (first run can
-   take a few minutes; later runs are quick).
-2. Prepare two small local databases: `.data\db` (web app) and `.data\city-db` (city server). PGlite only allows one
-   process per folder, so they are kept apart. `.data\db` is never opened by the city server.
+1. Check Node.js 24 and install dependencies if missing. Generate the map pieces and build the web app when
+   missing **or stale** (if the map or source files changed since the last build, e.g. after a pull/merge); later
+   runs are quick.
+2. Bring two small local databases up to date with the app's migrations (safe to run every start):
+   `.data\db` (web app) and `.data\city-db` (city server). PGlite only allows one process per folder, so they are
+   kept apart. `.data\db` is never opened by the city server. The radio switch is then stored in `.data\db`
+   (`friends/seed-radio.mjs`) so the web app's `/talk/status` matches the city server (`on` by default, `off`
+   with `-NoRadio`).
 3. Start a free public tunnel (no paid plan):
    - **Tailscale Funnel** (recommended, stable): if Tailscale is installed and logged in, the script runs
      `tailscale funnel --yes --bg 8080` and uses the fixed address `https://<pc>.<tailnet>.ts.net` (here
@@ -34,8 +38,8 @@ It will:
    - local reverse proxy (`127.0.0.1:8080`, `friends/proxy.mjs`): `/city` and `/city/*` (HTTP + WebSocket) go to the
      city server, everything else goes to the web app, so one HTTPS origin serves both.
 5. Check the public link end to end (`friends/selftest.mjs`: `/` -> 307 `/thessaloniki`, page 200, city open, two
-   simulated players get a cookie from `/talk/join`, join over `wss://<tunnel>/city/thessaloniki`, get a licence and
-   leave again).
+   simulated players get a cookie from `/talk/join`, join over `wss://<tunnel>/city/thessaloniki`, get a licence,
+   see the walkie-talkie radio advertised in the city's `set` message (unless `-NoRadio`), and leave again).
 6. Print the link to share, e.g. `https://<random>.trycloudflare.com/thessaloniki`, and open it in your browser.
 
 **Keep the window open while you play.** Press **Ctrl+C** to stop everything (web, city, proxy, tunnel).
@@ -54,6 +58,7 @@ start-friends.bat -Tunnel cloudflared      force Cloudflare quick tunnel (wait u
 start-friends.bat -Tunnel serveo           force serveo.net over SSH (anonymous tunnels expire after 10 minutes)
 start-friends.bat -Tunnel none             local only: http://localhost:8080/thessaloniki
 start-friends.bat -Licences 40             more than the default 20 drivers at once (max 150 in the game)
+start-friends.bat -NoRadio                 turn the walkie-talkie radio off (local play without voice)
 start-friends.bat -NoOpen                  do not open the browser automatically
 start-friends.bat -SkipCheck               skip the end-to-end self-check before printing the link
 start-friends.bat -Stop                    stop a leftover session (e.g. after its window was closed by force)
@@ -85,8 +90,18 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
   server.
 - **Core multiplayer works**: shared city, seeing other cabs, traffic, licences/queue, taxi ranks, bump/fault,
   saved player progress in the local database. Extras that depend on the production Postgres or paid AI keys
-  (radio with moderation, paid passes/codes, leaderboard sync, admin settings) are off or limited in friends mode.
-  The city runs with its default settings (20 licences, radio off).
+  (paid passes/codes, leaderboard sync, admin settings) are off or limited in friends mode.
+- **Walkie-talkie radio («ασύρματος») is ON by default** in friends mode: live push-to-talk voice between drivers
+  in the same city. Hold **C** (or the touch button on phones) to talk, **L** switches the radio on/off, **Tab**
+  (or the on-screen switch) cycles channels. The script starts the city with `CITY_RADIO=1`, `CITY_SECOND=on`
+  (Channel 2 «Κουβέντα» always available) and `CITY_VETERANS=1` (Channel 3 open to every driver, since there is no
+  database to earn veteran status). It also seeds the radio timestamp into the web database so the menu's
+  listen-only «Ear» button and the radio privacy text appear. There is **no AI moderation, recording or transcript**
+  in friends mode (`moderate`/`tape` stay off; no paid keys are needed). Browsers only allow microphone access on
+  HTTPS links (`https://...`) or on `http://localhost`; on plain `http://` other than localhost the push-to-talk
+  button is not usable. Pass `-NoRadio` to turn the radio off (local play without voice); the in-game city is
+  then started with radio off and `/talk/status` hides the radio. The city otherwise runs with its default
+  settings (20 licences).
 - The web app's `SITE_URL` is set to the https tunnel, so the player cookie is marked `Secure`; it works on the
   https link (and on `http://localhost` in Chromium-based browsers). If you use `-Tunnel none`, `SITE_URL` is
   `http://localhost:8080` and the cookie is a normal one.
@@ -103,7 +118,8 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
 | `start-friends.bat` | double-click launcher (calls `friends\start-friends.ps1`) |
 | `friends/start-friends.ps1` | the orchestrator: checks, tunnel, services, readiness checks, link, cleanup |
 | `friends/proxy.mjs` | local reverse proxy (HTTP + WebSocket upgrade) in front of web and city servers |
-| `friends/selftest.mjs` | end-to-end check through the local proxy or the public tunnel URL |
+| `friends/selftest.mjs` | end-to-end check through the local proxy or the public tunnel URL (including the radio advertisement when `EXPECT_RADIO=1`) |
+| `friends/seed-radio.mjs` | writes the `radio` setting (`on`/`off`) into the web database `.data\db` before the web app starts |
 | `friends/watch.mjs` | detached watchdog: if the friends window is closed by force, stops the children and turns the tunnel off |
 | `friends/with-env.mjs` | tiny launcher so empty env vars (like `DATABASE_URL=""`) reach the child processes |
 | `friends/.cache/` | downloaded `cloudflared.exe`, SSH known_hosts files, `run.json` (ignored by git) |

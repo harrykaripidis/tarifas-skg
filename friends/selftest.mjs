@@ -4,6 +4,8 @@
 // over /talk/join + WebSocket /city/thessaloniki (join -> offer -> take -> seat), then leaving cleanly.
 // Note: right after the city server starts it holds licences back for 20 seconds (grace period after a
 // restart), so the simulated players may sit in the queue for a few seconds before they get an offer.
+// With EXPECT_RADIO=1 (or 0) it also checks that the city's `set` message advertises the walkie-talkie radio
+// (or does not). friends/start-friends.ps1 sets this for the check it runs (1 unless -NoRadio).
 import WebSocket from 'ws';
 
 const base = (process.argv[2] || 'http://127.0.0.1:8080').replace(/\/+$/, '');
@@ -59,7 +61,7 @@ async function player(n) {
   if (!cookie) return null;
   const ws = new WebSocket(wsUrl, { headers: { Cookie: cookie, Origin: origin }, handshakeTimeout: 10_000, perMessageDeflate: false });
   const seen = [];
-  const state = { seat: null, wait: null, offer: null, took: false, error: null, opened: false };
+  const state = { seat: null, wait: null, offer: null, took: false, error: null, opened: false, set: null };
   ws.on('open', () => {
     state.opened = true;
     ws.send(JSON.stringify({ t: 'join', near: true, stands: true, top: true, ticket: null, paid: null, first: null }));
@@ -69,7 +71,8 @@ async function player(n) {
     let m;
     try { m = JSON.parse(data.toString()); } catch { return; }
     if (m.t && !seen.includes(m.t)) seen.push(m.t);
-    if (m.t === 'offer' && !state.took) {
+    if (m.t === 'set') state.set = m;
+    else if (m.t === 'offer' && !state.took) {
       state.offer = m.licence;
       state.took = true;
       ws.send(JSON.stringify({ t: 'take' }));
@@ -91,6 +94,13 @@ async function player(n) {
   if (joined) check(true, `player ${n}: WebSocket joined the city and got licence #${state.seat}`, detail);
   else if (queued) check(true, `player ${n}: WebSocket reached the city and is queued (place ${state.wait}; all licences busy)`, detail);
   else check(false, `player ${n}: WebSocket joined the city`, detail);
+  const expectRadio = process.env.EXPECT_RADIO;
+  if (expectRadio === '1' || expectRadio === '0') {
+    const want = expectRadio === '1';
+    const has = Boolean(state.set && state.set.radio);
+    const extra = state.set ? `radio=${state.set.radio ?? '-'}${state.set.channel !== undefined ? ` channel=${state.set.channel}` : ''}${state.set.third !== undefined ? ` third=${state.set.third}` : ''}` : 'no set message';
+    check(has === want, `player ${n}: city ${want ? 'advertises' : 'does not advertise'} the walkie-talkie radio in its set message`, extra);
+  }
   return { ws, state, joined, queued };
 }
 
