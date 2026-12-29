@@ -37,11 +37,13 @@ globalThis.fetch = async (to, init) => {
   if (u.hostname === 'api.elevenlabs.io') return Response.json({ text: `ένα ${(init!.body as FormData).getAll('keyterms').join()}` });
   if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && { role: { noul: 0.8 }, game: { noul: 0.4 } }), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 }, contact: { noul: 0.02 } } });
   if (u.hostname !== 'api.anthropic.com') throw new Error('nobody there');
+  if (!JSON.parse(String(init!.body)).stream) told.push(JSON.parse(String(init!.body)).system[0].text);
   if (!JSON.parse(String(init!.body)).stream) return Response.json({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: String(init!.body).includes('"young"') ? '{"young":true,"why":"Είπε ότι είναι 13"}' : String(init!.body).includes('"supports"') ? '{"supports":true,"why":"Φώναξε σύνθημα"}' : String(init!.body).includes('"pressing"') ? '{"lines":[1,2],"pressing":true,"why":"Δεν αφήνει το 12"}' : String(init!.body).includes('"target"') ? '{"target":5,"lines":[1,3,4],"why":"Κορόιδευαν τον 5"}' : String(init!.body).includes('<talk>') ? '{"lines":[1,3],"why":"Έβρισε τον 12"}' : '{"verdict":"attack","why":"Απείλησε τον 12"}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 90 } });
   const events = [{ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 0 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: JSON.stringify(written) } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 200 } }, { type: 'message_stop' }];
   return new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
 };
 
+const told: string[] = []; // the rules that Claude got
 const later: unknown[] = [], logged: string[] = [], used = new Set<string>(), heard: string[] = [];
 let claude: Client;
 type Got = Record<string, any>; // eslint-disable-line -- what a tool says is only JSON
@@ -115,9 +117,9 @@ test('the pages that only show something', async () => {
   const later = await good('get_stats', { days: 7 }), { wireless } = later, [carols] = later.on_the_road.list.filter((e: Got) => e.what === 'carols');
   assert.deepEqual([st.wireless.spoke, st.wireless.counted_since, st.wireless.by_day.rows, wireless.spoke, wireless.again, wireless.by_day.rows.map((r: unknown[]) => r.slice(1)), wireless.last_24_hours.rows.map((r: unknown[]) => r.slice(1))], [0, null, [], 1, 0, [[1, 0, 2, 0]], [[1, 2]]]);
   assert.deepEqual([st.these_days.paid_rides, st.by_day.rows.reduce((n: number, r: unknown[]) => n + (r[3] as number), 0), st.by_day.rows.length, st.by_day.columns[3]], [3, 3, 7, 'paid_rides']);
-  const [, payments, paid, ...rest] = st.money.rows.at(-1) as number[], profit = rest.pop()!;
-  assert.deepEqual([rest.length + 4, payments, paid, Math.abs(rest.reduce((left, n) => left - n, paid) - profit) < 0.05], [st.money.columns.length, 1, 3, true]);
-  assert.deepEqual([st.money.all_days_together.length, st.money.all_days_together[1], st.on_the_road.nobody_yet.includes('carols'), later.on_the_road.nobody_yet.includes('carols')], [st.money.columns.length - 1, 3, true, false]);
+  const [, payments, , paid, ...rest] = st.money.rows.at(-1) as number[], profit = rest.pop()!;
+  assert.deepEqual([rest.length + 5, payments, paid, Math.abs(rest.reduce((left, n) => left - n, paid) - profit) < 0.05], [st.money.columns.length, 1, 3, true]);
+  assert.deepEqual([st.money.all_days_together.length, st.money.all_days_together[2], st.on_the_road.nobody_yet.includes('carols'), later.on_the_road.nobody_yet.includes('carols')], [st.money.columns.length - 1, 3, true, false]);
   assert.deepEqual([st.on_the_road.list, carols.what, carols.players, carols.times, carols.what_they_did.rows, carols.by_day.rows[0].slice(1)], [[], 'carols', 1, 3, [['coin', 1, 2], ['no', 1, 1]], [1, 3]]);
   const { columns, rows: levels, after_going_down } = st.picture_quality;
   assert.deepEqual([columns.length, levels.length, levels.every((r: unknown[]) => r.length === columns.length), after_going_down.length], [4, 8, true, 3]);
@@ -164,7 +166,7 @@ test('the pages that only show something', async () => {
   assert.match(news.news[0].recorded_voices, /^0 of [1-9]/);
   assert.deepEqual([news.news[0].recordings, (await good('get_news', { listen: true })).news[0].recordings, (await good('get_news', { page: 1 })).news], [undefined, [], []]);
   const posters = await good('list_posters'), own = posters.posters[0];
-  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 1690], [12, true, 1730, true]);
+  assert.deepEqual([posters.on, own.drawn_by_the_game, posters.shelters, posters.posters.reduce((n: number, p: Got) => n + (p.shelters || 0), 0) > 1690], [12, true, 1877, true]);
   for (const p of posters.posters) assert.ok((await good('see_poster', { id: p.id })).says.length > 1, p.id);
   assert.ok((await good('see_poster', { id: 'metro' })).says.includes('ΜΕΤΡΟ'));
   await bad('see_poster', { id: 'nothing' }, /Δεν υπάρχει/);
@@ -298,12 +300,18 @@ test('the first day of new players', async () => {
   assert.deepEqual([g.new_players.new_players, g.new_players.were_paid_twice, g.new_players.spoke_to_a_passenger, g.on_computers.new_players, g.by_day.rows.length, g.trial, g.tutorial_passenger.is], [1, 1, 1, 1, 7, null, 'off']);
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { licences: 9, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', finer_pass_for_sale: false, minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, gift_passes_a_day: 12, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
-  assert.deepEqual(now, { licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, gift_passes_a_day: 12, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
+  const { now } = await good('change_settings', { licences: 9, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', wireless_third_channel: 'on', finer_pass_for_sale: false, minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, gift_passes_a_day: 12, pass_holders_at_most: 600, refund_from_days: 7, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
+  assert.deepEqual(now, { licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', wireless_third_channel: 'on', minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, gift_passes_a_day: 12, pass_holders_at_most: 600, refund_from_days: 7, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
   const { wireless_channels: air, second_channel_opens_at: from } = await good('get_city');
-  assert.deepEqual([air, from], [[{ channel: 1, for: 'work', listen: 1, percent_full: 62, drivers_who_spoke: 7 }, { channel: 2, for: 'chat', open_since: '2026-12-25 12:00', listen: 0, percent_full: 10, drivers_who_spoke: 2 }], undefined], 'nothing opens it by itself');
+  assert.deepEqual([air, from], [[{ channel: 1, for: 'work', listen: 1, percent_full: 62, drivers_who_spoke: 7 }, { channel: 2, for: 'chat', open_since: '2026-12-25 12:00', listen: 0, percent_full: 10, drivers_who_spoke: 2 }, { channel: 3, for: 'experienced drivers', have_it: 0, listen: 0 }], undefined], 'nothing opens it by itself');
   assert.deepEqual([(await good('change_settings', { wireless_second_channel: 'auto' })).now.wireless_second_channel, (await good('get_city')).second_channel_opens_at], ['auto', { percent_full: 65, drivers_who_spoke: 5 }]);
+  assert.deepEqual([(await good('change_settings', { wireless_third_channel: 'off' })).now.wireless_third_channel, (await good('get_city')).wireless_channels[2]], ['off', { channel: 3, for: 'experienced drivers', closed: true }]);
   assert.equal((await settled()).licences, 9);
+  await bad('change_settings', { refund_from_days: 1 }, /nvalid|more/);
+  process.env.STRIPE_SECRET_KEY = ''; // or it would ask Stripe itself
+  assert.deepEqual(await good('list_refunds'), { from_days: 7, stripe_allows_it: 'not known', refunds: [] });
+  process.env.STRIPE_SECRET_KEY = SECRETS.STRIPE_SECRET_KEY;
+  await bad('keep_pass', { id: ride(1) }, /Δεν υπάρχει/);
   await bad('change_settings', {}, /καμία αλλαγή/);
   await bad('change_settings', { licences: 0 }, /nvalid|mall/);
   const days = async (list: 'quiet' | 'banned') => Object.entries((await settled())[list]).map(([id, t]) => [id, Math.min(366, Math.round((t - Date.now()) / 86400e3))]);
@@ -403,7 +411,7 @@ test('what drivers said on the radio, and what came of it', async () => {
   await bad('read_wireless', { driver: 'ffffffff' }, /Δεν είπε/);
   const [base] = await d.insert(s.talks).values({ secs: 3, at: ago(0.5), text: 'εδώ κέντρο' }).returning(); // an admin
   const [other] = await d.insert(s.talks).values({ ...said, playerId: ME, at: ago(0.2), text: 'στο δύο', channel: 2 }).returning(), heard = async (channel: number) => (await good('search_wireless', { channel })).from_players.map((t: Got) => [t.said, t.channel]);
-  assert.deepEqual([(await heard(1)).length, await heard(2), (await good('read_wireless')).cities[0].channels.map((c: Got) => c.in_the_last_hour)], [3, [['στο δύο', 2]], [1, 1]]);
+  assert.deepEqual([(await heard(1)).length, await heard(2), (await good('read_wireless')).cities[0].channels.map((c: Got) => c.in_the_last_hour)], [3, [['στο δύο', 2]], [1, 1, 0]]);
   await d.delete(s.talks).where(eq(s.talks.id, other.id));
   for (const [tool, i] of [['read_wireless', {}], ['search_wireless', { text: 'κεντρο' }]] as const) { const [{ at: _, ...first }] = (await good(tool, i)).from_players; assert.deepEqual(first, { speaker: 'admin', seconds: 3, said: 'εδώ κέντρο' }); }
   await d.delete(s.talks).where(eq(s.talks.id, base.id));
@@ -424,6 +432,12 @@ test('what drivers said on the radio, and what came of it', async () => {
   const { before_a_new_game: { until: ____, ...had } } = await good('get_player', { driver: '11111111' });
   await good('bring_progress_back', { driver: '11111111' });
   assert.deepEqual([had, (await d.select().from(s.saves).where(whose))[0].items], [{ euros: 87.4, rides: 12 }, own(87.4, 12)]);
+  const before = (await d.select().from(s.passes)).length;
+  await bad('give_pass', { driver: '11111112', hours: 168 }, /Δεν/), await bad('give_pass', { driver: '11111111', hours: 5 }, /./);
+  assert.match((await good('give_pass', { driver: '11111111', hours: 168 })).ok, /^Έχει πάσο ως [^.]+ στις \d+:\d\d\.$/), await bad('give_pass', { driver: '11111111', hours: 24 }, /Έχει ήδη πάσο/);
+  const { passes: [given], pass: now, paid_euros } = await good('get_player', { driver: '11111111' });
+  assert.deepEqual([given.kind, given.hours, given.not_told_yet, now.kind, paid_euros, (await d.select().from(s.passes)).length - before], ['gift', 168, true, 'gift', 0, 1]);
+  await d.delete(s.passes).where(eq(s.passes.playerId, YOU));
   assert.match((await good('give_things', { driver: '11111111', things: ['gps'] })).ok, /^GPS:/), assert.match((await good('give_things', { driver: '11111111', things: ['gps', 'brakes'] })).ok, /^Φρένα:/), await bad('give_things', { driver: '11111111', things: ['gps', 'brakes'] }, /Τα έχει ήδη/);
   assert.deepEqual([(await good('get_player', { driver: '11111111' })).in_the_cab, JSON.parse((await d.select().from(s.saves).where(whose))[0].items.tarifas).money], [['brakes', 'gps'], 87.4]);
   await d.delete(s.saves).where(whose);
@@ -442,6 +456,12 @@ test('what drivers said on the radio, and what came of it', async () => {
   assert.deepEqual([extremism, all.extremism], [{ yes: true, why: 'Φώναξε σύνθημα' }, { yes: false, asked_in_the_game: false }]);
   const { tried: [press] } = await good('try_moderation', { guard: true, lines: ['Έλα κούκλα μου'], talk: [{ taxi: 7, said: 'Κούκλα, πού είσαι;' }, { taxi: 12, said: 'Άσε με ήσυχη.' }] }), { ms: ______, ...clings } = press.does_not_let_go;
   assert.deepEqual([clings, all.does_not_let_go], [{ yes: true, lines_of_taxi_7: [1, 2], why: 'Δεν αφήνει το 12', asked_in_the_game: true }, undefined]);
+  // other rules, for one call
+  await bad('try_moderation', { lines: ['ένα'], swap: [{ from: 'nobody ever wrote this', to: '' }] }, /Δεν υπάρχει στους κανόνες/);
+  told.length = 0;
+  await good('try_moderation', { lines: ['ένα'], swap: [{ from: 'You are the referee of a radio channel', to: 'You are $& somebody else' }] });
+  await good('try_moderation', { lines: ['ένα'] });
+  assert.deepEqual(told.map((r) => [r.startsWith('You are $& somebody else in'), r.startsWith('You are the referee of a radio channel in')]), [[true, false], [true, false], [false, true], [false, true]]);
   // who talks like a cabbie
   const S = services(() => 'key', () => {}, CITIES.athens.air);
   assert.deepEqual([(await S.doubt('έχει κίνηση', true)).role, (await S.doubt('έχει κίνηση')).role], [0.7, null]); // the mean of how much it is in role and how little about the game
@@ -584,7 +604,9 @@ test('a reader has only what reads, no code of a pass, and only what they have l
     }
     const listed = await claude.callTool({ name: 'list_codes', arguments: {} }), text = JSON.stringify(listed.content);
     assert.ok(text.includes('only for admins') && !text.includes(code));
+    process.env.STRIPE_SECRET_KEY = '';
     const told = await Promise.all(names.map((name) => claude.callTool({ name, arguments: {} }).then((r) => (r.isError ? '' : JSON.stringify(r.content)), () => '')));
+    process.env.STRIPE_SECRET_KEY = SECRETS.STRIPE_SECRET_KEY;
     assert.ok(told.filter(Boolean).length > 12);
     for (const secret of [code, code.replace('-', ''), 'cs_test_payment']) assert.deepEqual(names.filter((_, i) => told[i].includes(secret)), [], secret); // the id of a payment opens its pass as the code does
     assert.deepEqual((await good('list_connections')).connections.map((c: Got) => [c.name, c.may, c.you]), [["A guest's", 'only read', true]]);

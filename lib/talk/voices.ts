@@ -2,5 +2,7 @@ export const VOICE: Record<string, string> = { anna: 'SXis7Zh2pKqhz6qTddlt', chr
   // the rare passengers, each their own: src/game/guests.js. Voices of the library, like the others, and nobody's in particular
   frapes: 'yIu7mbQog7oMPZBvUQA2', influencer: 'ZvNtavtkYB5WSlSIOcoj', airbnb: 'BbaKfkUxNfvcfAmNo76e',
   pateras: 'QpnXVbX7RkmUGDwpJh5v', astrologos: 'T6NabghTdZ1K1TRF4KuA', marathonios: 'aiLoXPalsEy9XgwZza9g', reporter: '7smwXrU3C1PfaspIIUZB', proedros: 'ejJ1ETWS2ohLMMeCu1H3', dimotis: 'TN3alZndDSA8GYZSOf3r' };
+/** They speak as one writes: «από την Αθήνα», and not «απ’ την Αθήνα». */
+export const CAREFUL = new Set(['reporter']);
 export const SPEAKS = 'eleven_v4_turbo'; // another one has to read everything anew: lib/takes.ts
 export const RATE = 24000; // of the live voice, as in src/game/talk.js

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { SHOWN, Updates, brought, pageOf } from './updates.js';
+import { SHOWN, Updates, brought, gifts, given, pageOf } from './updates.js';
 
 const kept = new Map(), MINUTE = 60e3;
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
@@ -113,4 +113,17 @@ test('the menu marks the last one for everybody until its page was open, and not
   kept.clear();
   const fresh = set({ known: false, age: 2 * MINUTE }).updates;
   fresh.hear([u('a', 5)]), assert.equal(fresh.unread, false), fresh.hear([u('b', 0), u('a', 6)]), assert.equal(fresh.unread, true);
+});
+
+test('a pass from /admin is told of once, when nobody is talking, and our server hears that it was', async () => {
+  const until = Date.now() + 7 * 86400e3, said = [];
+  let talks = 2, can = null, read = 0;
+  const hear = gifts({ ready: () => talks-- <= 0, look: async () => can, tell: (what) => said.push(what), read: () => read++, wait: async () => {} });
+  await hear();
+  assert.deepEqual([said.length, read, talks < 0], [0, 0, true], 'nobody answered: it comes again');
+  can = { gift: true, paid: { until }, think: true };
+  await Promise.all([hear(), hear()]), await hear();
+  assert.deepEqual([said.length, read], [1, 2]);
+  assert.match(said[0].title, /^Δώρο από τον Χρήστο: έχετε πάσο ως .+ στ.+\. Οι πελάτες σάς απαντούν\.$/);
+  assert.deepEqual([given({ paid: { until } }), given({ gift: true }), given({ gift: true, paid: { until } }).title.includes('πελάτες')], [null, null, false]);
 });

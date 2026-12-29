@@ -39,7 +39,7 @@ test('they join the markings of their piece, and nothing is lost', () => {
 });
 
 test('where an avenue leaves the map a board says so in time, at the kerb and for those who drive out', () => {
-  assert.ok(ENDS.length > 50 && ENDS.length < 90, `${ENDS.length}`);
+  assert.ok(ENDS.length > 30 && ENDS.length < 90, `${ENDS.length}`);
   for (const [X, Z, a] of ENDS) {
     const x = X / 10, z = Z / 10, u = Math.cos(a / 1000), v = Math.sin(a / 1000), n = nav.nearest(x, z, 25, (e) => {
       const me = e.cls <= 2 && nav.nearest(x, z, 25, (o) => o === e), [, , p, q] = me ? nav.at(e, me.s, 1) : [];

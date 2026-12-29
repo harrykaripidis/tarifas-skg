@@ -240,6 +240,10 @@ export class People {
     p.link = this.onward(p, dir, crossNow);
     p.stop = p.link ? p.link.s : this.path(e, sgn)[dir > 0 ? 1 : 0];
   }
+  /** Whether a street has been put away since (game/pieces.js): nothing is known any more of where it leads. */
+  gone(e) {
+    return !!e && this.nav.edges[e.i] !== e;
+  }
   /** Where the zebra crosses a street at one of its ends, if it has one there. */
   zebra(e, end) {
     const n = end ? e.b : e.a, N = this.nav.nodes[n];
@@ -382,7 +386,7 @@ export class People {
     for (let i = W.length - 1; i >= 0; i--) {
       const p = W[i];
       const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
-      if (d > 215 || (W.length > want && d > 80)) {
+      if (d > 215 || (W.length > want && d > 80) || this.gone(p.e) || this.gone(p.link?.e)) {
         W.splice(i, 1);
         continue;
       }

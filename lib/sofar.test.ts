@@ -29,7 +29,7 @@ before(async () => {
 
 test('today beside yesterday until the same time of day', async () => {
   const t = await sofar();
-  assert.deepEqual([t.now.players, t.now.fresh, t.now.rides, t.now.sold, t.now.paid, t.now.spoke], [3, 1, 1, 3, 1 + euros('deal') + euros('fine'), 2]);
+  assert.deepEqual([t.now.players, t.now.fresh, t.now.rides, t.now.sold, t.now.paid, t.now.spoke], [3, 1, 1, 3, (100 + sold.PASS.deal.cents + sold.PASS.fine.cents) / 100, 2]);
   assert.deepEqual([t.then.players, t.then.fresh, t.then.rides, t.then.sold, t.then.paid, t.then.spoke], [2, 1, 2, 1, euros('short'), 1]); // D came later in the day than it is now
   assert.ok(Math.abs(t.then.hours - (120 + 300) / 3600) < 0.01 && Math.abs(t.at - (now - since) / 3600e3) < 0.01); // of B's long shift only the five minutes until now
   assert.deepEqual([t.came[0].reduce((a, b) => a + b), t.came[1].reduce((a, b) => a + b), t.came[0].length], [3, 3, 24]);

@@ -26,6 +26,10 @@ export const CENTRE = sheet(CITY.centre.sheet, CITY.centre.far);
 export const SOUTH = CITY.south ? sheet(CITY.south.sheet, CITY.south.far) : null;
 /** The ground that was added to the centre later, west of it and as far south as where the south begins: its heights and what grows there follow after the centre's own in height.bin and cover.bin. See west.mjs. */
 export const WEST = CITY.west ? sheet(CITY.west) : null;
+/** The third sheet, west of the centre and north of the south: see dytika.mjs. */
+export const DYTIKA = CITY.dytika ? sheet(CITY.dytika.sheet, CITY.dytika.far) : null;
+/** Where one goes by its ground, while it is there, before anybody asks `central`: all that lies between the other two, but for what was added to the centre. */
+export const dytika = (x, z) => !!DYTIKA && x < CENTRE.x0 && z < SOUTH.z0 && z >= Z0 - BRIM && !(x >= WEST.x0 && z >= WEST.z0);
 /** The one that the sea is on. */
 export const COAST = SOUTH || CENTRE;
 export const NCX = CENTRE.ni; // chunks in x

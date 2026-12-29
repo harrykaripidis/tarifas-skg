@@ -12,6 +12,7 @@ import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { link, shown } from '@/lib/codes';
 import { cityOf } from '@/lib/city';
+import { untold } from '@/lib/gift';
 import { held } from '@/lib/hours';
 import { DEAR, PLAIN, REDUCED, wanted } from '@/lib/passes';
 import { place, seat, sells, soon, testing, wallet } from '@/lib/pay';
@@ -82,6 +83,7 @@ export async function GET(req: Request, { params }: RouteContext<'/talk/[what]'>
     const code = friendly(new URL(req.url).searchParams.get('f') || ''), friends = await Promise.all([greeting(player, code, req.headers), player ? waiting(player) : false]).then(([sent, pass]) => ({ ...(sent && { sent }), ...(pass && { pass }) }), (e) => (console.warn('[talk] friends:', (e as Error).message), {}));
     const { fine, radio, friends: brings } = await settled(), air = { ...(radio && { air: radio }), apart: true, ...(brings === 'on' && { brings: true }), ...(Object.keys(friends).length && { friends }) }; // no radio: not a word about it. brings: whether they can bring friends for a pass, and friends: what there is to say about that (lib/friends.ts). apart: only pages that were opened on 24 December 2026 or before still read it
     const pass = paid && { until: paid.until, free: paid.free, ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
+    const gift = !!paid && !!player && (await untold(player).catch((e) => (console.warn('[talk] gift:', (e as Error).message), false))); // an admin has put it into their cab, and they do not know yet
     const wait = !paid && player ? await soon(player) : null; // until they get the month for less
     const drove = player && wait === 0 ? await driven(player) : 0; // and why they do, in hours
     /** What is for sale. Whoever has a plain pass can still have the finer one; while an admin has it closed there is not a word about it. spent: they have said all that their pass is good for, which may be weeks before it is over. */
@@ -90,12 +92,12 @@ export async function GET(req: Request, { params }: RouteContext<'/talk/[what]'>
       ...(fine && !paid?.fine && { fine: { cents: DEAR.cents, hours: DEAR.hours, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF, adds: FINE.ADDS } }),
       ...(!paid && wallet() && { apple: true }),
     } : {};
-    if (S) return json({ ...S.can(), ...air, own: true, paid: pass, ...till(true) });
+    if (S) return json({ ...S.can(), ...air, own: true, paid: pass, ...(gift && { gift }), ...till(true) });
     const why = await closed(paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money
     const sale = till((can.think && why !== 'dry') || testing(), why === 'you');
     const some = why === 'off' && can.think && can.hear ? only === undefined ? await free(player) : only && { left: HOSTED.turn[0] } : null; // without a pass, but new
-    return json({ ...(why ? OFF : can), ...air, paid: pass, ...sale, ...(some?.left && { taste: { left: some.left, hear: true, think: true, quick: can.quick } }) }); // whoever cannot talk drives all the same
+    return json({ ...(why ? OFF : can), ...air, paid: pass, ...(gift && { gift }), ...sale, ...(some?.left && { taste: { left: some.left, hear: true, think: true, quick: can.quick } }) }); // whoever cannot talk drives all the same
   } catch (e) {
     console.warn('[talk] database:', why(e));
     return json(OFF, 503); // no answer: a page in the middle of a shift keeps what it has

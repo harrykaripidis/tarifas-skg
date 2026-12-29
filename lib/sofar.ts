@@ -8,6 +8,7 @@ import { about } from './crowd';
 import { rows } from './db';
 import { today } from './guard';
 import { quarrel } from './moderate';
+import { OURS } from './money';
 import { sells } from './pay';
 import type { Towns } from './towns';
 
@@ -23,7 +24,7 @@ async function until(back: 0 | 1): Promise<SoFar> {
            (select coalesce(sum(least(seconds, extract(epoch from ${to} - started_at))), 0) from sessions where ${within('started_at')})::float / 3600 as hours,
            (select count(*) from rides where outcome = 'paid' and ${within('started_at')})::int as rides,
            (select count(*) from passes where kind = 'paid' and refunded_at is null and ${within('created_at')})::int as sold,
-           (select coalesce(sum(cents), 0) from passes where kind = 'paid' and refunded_at is null and ${within('created_at')})::float / 100 as paid,
+           (select coalesce(sum(${OURS}), 0) from passes where kind = 'paid' and ${within('created_at')})::float / 100 as paid,
            (select count(distinct s.player_id) from events e join sessions s on s.visit = e.visit where e.what = 'air' and e.how = 'spoke' and ${within('e.at')})::int as spoke`);
   return r;
 }

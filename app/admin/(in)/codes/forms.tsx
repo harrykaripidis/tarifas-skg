@@ -1,7 +1,7 @@
 'use client';
 import { useActionState, useState } from 'react';
 import { HOURS, NAME } from '@/src/game/fine.js';
-import { giveCodes, leavePasses } from '../../actions';
+import { capPasses, giveCodes, leavePasses } from '../../actions';
 
 // lib/codes.ts has the same lists and checks what comes. It cannot be imported here: it brings the database along
 const KINDS = [['friend', 'Φίλος'], ['press', 'Δημοσιογράφος'], ['gift', 'Δώρο'], ['prize', 'Για τον πρώτο που θα τον γράψει'], ['test', 'Δοκιμή']];
@@ -48,6 +48,20 @@ export function Leave({ gifts, most }: { gifts: number; most: number }) {
       <p className="soft" style={{ maxWidth: '64ch' }}>Ο Χρήστος, ο σπάνιος επιβάτης της Αθήνας, αφήνει στο τέλος της διαδρομής ένα πάσο για 2 ώρες, μία φορά σε κάθε παίκτη και μόνο σε όποιον δεν έχει πάσο εκείνη την ώρα.</p>
       <label>Πάσα την ημέρα, για όλους μαζί <input type="number" name="gifts" min={0} max={most} required defaultValue={gifts} /></label>
       <p className="soft">Με 0 δεν δίνει κανένα.</p>
+      <button className="go" disabled={busy}>Αποθήκευση</button>
+      <small className={told?.error ? 'bad' : undefined} role="status">{told?.error || told?.ok}</small>
+    </form>
+  );
+}
+/** With how many holders of a pass no more are sold. */
+export function Cap({ cap, most, now }: { cap: number; most: number; now: number }) {
+  const [told, act, busy] = useActionState(capPasses, null);
+  return (
+    <form className="form" action={act}>
+      <h2>Όριο στα πάσα</h2>
+      <p className="soft" style={{ maxWidth: '64ch' }}>Όποιος έχει πάσο μπαίνει αμέσως, και η πόλη χωράει όσους χωράει. Όταν οι παίκτες με πάσο που ισχύει, αγορασμένο ή χαρισμένο, φτάσουν αυτόν τον αριθμό, δεν πουλιέται άλλο ώσπου να γίνουν λιγότεροι: όποιος πάει να αγοράσει διαβάζει ότι εξαντλήθηκαν για την ώρα. Όποιος έχει ήδη πάσο το κρατάει, και μπορεί να πάρει κι άλλες ώρες. Τώρα έχουν πάσο {now.toLocaleString('el')}.</p>
+      <label>Το πολύ παίκτες με πάσο <input type="number" name="cap" min={0} max={most} required defaultValue={cap} /></label>
+      <p className="soft">Με 0 δεν υπάρχει όριο.</p>
       <button className="go" disabled={busy}>Αποθήκευση</button>
       <small className={told?.error ? 'bad' : undefined} role="status">{told?.error || told?.ok}</small>
     </form>

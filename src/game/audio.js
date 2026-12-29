@@ -198,6 +198,11 @@ export class Sound {
     if (went) return this.burst(150, 0.8, 0.09, 0.2, 'lowpass', 60), this.burst(1500, 2, 0.03, 0.03);
     for (let k = 0; k < 5; k++) setTimeout(() => this.burst(700 + Math.random() * 500, 3, 0.05, 0.13), k * 38);
   }
+  /** The engine dies, with a jolt, or the starter brings it back. */
+  stall(died) {
+    if (died) return [0, 90, 170].forEach((ms, k) => setTimeout(() => this.burst(120 - k * 20, 0.8, 0.1, 0.32 - k * 0.07, 'lowpass', 45), ms));
+    for (let k = 0; k < 4; k++) setTimeout(() => this.burst(420 + (k % 2) * 90, 2, 0.07, 0.1), k * 75);
+  }
   door() {
     this.burst(260, 1, 0.13, 0.5, 'lowpass', 80);
     setTimeout(() => this.burst(1900, 3, 0.04, 0.16), 60);

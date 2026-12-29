@@ -7,7 +7,7 @@ import { tidy } from '@/lib/bans';
 import { Career, career } from '@/lib/career';
 import { maybeDb } from '@/lib/db';
 import { began, bind, check, due, friendly, invite, news, opened, state } from '@/lib/friends';
-import { gift } from '@/lib/gift';
+import { gift, told as heard, untold } from '@/lib/gift';
 import { PLAYER, cookie, count, crowded, limited, ours, sweep, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
 import { Log, keep } from '@/lib/log';
@@ -18,6 +18,7 @@ import { ask, look, take } from '@/lib/moves';
 import { picks } from '@/lib/pick';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start, unlog } from '@/lib/play';
 import { Save, save } from '@/lib/saves';
+import { settled } from '@/lib/settings';
 import { Code, Sent, came, share, slip } from '@/lib/share';
 import { SITE, VIA, source } from '@/lib/site';
 import { driving, hosted } from '@/lib/tutorial';
@@ -118,14 +119,20 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
       // the pages hear of what is new from the city by now, and those from before 26 Dec 2026 here: some stay open for days
       const [updates] = await Promise.all([told(), beat(player, b), b.log && keep(b.log, req.headers)]);
       const friends = await check(player, req.headers).then(() => (b.hear ? news(player) : null)).catch((e) => void console.warn('[play] friends:', why(e))); // what has become of those whom they have sent. Told once, so not to a page that is just going away
-      return ok({ ...(updates.length && { updates }), ...(friends && { friends }) });
+      const given = b.hear && (await untold(player).catch((e) => void console.warn('[play] gift:', why(e)))); // an admin has put a pass into their cab. The page says so, and then tells us (gifted)
+      return ok({ ...(updates.length && { updates }), ...(friends && { friends }), ...(given && { gift: true }) });
     }
+    else if (what === 'gifted') await heard(player);
     else if (what === 'board') await board(player, Board.parse(q));
     else if (what === 'ride') {
       const r = Ride.parse(q);
       await finish(player, r), after(() => check(player, req.headers).catch((e) => console.warn('[play] friends:', why(e))));
       const is = r.outcome === 'paid' ? await gift(player, r.ride).catch((e) => void console.warn('[play] gift:', why(e))) : null;
       if (is) return ok({ gift: is });
+    }
+    else if (what === 'silenced') { // before they delete everything: until when they may not speak, because that stays
+      const { radio, quiet } = await settled();
+      return ok({ until: (radio && quiet[player] > Date.now() && quiet[player]) || 0 });
     }
     else if (what === 'forget') await forget(player), jar.delete(PLAYER), drop(jar);
     else return Response.json({ error: 'no such thing' }, { status: 404 });

@@ -24,8 +24,9 @@ import { driver } from './game/driver.js';
 import { Car } from './cab/drive.js';
 import { Aid, RIDES } from './cab/aid.js';
 import { Turning } from './cab/turning.js';
-import { CELL, CENTRE, SOUTH } from '../tools/geo.mjs';
-import { heads, South } from './south.js';
+import { CELL, CENTRE, DYTIKA, SOUTH } from '../tools/geo.mjs';
+import { Dytika, heads, South } from './south.js';
+import { westward } from './game/south.js';
 import { Nav } from './game/nav.js';
 import { Pieces } from './game/pieces.js';
 import { PRICES, bought, called } from './game/bought.js';
@@ -64,7 +65,7 @@ import { BOTH } from './game/flow.js';
 import { Follow } from './game/follow.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
-import { Updates, brought } from './game/updates.js';
+import { Updates, brought, gifts } from './game/updates.js';
 import { Top } from './game/top.js';
 import { Shop } from './game/shop.js';
 import { Streets } from './game/streets.js';
@@ -178,7 +179,7 @@ pieces.onMissed = (e) => record.fault('loading', e);
 /** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
 const M = 250, nearIn = ({ x0, z0, nx, nz }, x, z) => ({ x: Math.min(Math.max(x, x0 + M), x0 + (nx - 1) * CELL - M), z: Math.min(Math.max(z, z0 + M), z0 + (nz - 1) * CELL - M) });
 const inTown = ({ x, z }) => {
-  const [at] = [CENTRE, SOUTH].filter(Boolean).map((s) => nearIn(s, x, z)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)), there = at.x === x && at.z === z;
+  const [at] = [CENTRE, SOUTH, DYTIKA].filter(Boolean).map((s) => nearIn(s, x, z)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)), there = at.x === x && at.z === z;
   return { ...at, side: !there ? 1500 : SMALL ? 500 : 700 }; // how far the side streets come before one can drive: a strong computer shows more of the city
 };
 const inside = (x, z) => { const at = inTown({ x, z }); return at.x === x && at.z === z; };
@@ -451,6 +452,8 @@ hud.onPaid = async (renew) => {
   if (renew) licence.line.renew();
   return can;
 };
+// a pass from /admin comes to whoever is at the wheel. The city has to hear of it as well, unless they came with it
+record.onGift = gifts({ ready: () => !fares.talk.busy && !licence.extra?.mine, look: () => hud.onPaid(!fares.talk.can.paid), tell: (what) => updates.tell(what), read: () => record.gifted() });
 hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
 fares.talk.mic.wide = fill;
@@ -528,11 +531,13 @@ function asItWas({ x, z, h }) {
 }
 /** One of the city's starting points, on the main road there. */
 const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name && !nav.shut.off(q)) || nav.nearest(x, z, 300, (q) => q.main && !nav.shut.off(q)));
-const south = (game.south = new South(game, Q.further ?? Q.radius));
+const south = (game.south = new South(game, Q.further ?? Q.radius)), dytika = (game.dytika = new Dytika(game, Q.further ?? Q.radius));
 /** What there is to see down there, for a cab that stands there or has a passenger for it. gone: whether nobody waits for it any more. */
 async function toSouth(spot, gone) {
   if (heads({ x: spot.x, z: spot.z })) await south.stand(gone);
   else if (heads(spot)) await south.want();
+  if (heads({ x: spot.x, z: spot.z }, westward)) await dytika.stand(gone);
+  else if (heads(spot, westward)) await dytika.want();
 }
 if (was?.spot) await toSouth({ ...start, ride: was.spot.ride }); // where it will stand: a cab that had left the map comes back into the south, and was itself not in it
 if (was?.spot) asItWas(was.spot);
@@ -580,6 +585,7 @@ const silence = () => {
 hud.onSilence = silence;
 /** by: steps from where it is. Or to: where it should be. */
 const volume = (by, to) => {
+  if (shop.sheets.kind === 'options' && !sound.fixedVolume) return sound.setVolume(to ?? sound.volume + by), face(), hud.options.tell?.(); // the menu shows it itself, no hand has to reach for the knob, and it can be set before the radio is on
   if (!station?.st) return hud.toast('Το ραδιόφωνο είναι κλειστό. Με το N ανοίγει');
   if (sound.fixedVolume) return hud.toast('Εδώ η ένταση αλλάζει μόνο από τα κουμπιά της συσκευής');
   tips.used('volume');
@@ -661,7 +667,9 @@ hud.options.switches = () => {
   const { extra } = licence;
   return [
     { name: 'Φωνές πελατών', key: 'K', now: () => !sound.mute, turn: voices },
+    { name: 'Ένταση ραδιοφώνου', key: '− +', least: 0, most: LOUDEST, there: () => !sound.fixedVolume, now: () => sound.volume, set: (v) => volume(0, v) },
     extra && (extra.on || fares.done) && { name: 'Ασύρματος', key: 'L', now: () => extra.on, turn: () => (extra.turn(!extra.on), door.open && hud.card?.close()) }, // whoever has never had it on reads first who hears them, on the black screen
+    extra?.knob,
     ...(extra?.switches || []),
   ];
 };
@@ -685,19 +693,22 @@ pad.now = (id) => (id === 'lb' && hud.shop ? 'Enter' : id === 'b' && !map.open ?
 // while somebody changes gears, the two buttons that answer do other things too, but not then
 pad.asked = (id) => !!fares.answers.now || (id === 'b' && (map.open || !!hud.tuner));
 /** Whether the driver changes gears by hand: what the menu says. The automatic one has two more. */
+let withClutch = false; // and with the pedal for it, if there is one
 const byHand = (on = gears.hand.on) => {
+  withClutch = on && gears.hand.clutch;
+  gears.foot(car, null);
   car.manual = pad.hand = on;
   car.gear = on && Math.abs(car.v) < 1 ? 1 : Math.min(gears.GEARS, Math.max(1, car.gear));
   car.lever = null; // where the stick of a steering wheel is
   pad.turned();
   document.body.classList.toggle('geared', on);
 };
-hud.onGears = (on) => (byHand(on), record.note('gears', { hand: on }));
+hud.onGears = (on) => (byHand(on), record.note('gears', { hand: on, ...(withClutch && { clutch: true }) }));
 hud.onWheel = (is) => record.note('wheel', is);
 /** One gear up or down. to: or into this one, as with a stick. */
 function change(by, to) {
   if (!car.manual || !playing || hud.card) return;
-  const was = car.gear, went = to === undefined ? gears.shift(car, by) : gears.put(car, to);
+  const was = car.gear, went = gears.change(car, by, to);
   if (went !== null && (car.gear !== was || !went)) sound.gear(went);
   if (went) record.use('gear');
 }
@@ -845,6 +856,8 @@ function readInput(dt) {
   if (input.gas < 0.02) input.gas = 0;
   input.steer = steer;
   input.by = pad.holds ? 'wheel' : pad.steer || touch?.steer ? 'thumb' : 'keys';
+  gears.foot(car, withClutch ? pad.clutch : null);
+  if (gears.slidesIn(car)) sound.gear(true), record.use('gear');
   handbrake.update(gas);
   foot.update(dt, pad.brake, car.v);
   const wheel = pad.holds && !car.manual; // its brake only brakes, see cab/brakes.js
@@ -1126,15 +1139,20 @@ function tick(dt, now, real = dt) {
   if (playing && !door.open && !licence.extra?.sign) readInput(dt);
   else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen, or the sign that a strike brings
   else input.gas = input.brake = input.steer = 0;
+  if (car.clutch !== null && (!playing || door.open || licence.extra?.sign)) car.clutch = 1; // it does not die while they read
 
   const movers = [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid, ...street.onward.solid], does = aid && playing && fares.done < RIDES ? aid.drives(dt, input, weather.wet, movers) : input;
   car.update(dt, does, weather.wet, movers);
   if (playing) for (const h of car.hits) sound.crash(h.force), pad.shake(h.force / 9), record.hit(h, car, does), h.by && licence.ran(h);
   if (car.pulse) playing && (sound.abs(), pad.shake(0.12, 50)), (car.pulse = false);
+  if (car.told) {
+    if (playing) sound.stall(car.told === 'died'), car.told === 'died' && (pad.shake(0.4, 160), hud.toast('Έσβησε. Πατήστε τον συμπλέκτη και ξαναπαίρνει', 4));
+    car.told = null;
+  }
   if (car.kerb) sound.kerb(car.kerb), pad.shake(car.kerb * 0.3, 70), (car.kerb = 0);
   view.rest(wasReady && cramped(now));
   if (!view.rests) city.update(car.x, car.z, dt, playing ? 1 : 3);
-  if (wasReady && playing) south.update(dt, car, fares);
+  if (wasReady && playing) south.update(dt, car, fares), dytika.update(dt, car, fares);
   if (wasReady) pieces.update(car, !playing || fares.ride || fares.bound);
   else if (!going) {
     const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;

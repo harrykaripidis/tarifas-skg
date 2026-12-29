@@ -112,7 +112,7 @@ export class Traffic extends Flow {
     const k = all.reduce((b, l, i) => (Math.abs(l - off) < Math.abs(all[b] - off) ? i : b), 0), L = this.lane(e, dir, k), free = kind >= VAN || kind === MOTO || look >= BLACK;
     const c = this.make(L, Math.max(0, Math.min(L.len, (dir > 0 ? s : e.len - s) - this.trim(e, dir > 0 ? e.a : e.b))), { kind, look, v, free, side: Math.max(-2, Math.min(2, off - all[k])) });
     if (this.around(c.x, c.z).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < (o.route[o.i] === L ? (o.len + c.len) / 2 : 2))) return;
-    this.plan(c);
+    this.reroute(c, () => this.plan(c));
     this.add(c);
     if (blink === BOTH && v < 1 && L.len - c.s > 5) this.halts.push(Object.assign(c, { halt: 2, spot: c.s, berth: c.side, left: 10 + Math.random() * 30 })); // stands at the kerb for a little longer
   }

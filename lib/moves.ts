@@ -108,7 +108,7 @@ export async function take(text: string, player: string): Promise<Taken> {
     await friends(t, from, player);
     for (const name of THEIRS) await rows(sql`update ${sql.identifier(name)} set player_id = ${to} where player_id = ${from}`, t);
     await rows(sql`update talks set player_id = ${to} where player_id = ${player} and strike is not null`, t); // whoever was cut off here does not get rid of that by bringing something from elsewhere
-    await rows(sql`insert into addresses (player_id, ip, first_at, last_at) select ${to}::uuid, ip, min(first_at), max(last_at) from addresses where player_id in (${from}, ${player}) group by ip`, t);
+    await rows(sql`insert into addresses (player_id, ip, first_at, last_at, cut_at) select ${to}::uuid, ip, min(first_at), max(last_at), min(cut_at) from addresses where player_id in (${from}, ${player}) group by ip`, t);
     await t.update(passes).set({ playerId: to }).where(or(eq(passes.playerId, from), eq(passes.playerId, player))); // also those that are over: the books say who has bought
     await lay(t, to, mine.reduce(put, theirs), now, theirs);
     await t.delete(saves).where(eq(saves.playerId, player));

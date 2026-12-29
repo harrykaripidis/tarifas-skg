@@ -3,7 +3,7 @@
 // one after the other whether it is cut (a bit), and of each new corner how much higher it lies than the middle of the line that it cuts (a byte, or three).
 
 import { CITY } from '#here';
-import { BRIM, CELL, CENTRE, SOUTH, WEST as CORNER } from '../../tools/geo.mjs';
+import { BRIM, CELL, CENTRE, DYTIKA, SOUTH, WEST as CORNER } from '../../tools/geo.mjs';
 export { BRIM };
 
 export const { half: HALF, net: NET } = CITY.land; // metres from the middle of the city to each side, and how many steps the finest net has from side to side
@@ -95,6 +95,9 @@ const START = CORNER ? [[CORNER.x0, NORTH - 1], [CORNER.x0, CORNER.z0], [W, CORN
 export const ENDS = SOUTH
   ? [[...START, [W, N], [E, N], [E, S]], [...START, [W, N], [E, N], [E, SOUTHERN], [WEST, SOUTHERN], [WEST, NORTH + 1]]]
   : [[[W, (N + S) / 2], [W, N], [E, N], [E, S], [W, S], [W, (N + S) / 2]]];
+/** The same with the western suburbs: beside the centre alone, and beside both. */
+const [OUTER] = DYTIKA ? side(DYTIKA) : [];
+export const WIDE = DYTIKA && [[[OUTER, NORTH - 1], [OUTER, N], [E, N], [E, S]], [[OUTER, NORTH - 1], [OUTER, N], [E, N], [E, SOUTHERN], [WEST, SOUTHERN], [WEST, NORTH + 1]]];
 // What was added in the west begins right at the southern suburbs, whose own streets end there a few steps to the north: up to a slant from that corner on the land is theirs (`central` in tools/geo.mjs), so there the brim starts with no width at all.
 const BANK = 60, WET = 0.6; // metres: how far and how deep it goes down outside, and what is the sea
 /** Whether the brim lies at a place: beside one of these edges, or round a corner of them. */
@@ -105,7 +108,7 @@ export const brimmed = (ends) => (x, z) => ends.some(([ax, az], k) => {
   return Math.max(Math.abs(x - ax - (bx - ax) * t), Math.abs(z - az - (bz - az) * t)) <= (CORNER && !k ? Math.min(BRIM, Math.hypot(bx - ax, bz - az) * along) : BRIM);
 });
 const OVER = 12; // metres: a cab may stick its nose out
-const within = (x, z, by) => [CENTRE, SOUTH, CORNER].filter(Boolean).map(side).some(([w, n, e, s]) => x >= w - by && x <= e + by && z >= n - by && z <= s + by), flat = brimmed(ENDS.at(-1));
+const within = (x, z, by) => [CENTRE, SOUTH, CORNER, DYTIKA].filter(Boolean).map(side).some(([w, n, e, s]) => x >= w - by && x <= e + by && z >= n - by && z <= s + by), flat = brimmed((WIDE || ENDS).at(-1));
 /** Is there no ground any more for a cab: neither the city's own nor the brim? North of Nikaia and Korydallos that is right behind the last houses, elsewhere half a kilometre further. */
 export const ended = (x, z) => !within(x, z, OVER) && !flat(x, z);
 /** Its corners, x, height and z after each other, and its triangles, seen from above. */

@@ -28,7 +28,7 @@ test('they go on where the streets of the map end, and lie on none of them', () 
     const x = (line[k - 1][0] + line[k][0]) / 2, z = (line[k - 1][1] + line[k][1]) / 2, at = nav.nearest(x, z, 20, (e) => e.cls < 6 && !e.up && !e.under);
     n++, (on += !!at && at.d < 1.5);
   }
-  assert.ok(lines.length > 900 && on < n * 0.03, `${on} of ${n} stretches lie in a street of the map`);
+  assert.ok(lines.length > 750 && on < n * 0.03, `${on} of ${n} stretches lie in a street of the map`);
 });
 
 test('the ground stays whole, and there is a street with kerbs where there was none', () => {

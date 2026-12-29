@@ -28,7 +28,7 @@ import { above } from './haggle.js';
 import { PARTING, PAYING, worth } from './tales.js';
 import { raised } from './decks.js';
 import { half as drawn } from '../level.js';
-import { away, border } from './south.js';
+import { edge as border, outward as away } from './south.js';
 import { HOURS, walkout, word } from './walkout.js';
 import { FINE, PASSED, WRONG, Way, bare, bareEn, called as street, metres } from './way.js';
 import { FAR as HOSTS, Host } from './host.js';

@@ -1,6 +1,7 @@
 // What comes with the finer pass, seen from the driver's seat: a packet on the dash, golden beads at the mirror, a star at the end of the bonnet, leather and a gold line.
 // Fetched by src/cab/better.js for those who have it. It wears the shaders the cab has already, so nothing has to be compiled for it.
 import * as THREE from 'three';
+import { STAR } from '../actors/logos.js';
 import { bought } from '../game/bought.js';
 import { NAME, PICTURE } from '../game/fine.js';
 import { SMALL } from '../level.js';
@@ -180,20 +181,19 @@ function beads(cabin) {
 }
 
 // ---------------------------------------------------------------- the star at the end of the bonnet
-/** Three points in a ring, upright on a small foot. x: ahead, y: up from the paint, z: right. It is seen from behind, two metres and a half away. */
+/** Five points, as on the badge (actors/logos.js), upright on a small foot. x: ahead, y: up from the paint, z: right. It is seen from behind, two metres and a half away. */
 function star(cabin) {
-  const g = new THREE.Group(), few = SMALL, R = 0.046, FOOT = 0.013, mid = FOOT + R, mat = like(cabin.mat.chrome, { roughness: 0.07 });
-  // an arm is a ridge that falls off to both sides and runs out in the ring; between two of them it goes in almost to the middle
-  const at = (r, a) => V(0, mid + Math.cos(a) * r, Math.sin(a) * r), p = [], turn = Math.PI / 3;
-  for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
-    const three = [V(s * 0.0068, mid, 0), at(k % 2 ? R * 0.2 : R, k * turn), at(k % 2 ? R : R * 0.2, (k + 1) * turn)];
+  const g = new THREE.Group(), few = SMALL, R = 0.05, FOOT = 0.013, mid = FOOT + R * 0.72, mat = like(cabin.mat.chrome, { roughness: 0.07 });
+  // every point is a ridge that falls off to both sides. The foot goes in between the two lowest
+  const n = STAR.points * 2, at = (k) => { const a = (k * Math.PI * 2) / n, r = R * (k % 2 ? STAR.in : STAR.out); return V(0, mid + Math.cos(a) * r, Math.sin(a) * r); }, p = [];
+  for (const s of [-1, 1]) for (let k = 0; k < n; k++) {
+    const three = [V(s * 0.0085, mid, 0), at(k), at(k + 1)];
     for (const q of s < 0 ? three : three.reverse()) p.push(q.x, q.y, q.z);
   }
   const arms = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((p.length / 3) * 2), 2));
   arms.computeVertexNormals(); // no corner is shared, so every face stays flat
   mesh(arms, mat, g, false);
-  mesh(new THREE.TorusGeometry(R, 0.0031, few ? 6 : 12, few ? 32 : 72).rotateY(Math.PI / 2).translate(0, mid, 0), mat, g, false);
-  mesh(lathe([[0.0001, -0.003], [0.0135, -0.003], [0.0135, 0.0012], [0.0125, 0.0024], [0.0075, 0.0042], [0.005, 0.0075], [0.0046, FOOT]], few ? 12 : 28), mat, g, false);
+  mesh(lathe([[0.0001, -0.003], [0.0135, -0.003], [0.0135, 0.0012], [0.0125, 0.0024], [0.0075, 0.0042], [0.005, 0.0075], [0.0046, mid - R * STAR.in * 0.9]], few ? 12 : 28), mat, g, false);
   pack([g]);
   g.position.set(2.06, deck(2.06, 0), 0);
   return { star: g, chrome: mat };

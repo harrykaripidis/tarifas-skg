@@ -8,7 +8,7 @@ import { bind, friendly } from '@/lib/friends';
 import { PLAYER, cookie, count, crowded, dry, ours, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
 import { look, moving } from '@/lib/moves';
-import { checkout, claim, gets, hear, sells, testing } from '@/lib/pay';
+import { checkout, claim, gets, hear, sells, sold, testing } from '@/lib/pay';
 import { settled } from '@/lib/settings';
 import { why } from '@/lib/why';
 
@@ -41,6 +41,7 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
       if (!sells() || (dry() && !testing())) return json({ error: 'closed' }, 503); // nor for passengers who cannot talk
       const { here, city, ...asked } = z.object({ city: z.string().optional().catch(undefined).transform(cityOf), fine: z.literal(true).optional(), hours: z.number().optional(), cents: z.number().optional(), here: z.literal(true).optional() }).safeParse(await req.json().catch(() => null)).data || {}, pass = await gets(player, asked);
       if (!pass || (pass.fine && !(await settled()).fine)) return json({ error: 'gone' }, 410);
+      if (await sold(player)) return json({ error: 'sold' }, 503); // as many hold a pass as the cities have room for: an admin's number
       if (await crowded(req.headers, 'till')) return json({ error: 'enough' }, 429); // each is a page at Stripe, and a place kept in the city
       const room = await reserve(player, city);
       if (!room) return json({ error: room === false ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them

@@ -5,6 +5,7 @@
 //   stops.json        bus stops on streets one can drive along: [edge, side (1 = on the right for who goes along it, -1 = on the left), dm along it, x dm, z dm, has a shelter, name, lines]; * is a trolleybus
 //   c/<cx>_<cz>.bin   one 250 m chunk: surfaces, kerbs, buildings, trees, cars, signs
 // With --south the same for the southern suburbs, into public/south/: only what the centre does not have. See south.mjs.
+// With --dytika the western suburbs, into public/dytika/, which join on to both and are made in the same way as the next. See dytika.mjs.
 // With --west the stretch of the Kifisos between the two, into data/west/: what west.mjs then puts into both. See there.
 // With CITY_ID=thessaloniki another city, from data/raw/thessaloniki/ into public/thessaloniki/map/: one sheet, with the sea in it. What the tools know about a city: cities/.
 import fs from 'node:fs';
@@ -21,7 +22,8 @@ import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
 import { BERTHS, SEASIDE } from './seaside.mjs';
 import { boats } from './boats.mjs';
-import { busLanes, dieOf, row, rowKind, treeKind, treeOf } from './streets.mjs';
+import { COURTS, trees as planted } from './egaleo.mjs';
+import { busLanes, CYPRESS, dieOf, PLANE, row, rowKind, treeKind, treeOf } from './streets.mjs';
 import { corrected, sort } from './known.mjs';
 import { floors, old as ancient, tall } from './floors.mjs';
 import { lights } from './lights.mjs';
@@ -42,12 +44,13 @@ import { lay } from '../src/game/tram.js';
 import { Nav, ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 import * as S from './south.mjs';
-import * as W from './west.mjs';
+import * as WESTERN from './west.mjs';
+import * as D from './dytika.mjs';
 import { segments, wild, within } from './wild.mjs';
 import { PORT, quarter } from '../src/world/quarters.js';
 import { CITY } from '#here';
 
-const SOUTH = process.argv.includes('--south'), WEST = process.argv.includes('--west'), RAW = path.resolve('data/raw', CITY.files, WEST ? 'west' : ''), RAWS = SOUTH ? [RAW, path.join(RAW, 'south')] : [RAW];
+const SOUTH = process.argv.includes('--south'), DYTIKA = process.argv.includes('--dytika'), WEST = DYTIKA || process.argv.includes('--west'), W = DYTIKA ? D : WESTERN, RAW = path.resolve('data/raw', CITY.files, DYTIKA ? 'dytika' : WEST ? 'west' : ''), RAWS = SOUTH ? [RAW, path.join(RAW, 'south')] : [RAW];
 /** The map that this part joins on to: which chunks it has, and which number each street gets. */
 const JOIN = SOUTH ? S : WEST ? W : null;
 if (SOUTH && !G.SOUTH) throw new Error(`${CITY.id} has no south`);
@@ -625,11 +628,12 @@ for (const e of els.values()) {
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
 for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...p.pts[p.pts.length >> 1])) p.kind = 'path';
 for (const b of buildings) if (b.style === 0 && atRest(b.cx, b.cz)) (b.style = 1), (b.levels = 1), (b.height = Math.min(b.height, 4.5));
-for (const pts of PLACE.courts) peds.push({ pts, kind: 'pedestrian', area: true, main: true });
+for (const pts of [...PLACE.courts, ...(DYTIKA ? COURTS : [])]) peds.push({ pts, kind: 'pedestrian', area: true, main: true });
 if (SEA) for (const { pts, area } of coast.piers) peds.push({ pts, kind: 'footway', area, main: true });
 const fences = walls({ parks, peds, edges, inside: insideBuilding, low: [...els.values()].filter((e) => e.type === 'way' && e.tags?.barrier === 'wall' && e.geometry).map((e) => e.geometry.map(P)), log });
 const trees = [];
 for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
+if (DYTIKA) trees.push(...planted({ PLANE, CYPRESS }));
 // and whole rows of them, which are drawn as a line: one kind each
 if (PLACE.rows) for (const e of els.values()) if (e.type === 'way' && e.tags?.natural === 'tree_row' && e.geometry) trees.push(...row(e.geometry.map(P), rowKind(e.tags, e.id % 32749)));
 
@@ -659,7 +663,7 @@ if (SEA) {
     // the stops of the buses and the stairs of the metro, where players know them: they are placed after the houses, and would step aside
     const file = (f) => { const at = path.resolve('public/south', f); return fs.existsSync(at) ? JSON.parse(fs.readFileSync(at, 'utf8')) : null; }, known = [...(file('stops.json') || []).filter((s) => s[5]).map((s) => [spot([s[3] / 10, s[4] / 10]), 5]), ...(file('rail.json')?.stations || []).flatMap((s) => s.ents.map((e) => [spot(e), 9]))];
     const numbers = path.join(RAWS.at(-1), 'made-up.json'), all = [...els.values()], more = infill({
-      first: fs.existsSync(numbers) ? JSON.parse(fs.readFileSync(numbers, 'utf8')) : {}, edges, houses: bHash, streets: eHash, ours, kind: kindAt, green: greenery(satellite),
+      first: fs.existsSync(numbers) ? JSON.parse(fs.readFileSync(numbers, 'utf8')) : {}, edges, houses: bHash, streets: eHash, ours, kind: kindAt, green: greenery(satellite, DYTIKA ? [-12000, -7000] : undefined),
       ways: [...ways, ...known, ...[coast.ring, ...coast.islands].map((r) => [r, 40]), ...all.filter((e) => e.type === 'node' && /^(fuel|parking|marketplace|bus_station)$/.test(e.tags?.amenity)).map((e) => [spot(P(e)), 14])],
       grounds: [...grounds, ...all.filter((e) => e.type === 'way' && e.geometry?.length > 3 && !e.tags?.building && (e.tags?.place === 'square' || /^(sports_centre|stadium|common|golf_course)$/.test(e.tags?.leisure) || /^(greenfield|brownfield|construction)$/.test(e.tags?.landuse))).map((e) => e.geometry.map(P))],
     });
@@ -707,12 +711,12 @@ recognisable([...buildings, ...unhoused], { H, file: path.join(OUT, 'landmarks.j
 if (SOUTH) S.others(path.join(OUT, 'landmarks.json'), was('landmarks.json'), log);
 if (quick) process.exit(0);
 const fresh = JOIN ? ((there) => ([x, z]) => !there.some((c) => Math.hypot(c[0] - x, c[1] - z) < 60))([...was('places.json').churches, ...(WEST ? W.base().places.churches : [])]) : () => true;
-fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P).filter(fresh), ...(SEA && { towns: towns.map((t) => [t.name, t.en]) }) }));
+fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ ...(DYTIKA ? D.here({ addresses, landmarks }) : { addresses, landmarks }), famous, churches: churches(els, P).filter((c) => fresh(c) && (!DYTIKA || D.isOurs(...c))), ...(SEA && { towns: towns.map((t) => [t.name, t.en]) }) }));
 
 // Every building as a simple box for the distant skyline, grouped by square kilometre.
 {
   const SUP = 4; // chunks per side of a group
-  const groups = new Map(), [FX, FZ, FINE] = (SOUTH ? G.SOUTH : G.CENTRE).at; // the middle, and steps to the metre: they have to fit 16 bits
+  const groups = new Map(), [FX, FZ, FINE] = (SOUTH ? G.SOUTH : DYTIKA ? G.DYTIKA : G.CENTRE).at; // the middle, and steps to the metre: they have to fit 16 bits
   const before = SOUTH && new Set(S.idsOf(RAW)), stood = WEST && W.standing();
   for (const b of buildings) {
     const ci = Math.floor((b.cx - G.X0) / G.CHUNK), cj = Math.floor((b.cz - G.Z0) / G.CHUNK);
@@ -877,6 +881,7 @@ await shareStations(cuttings(rails, els.values(), PLACE.metro), deep);
   await shareStations([...known, ...unnamed(known, deep)], under);
   const all = metro([...deep, ...under].sort((a, b) => a[0].x - b[0].x), bin, railLines);
   if (SOUTH) S.newRails(all, was('rail.json'), centreLines);
+  if (DYTIKA) D.newRails(all);
   const sum = (k) => all.stations.reduce((s, o) => s + o[k].length, 0);
   fs.writeFileSync(path.join(OUT, 'rail.json'), JSON.stringify(all));
   log('metro', all.stations.length, 'stations,', sum('ents'), 'stairs,', sum('lifts'), 'lifts,', sum('signs'), 'signs, in the open', all.open.map((o) => o.name + ' ' + o.runs.map((r) => (r[1] - r[0]) * 4 + 'm').join('+')).join(', '), 'and', railLines.reduce((n, r) => n + r.length - 1, 0) * 8, 'm of railway');

@@ -1,6 +1,7 @@
 import { CITY } from '#here';
 import { FONT, GAME, SIDES, around, bare, cap, el, esc, euro, partOf, sideOf } from './bits.js';
 import { Graphics } from './graphics.js';
+import { LOUD, knob } from './knob.js';
 import { Menu } from './menu.js';
 import { Options } from './options.js';
 import { TOUCH, hold } from './touch.js';
@@ -29,7 +30,6 @@ const FLAT = (to) => `<p>Ο browser σας δεν χρησιμοποιεί τη�
 
 /** What the receipt's button offers. A phone that keeps only the way draws a map of six seconds: «το βίντεο της κούρσας» on it was taken for one that did not come out (26 Dec 2026). */
 const SENDS = { clip: 'Στείλτε το βίντεο της κούρσας', way: 'Στείλτε τη διαδρομή στον χάρτη', slip: 'Στείλτε την σε φίλο' };
-const LOUD = '<svg class="loud" viewBox="0 0 20 16" aria-hidden="true"><path class="box" d="M1 5.5h3L8.5 1.5v13L4 10.5H1Z"/><path d="M11.5 5q2.2 3 0 6"/><path d="M14.5 2.7q4 5.3 0 10.6"/></svg>';
 const DOOR = 'M4 3h9v2H6v14h7v2H4zM15.6 7.4 20.2 12l-4.6 4.6-1.4-1.4 2.2-2.2H9v-2h7.4l-2.2-2.2z'; // the way out
 export class Hud {
   constructor(root) {
@@ -213,33 +213,22 @@ export class Hud {
   /** What the car's radio plays, and how loud: bars to slide over, with any finger or the mouse. onVolume gets where they stop. fixed: only the buttons of the device change that. And a button that switches it off, onSilence. */
   radio(text, volume, most, fixed) {
     this.toast(text, 4);
-    this.vo ??= this.to.appendChild(this.knob(most));
+    if (!this.vo) {
+      this.vo = this.to.appendChild(knob({ name: 'Ένταση ραδιοφώνου', most, set: (v) => this.onVolume?.(v) }));
+      this.vo.insertAdjacentHTML('beforeend', '<kbd class="for-keys">−</kbd><kbd class="for-keys">+</kbd>');
+    }
     if (!this.shut) {
       this.shut = this.to.appendChild(el('button', 'shut', `✕<kbd class="for-keys">0</kbd><span class="for-pad">${cap('b')}</span>`));
       this.shut.ariaLabel = 'Κλείστε το ραδιόφωνο';
       this.shut.onclick = () => (this.shut.blur(), this.onSilence?.()); // or Enter would press it again
     }
     this.vo.hidden = fixed;
-    this.vo.firstChild.setAttribute('aria-valuenow', volume);
-    this.vo.querySelectorAll('i').forEach((bar, i) => bar.classList.toggle('on', i < volume));
+    this.vo.tell(volume);
     this.to.classList.add('tuner');
   }
   /** Whether that is what stands there now. */
   get tuner() {
     return !!this.to && ['on', 'tuner'].every((c) => this.to.classList.contains(c));
-  }
-  knob(most) {
-    const e = el('div', 'volume', `<div role="slider" aria-label="Ένταση ραδιοφώνου" aria-valuemin="0" aria-valuemax="${most}">${LOUD}<p>${Array.from({ length: most }, (_, i) => `<i style="--n:${i}"></i>`).join('')}</p></div><kbd class="for-keys">−</kbd><kbd class="for-keys">+</kbd>`);
-    const slide = e.firstChild, bars = slide.lastChild;
-    let finger = null, at = null;
-    const to = (ev) => {
-      const { left, width } = bars.getBoundingClientRect(), v = Math.min(most, Math.max(0, Math.ceil(((ev.clientX - left) / width) * most))); // on the loudspeaker: nothing
-      if (v !== at) this.onVolume?.((at = v));
-    };
-    slide.addEventListener('pointerdown', (ev) => (ev.preventDefault(), hold(slide, ev), (finger = ev.pointerId), (at = null), to(ev)));
-    slide.addEventListener('pointermove', (ev) => ev.pointerId === finger && to(ev));
-    for (const n of ['pointerup', 'pointercancel']) slide.addEventListener(n, (ev) => ev.pointerId === finger && (finger = null));
-    return e;
   }
   /** Nobody has touched anything and others wait: secs until the licence is gone, or null. */
   warn(secs) {

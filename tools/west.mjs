@@ -95,7 +95,7 @@ const clip = (sides, a, b) => {
 const kerbside = (park = 0) => (park % 100) / 10;
 
 /** The streets of both sheets with those of this part after them. `edges` and `nodes` as in build-map.mjs. */
-export function join({ base, names, nodes, edges, log }) {
+export const joiner = ({ WHOLE, known, isOurs }) => function join({ base, names, nodes, edges, log }) {
   const lifts = new Map(base.lifts), count = { there: 0, older: 0, cut: 0, added: 0 };
   const old = base.edges.map((row, i) => {
     const [a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0] = row, pts = Array.from({ length: flat.length / 2 }, (_, k) => [flat[k * 2] / 10, flat[k * 2 + 1] / 10]);
@@ -169,7 +169,8 @@ export function join({ base, names, nodes, edges, log }) {
   log(`joined to the map: ${place.size} junctions and ${count.there} streets are there already, ${count.older} left out for lying outside, ${count.cut} cut at a new junction, ${count.added} added, ${(left.reduce((s, e) => s + e.len, 0) / 1000).toFixed(1)} km; junctions ${base.nodes.length} + ${all.length - base.nodes.length}, names ${base.names.length} + ${words.length - base.names.length}`);
   if (doubt.length) log('partly there already:', doubt.join('; '));
   return { names: words, nodes: all, edges: out };
-}
+};
+export const join = joiner({ WHOLE, known, isOurs });
 /** The avenue ended up on a bridge in the north: from there it comes down now, as steep as the ramps of bridges.mjs. Changes `up` of the new streets. */
 export function descend(edges, nodes) {
   const down = (n, h, gone, seen) => {
@@ -200,10 +201,10 @@ export function standing() {
 const head = (file) => { const b = fs.readFileSync(file); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()); };
 const pieces = (folder) => fs.readdirSync(folder).map((f) => [path.join(folder, f), ...f.split(/[_.]/).slice(0, 2).map(Number)]);
 /** The stops that are on the map stand where they stood, and a shelter keeps its number, by which its posters go. New ones come after all others. */
-export function shelters(halts, log) {
+export const sheltered = ({ base, ours, isOurs, folders }) => function shelters(halts, log) {
   const there = base().stops, roofs = [];
   let next = S.SHELTERS;
-  for (const folder of ['map', 'south'].map((f) => inPublic(`${f}/c`))) for (const [file, i, j] of pieces(folder)) for (const [x, z, , n] of head(file).halts || []) { next = Math.max(next, n + 1); if (ours(i, j)) roofs.push([G.X0 + i * G.CHUNK + x / 50, G.Z0 + j * G.CHUNK + z / 50, n]); }
+  for (const folder of folders.map((f) => inPublic(`${f}/c`))) for (const [file, i, j] of pieces(folder)) for (const [x, z, , n] of head(file).halts || []) { next = Math.max(next, n + 1); if (ours(i, j)) roofs.push([G.X0 + i * G.CHUNK + x / 50, G.Z0 + j * G.CHUNK + z / 50, n]); }
   let kept = 0;
   for (const s of halts) {
     const o = there.filter((o) => o[6] === s.name && Math.hypot(o[3] / 10 - s.x, o[4] / 10 - s.z) < 25).sort((a, b) => Math.hypot(a[3] / 10 - s.x, a[4] / 10 - s.z) - Math.hypot(b[3] / 10 - s.x, b[4] / 10 - s.z))[0];
@@ -211,7 +212,8 @@ export function shelters(halts, log) {
     if (s.roof && isOurs(s.x, s.z)) s.n = roofs.find((r) => Math.hypot(r[0] - s.x, r[1] - s.z) < 2)?.[2] ?? next++;
   }
   log('stops that were there already', kept, 'of', halts.length);
-}
+};
+export const shelters = sheltered({ base, ours, isOurs, folders: ['map', 'south'] });
 
 // ---------------------------------------------------------------- into the two sheets
 function merge() {

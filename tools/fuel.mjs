@@ -9,12 +9,11 @@ import { Nav } from '../src/game/nav.js';
 import { closing } from '../src/game/shut.js';
 import { STANDS } from '../src/game/stands.js';
 import { PAVED, PUMPS } from '../src/game/stations.js';
-import { readHeights } from './gentle.mjs';
-import { CENTRE, central, CHUNK, makeHeight, pointInRing, SOUTH, toX, toZ, X0, Z0 } from './geo.mjs';
+import { CHUNK, pointInRing, toX, toZ, X0, Z0 } from './geo.mjs';
 import { open, Town } from './halfup.mjs';
 import { wall } from '../src/world/lowly.js';
 import { tend } from '../src/world/portrait.js';
-import { inCity, inPublic, whole } from './whole.mjs';
+import { ground, inCity, inPublic, whole } from './whole.mjs';
 
 export const LONG = [26, 22, 19], DEEP = [16, 14.5, 13, 11.5, 10.5]; // metres: a plot along its street and away from it, the first that fits
 const SHOP = 4; // metres at the back of a plot that the shop takes, as in src/game/stations.js
@@ -28,8 +27,7 @@ const { graph, places, stops } = whole();
 export const nav = new Nav().read(graph, places).serve(stops);
 export const town = new Town();
 const shuts = new Set(closing(nav).map((e) => e.i));
-const centre = makeHeight(readHeights(inPublic('map/height.bin')), CENTRE), south = SOUTH && makeHeight(readHeights(inPublic('south/height.bin')), SOUTH);
-const H = (x, z) => (south && !central(x, z) ? south : centre)(x, z);
+const H = ground();
 
 const RANKS = STANDS.flatMap((s) => s.places.map((p) => [p.x, p.z]));
 

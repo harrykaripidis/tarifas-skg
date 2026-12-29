@@ -154,7 +154,7 @@ export class Way {
         if ((!o.open && !(sent && shut.cut(o.e))) || o.e === q || ((o.e.cls > 5 || !o.e.main) && o.e !== goal) || banned(st, id(o.e, o.dir))) continue;
         const a = Math.abs(wrap(this.heading(o.e, o.dir)[0] - course)), turn = g + (a < 0.35 ? 0 : a * 38 + (a > 2.2 ? 60 : 0));
         if (o.e === goal) finish(turn + (o.dir > 0 ? dest.s : o.e.len - dest.s), st, o.dir);
-        push(o.e, o.dir, turn + o.e.len * (shut.has(o.e) ? ROUND : W[o.e.cls] ?? 1.6), st);
+        push(o.e, o.dir, turn + o.e.len * (shut.has(o.e) ? ROUND : (W[o.e.cls] ?? 1.6) * (o.e.quiet || 1)), st);
       }
     }
     if (!found) return bans && this.route(from, h, dest, null); // a mistake in the map must not leave anybody without a way

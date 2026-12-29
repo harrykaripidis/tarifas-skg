@@ -1,4 +1,4 @@
-// Who made the cars: a badge on the grille and on the boot, and the name of the car behind. As with the number plates (plates.js) there is no attribute, no picture and no draw call
+// Who made the cars: a badge on the grille and on the boot, which is one of ours, and the name of the car behind. As with the number plates (plates.js) there is no attribute, no picture and no draw call
 // of their own: the make follows from the number, and the badges and names stand in rows that the picture of the roof signs has to spare.
 
 import * as THREE from 'three';
@@ -84,36 +84,15 @@ const WIDE = 11, LOW = 36, SIDE = 72; // names in a row, how high they are, and 
 const NAMES = Math.ceil(WORDS.length / WIDE / 2);
 export const ROWS = NAMES + 1;
 
-/** Colours of those that are not plain chrome: of the mark, and of what lies under it out to so much of the radius. In the marks of Ford and Fiat the letters are holes. */
-const COLOURS = { FORD: ['#1238a0', '#fff', 0.99, 0.37], FIAT: ['#b00f28', '#fff', 0.97, 0.97], BMW: ['#fff', '#1f7fd0', 0.56, 0.56] };
-function star(x) {
-  x.lineWidth = 0.1, x.beginPath(), x.arc(0, 0, 0.94, 0, 7), x.stroke();
-  x.beginPath();
-  for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3, q = k % 2 ? 0.15 : 0.94; x.lineTo(Math.sin(a) * q, -Math.cos(a) * q); }
-  x.fill();
-}
-/** The wing on the motorcycles of Honda, whose cars have an H. */
-function wing(x) {
-  for (let i = 0; i < 5; i++) {
-    x.beginPath(), x.moveTo(-0.92 + i * 0.09, -0.8 + i * 0.2);
-    x.quadraticCurveTo(0, -0.72 + i * 0.2, 0.9 - i * 0.06, -0.28 + i * 0.12), x.quadraticCurveTo(0, -0.52 + i * 0.19, -0.86 + i * 0.09, -0.66 + i * 0.2), x.fill();
-  }
-}
 function text(x, s, wide, high) {
   x.fillStyle = '#fff', x.textAlign = 'center', x.textBaseline = 'middle', x.font = `700 ${high}px "Arial Narrow", Arial`;
   x.fillText(s, 0, high * 0.05, wide);
 }
-/** One badge, r in radius round a place in a canvas. */
+/** One badge, r in radius round a place in a canvas: ours, not the mark of the make (logos.js). */
 export function badge(x, make, cx, cy, r) {
   x.save();
   x.translate(cx, cy), x.scale(r, r), (x.fillStyle = x.strokeStyle = '#fff');
-  const name = MAKES[make], [mark, under, a, b] = COLOURS[name] || ['#fff'];
-  if (under) (x.fillStyle = under), x.beginPath(), x.ellipse(0, 0, a, b, 0, 0, 7), x.fill();
-  x.fillStyle = mark;
-  if (make === MERCEDES) star(x);
-  else if (name === 'HONDA') wing(x);
-  else if (name === 'SYM') x.lineWidth = 0.1, x.beginPath(), x.arc(0, 0, 0.92, 0, 7), x.stroke(), text(x, 'SYM', 1.5, 0.8);
-  else x.scale(1 / 12, 1 / 12), x.translate(-12, -12), x.fill(new Path2D(LOGOS[name]));
+  LOGOS[MAKES[make]](x);
   x.restore();
 }
 /** The names and the badges, in a canvas from y on. */

@@ -15,7 +15,7 @@ import { PASSES } from '../words';
 
 export const metadata: Metadata = { title: 'Έσοδα και κέρδος' };
 const ROWS = 14, HOUR = 3600e3; // so many days have a row of their own where every payment is a mark
-const COSTS = [['vat', 'ΦΠΑ'], ['stripe', 'Stripe'], ['claude', 'Claude'], ['voice', 'Φωνή'], ['server', 'Διακομιστής']] as const, TAKES: Record<(typeof COSTS)[number][0], string> = { vat: 'ο ΦΠΑ', stripe: 'η Stripe', claude: 'η Claude', voice: 'η φωνή', server: 'ο διακομιστής' };
+const COSTS = [['vat', 'ΦΠΑ'], ['stripe', 'Stripe'], ['claude', 'Claude'], ['voice', 'Φωνή'], ['server', 'Διακομιστής'], ['refunds', 'Επιστροφές']] as const, TAKES: Record<(typeof COSTS)[number][0], string> = { vat: 'ο ΦΠΑ', stripe: 'η Stripe', claude: 'η Claude', voice: 'η φωνή', server: 'ο διακομιστής', refunds: 'οι επιστροφές' };
 const COLOR: Record<Kind, string> = { short: 'var(--p7)', long: 'var(--p30)', deal: 'var(--p30)', fine: 'var(--pfine)' }, BEFORE = ['Καθόλου', 'Ως 10 λεπτά', '10 λεπτά ως 2 ώρες', 'Πάνω από 2 ώρες'];
 const percent = (v: number) => `${n1(v * 100)}%`, times = (n: number) => (n === 1 ? '1 αγορά' : `${n1(n)} αγορές`), hours = (h: number) => (h < 1 ? `${n1(Math.round(h * 60))} λεπτά` : `${n1(Math.round(h))} ώρες`);
 
@@ -51,7 +51,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/money'>) 
       {testing() && <p className="note bad">Η Stripe έχει δοκιμαστικό κλειδί: τα έσοδα δεν είναι αληθινά.</p>}
       <div className="board">
         <div className="tiles t4">
-          <Link className="tile" href="/admin/money/sales"><span>Έσοδα</span><b>{cents(sum.paid)}</b><small>{sum.sold === 1 ? '1 πληρωμή' : `${n1(sum.sold)} πληρωμές`}{sum.sold > 0 && ` · ${cents(sum.paid / sum.sold)} η καθεμία`}</small></Link>
+          <Link className="tile" href="/admin/money/sales"><span>Έσοδα</span><b>{cents(sum.paid)}</b><small>{sum.sold === 1 ? '1 πληρωμή' : `${n1(sum.sold)} πληρωμές`}{list.length > 0 && ` · ${cents(list.reduce((n, b) => n + b.cents, 0) / 100 / list.length)} η καθεμία`}</small></Link>
           <div className="tile"><span>Κέρδος, περίπου</span><b className={sum.profit < 0 ? 'bad' : 'good'}>{cents(sum.profit)}</b><small>{sum.paid > 0 ? `${percent(sum.profit / sum.paid)} των εσόδων` : `σε ${hourly ? span(1) : known.length === 1 ? '1 μέρα' : `${known.length} μέρες`}`}</small></div>
           <div className="tile"><span>Πλήρωσαν</span><b>{came.now.players ? percent(who.players / came.now.players) : '–'}</b><small>{n1(who.players)} από {n1(came.now.players)} παίκτες</small></div>
           <div className="tile"><span>Μια απάντηση πελάτη κοστίζει</span><b>{today.each === null ? '–' : `${n1((today.each * 100) / RATE)} λεπτά`}</b><small>{n1(today.answers)} απαντήσεις σήμερα</small></div>
@@ -72,7 +72,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/money'>) 
           <p className="under">{who.ever ? `Από τους ${n1(who.ever)} που έχουν πληρώσει ως τώρα, ${who.again === 1 ? 'ένας πλήρωσε' : `${n1(who.again)} πλήρωσαν`} πάνω από μία φορά.` : 'Κανείς δεν έχει πληρώσει ακόμα.'}</p>
         </section>
         <section>
-          <header><h2>Έσοδα και κέρδος {hourly ? 'ανά ώρα' : 'την ημέρα'}</h2><span className="soft">το κέρδος χωρίς ΦΠΑ, Stripe, Claude, φωνή και διακομιστή</span></header>
+          <header><h2>Έσοδα και κέρδος {hourly ? 'ανά ώρα' : 'την ημέρα'}</h2><span className="soft">το κέρδος χωρίς ΦΠΑ, Stripe, Claude, φωνή, διακομιστή και επιστροφές</span></header>
           <Key of={[['Έσοδα', 'var(--data)'], ['Κέρδος', 'var(--ok)'], ['Ζημιά', 'var(--bad)']]} />
           <Columns tall={230} wide={20} side colors={['var(--data)', 'var(--ok)']} unit={euro} top={(v) => n1(Math.round(v))} tops={[cash.list.length - 1]} lines={5} ends={names.ends}
             data={cash.list.map((d, i) => ({ at: names.at[i], n: [of(d, d.paid), of(d, d.profit)], more: cash.since && d.day >= cash.since ? `${d.profit < 0 ? 'Ζημιά' : 'Κέρδος'} ${cents(Math.abs(d.profit))}, ${d.sold === 1 ? '1 πληρωμή' : `${d.sold} πληρωμές`}` : undefined }))} />
@@ -102,6 +102,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/money'>) 
             <tbody>{cash.list.map((d, i) => known.includes(d) && <Row key={d.day} d={d} name={names.at[i]} />).reverse()}</tbody>
             {known.length > 1 && <tfoot><Row d={sum} name="Σύνολο" /></tfoot>}
           </table></div>
+          {sum.undone > 0 && <p className="under">{sum.undone === 1 ? 'Από 1 πληρωμή' : `Από ${n1(sum.undone)} πληρωμές`} γύρισαν πίσω {cents(sum.back)}, που δεν μετράνε στα έσοδα. Στις επιστροφές είναι τα {cents(sum.refunds)} που κράτησε η Stripe από αυτές και δεν τα δίνει πίσω. Μετράνε την {hourly ? 'ώρα' : 'ημέρα'} της πληρωμής. Όσα κόστισαν οι απαντήσεις αυτών των παικτών είναι ήδη στην Claude και στη φωνή.</p>}
           <p className="under">{hourly && 'Πόσο κοστίζουν η Claude και η φωνή το ξέρουμε μόνο ανά ημέρα: εδώ μοιράζεται στις ώρες όπως οι απαντήσεις των πελατών. '}Σήμερα οι πελάτες άκουσαν {n1(today.answers)} απαντήσεις.{today.friends > 0 && ` Οι ${n1(today.friends)} ήταν με δωρεάν κωδικό.`}{today.own > 0 && ` Άλλες ${n1(today.own)} άκουσαν με δικά τους κλειδιά, χωρίς κόστος για εμάς.`}</p>
         </section>
       </div>

@@ -40,7 +40,7 @@ test('it goes over Πέτρου Ράλλη on a bridge, high enough for a lorry'
 test('there is a piece of the map for every place on the way, and the ground has no step where it begins', () => {
   for (const e of nav.edges.filter((e) => e.main && e.cls <= 2)) for (let s = 0; s < e.len; s += 40) {
     const [x, z] = nav.at(e, s);
-    if (x < -4500 && x > -5250 && z > -1500 && z < 750) assert.ok(['map', 'south'].some((f) => existsSync(inPublic(`${f}/c/${Math.floor((x - X0) / CHUNK)}_${Math.floor((z - Z0) / CHUNK)}.bin`))), `${x}, ${z}`);
+    if (x < -4500 && x > -5250 && z > -1500 && z < 750) assert.ok(['map', 'south', 'dytika'].some((f) => existsSync(inPublic(`${f}/c/${Math.floor((x - X0) / CHUNK)}_${Math.floor((z - Z0) / CHUNK)}.bin`))), `${x}, ${z}`);
   }
   const centre = makeHeight(readHeights(inPublic('map/height.bin'))), south = makeHeight(readHeights(inPublic('south/height.bin')), SOUTH);
   for (let x = WEST.x0; x < X0; x += 5) assert.ok(Math.abs(centre(x, SOUTH.z0 - 0.1) - south(x, SOUTH.z0 + 0.1)) < 0.2, `${x}`);

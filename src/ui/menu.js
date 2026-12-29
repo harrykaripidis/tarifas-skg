@@ -246,9 +246,9 @@ export class Menu {
     return this.sheets.e && innerWidth > 720 && this.sheets.kind;
   }
   /** Whether they talk to the passengers, and with whose keys. passes: what it costs to be in at once, by how long that lasts. fine: the dearer pass, if they can have it. paid: { until, code, link, free, and of the dearer one fine (until when) and name }. told: what went wrong with a payment or a code.
-      plain: they have none of that and drive for nothing, and the menu offers them the rest. brings: three friends would bring them a pass. friends: what there is to say about that, sent for a friend and pass for one that has been earned (lib/friends.ts). */
+      plain: they have none of that and drive for nothing, and the menu offers them the rest. brings: three friends would bring them a pass. friends: what there is to say about that, sent for a friend and pass for one that has been earned (lib/friends.ts). gift: the pass was given to them from /admin, and they have not read of it at the wheel yet. */
   talks(can) {
-    const { think, own, paid, told, air, plain, brings, friends } = (this.can = can), m = this.e;
+    const { think, own, paid, told, air, plain, brings, friends, gift } = (this.can = can), m = this.e;
     m.classList.add('told');
     m.classList.toggle('mute', !think && !plain);
     m.classList.toggle('mine', !!own);
@@ -256,7 +256,7 @@ export class Menu {
     this.pass(paid, think);
     this.offer(can);
     if (friends?.sent?.is === 'new') stay();
-    this.at('.pal').textContent = paid ? '' : told || sentWord(friends?.sent);
+    this.at('.pal').textContent = gift ? 'Δώρο από τον Χρήστο, χωρίς να πληρώσετε τίποτα.' : paid ? '' : told || sentWord(friends?.sent);
     if (friends?.pass && !told) this.at('.pal').innerHTML = 'Οδήγησαν και οι τρεις φίλοι σας. <a href="/filoi" target="_blank">Πάρτε το πάσο σας</a>';
     if (friends?.sent?.is === 'new' && this.at('.fresh')) this.at('.fresh').hidden = true; // they have never driven, so nothing is news to them
     this.at('.friends').hidden = !brings && !friends?.pass;
