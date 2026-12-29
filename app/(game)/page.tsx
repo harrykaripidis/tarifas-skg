@@ -19,10 +19,13 @@ const ABOUT_ATHENS = about('Αθήνα');
 /** The link that somebody sends to friends (app/f) ends here, and a chat shows it as an invitation. Search engines see the same page as ever. */
 export async function generateMetadata({ searchParams }: { searchParams: Asked }): Promise<Metadata> {
   const { f } = await searchParams, code = typeof f === 'string' && friendly(f);
-  if (!code) return {};
-  const where = ['Αθήνα', ...(await opened()).map((id) => SIGNS[id].is)].join(' ή ');
-  const { openGraph, twitter } = shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${where}`, 'Ένας φίλος σάς περιμένει στην πιάτσα. Δωρεάν, χωρίς κατέβασμα και χωρίς λογαριασμό.', `/?f=${code}`, PICTURES.called);
-  return { openGraph, twitter };
+  if (code) {
+    const where = ['Αθήνα', ...(await opened()).map((id) => SIGNS[id].is)].join(' ή ');
+    const { openGraph, twitter } = shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${where}`, 'Ένας φίλος σάς περιμένει στην πιάτσα. Δωρεάν, χωρίς κατέβασμα και χωρίς λογαριασμό.', `/?f=${code}`, PICTURES.called);
+    return { openGraph, twitter };
+  }
+  if ((await cookies()).get(COOKIE)?.value === FIRST) return shared('Ταρίφας: το παιχνίδι που σας κάνει ταξιτζή στην Αθήνα', ABOUT_ATHENS, '/');
+  return {};
 }
 
 /** Thessaloniki is the front door of this fork: first-time visitors to `/` go there (with whatever the address says). Whoever has switched to Athens from the city signs has the cookie `tarifas_city=athens`, and gets Athens here. */
