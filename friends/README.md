@@ -136,7 +136,7 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
 | `start-friends.bat` | double-click launcher (calls `friends\start-friends.ps1`) |
 | `friends/start-friends.ps1` | the orchestrator: checks, tunnel, services, readiness checks, link, cleanup |
 | `friends/proxy.mjs` | local reverse proxy (HTTP + WebSocket upgrade) in front of web and city servers; refuses `/admin`, `/mcp`, `/oauth`, `/.well-known` and `/pay` |
-| `friends/proxy.test.mjs` | tests for the proxy route denylist and forwarding (`node --test friends/proxy.test.mjs`) |
+| `src/game/friends-proxy.test.js` | tests for the proxy route denylist and forwarding (`npx tsx --no-wasm-code-gc --test src/game/friends-proxy.test.js`) |
 | `friends/selftest.mjs` | end-to-end check through the local proxy or the public tunnel URL (blocked routes, allowed routes, radio advertisement when `EXPECT_RADIO=1`) |
 | `friends/seed-radio.mjs` | writes the `radio` setting (`on`/`off`) into the web database `.data\db` before the web app starts |
 | `friends/watch.mjs` | detached watchdog: if the friends window is closed by force, stops the children and turns the tunnel off |

@@ -63,7 +63,6 @@ import { OnAir } from './game/onair.js';
 import { First } from './game/first.js';
 import { Flash } from './game/flash.js';
 import { BOTH } from './game/flow.js';
-import { Follow } from './game/follow.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Updates, brought, gifts } from './game/updates.js';
@@ -127,8 +126,6 @@ hud.onPress = (fit) => {
   if (!fit && !ALONE) identify();
   record.note('press', { early: !fit });
 };
-const follow = new Follow(record, (on) => hud.follow(on));
-hud.follows = !follow.opened;
 const updates = new Updates(record, (what) => hud.update(what), !!was);
 const top = new Top(record, (text, secs) => hud.toast(text, secs));
 record.onFriends = (news) => updates.tell(brought(news));
@@ -138,8 +135,6 @@ hud.onUpdate = () => {
   updates.open();
   if (late) last.keep(), restart('update'); // the shift goes on from the menu
 };
-hud.onFollows = () => follow.seen('load');
-hud.onFollow = (at) => follow.open(at);
 hud.menu((again) => enter(again), was);
 if (goesOn) void hud.mn.press(true);
 let onWay = () => !!hud.mn?.going; // on the road or in the queue, or on the way there
@@ -1063,7 +1058,7 @@ const spared = (what, work, dt) => {
 const rides = (dt) => {
   fares.update(dt);
   if (map.here) return;
-  tips.update(dt), pedals(tips.blocked(dt, input.gas, input.brake)), updates.update(dt, game), follow.update(dt, game, updates.on), top.update(dt, game, updates.on || follow.on);
+  tips.update(dt), pedals(tips.blocked(dt, input.gas, input.brake)), updates.update(dt, game), top.update(dt, game, updates.on);
 };
 const kerb = (dt) => street.update(dt, playing);
 /** asked: when the screen did. early: it has not, but it is time (picture/soon.js). */
@@ -1272,7 +1267,7 @@ clearInterval(paving); // from now on the pictures do it
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { get aid() { return aid; }, set, took, petrol, better, own, bought, shop, others, trams, metro, licence, door, first, follow, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
+  window.dbg = { get aid() { return aid; }, set, took, petrol, better, own, bought, shop, others, trams, metro, licence, door, first, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
 }
 
 shaders();

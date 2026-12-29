@@ -1,5 +1,5 @@
 // Tests for the friends-mode proxy denylist: pure helper checks plus a spawn of proxy.mjs with fake upstreams.
-//   node --test friends/proxy.test.mjs
+//   npx tsx --no-wasm-code-gc --test src/game/friends-proxy.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -7,10 +7,10 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { blocked } from './proxy.mjs';
+import { blocked } from '../../friends/proxy.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PROXY = join(HERE, 'proxy.mjs');
+const PROXY = join(HERE, '../../friends/proxy.mjs');
 
 test('blocked() refuses admin, mcp, oauth, well-known and pay routes in all encodings', () => {
   const refused = [
@@ -153,3 +153,4 @@ test('proxy blocks HTTP and WebSocket upgrades without forwarding, and still for
   assert.deepEqual(hits.web, ['/thessaloniki']);
   assert.deepEqual(hits.city, ['/city?x=1', 'upgrade:/city/thessaloniki']);
 });
+
