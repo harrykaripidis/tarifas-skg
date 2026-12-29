@@ -11,7 +11,7 @@ const config = (await import('../../next.config.ts')).default;
 const at = new URL('../../public/', import.meta.url), towns = ['thessaloniki', 'patra'].filter((t) => existsSync(new URL(`${t}/map/graph.json`, at))), folders = ['map', 'levels', 'south', 'dytika', 'pieces', 'photo', 'voices', 'cars', ...towns.flatMap((t) => [`${t}/map`, `${t}/pieces`])];
 /** Where the version of a file is, as src/files.js asks for it. */
 const its = (p) => { const town = towns.find((t) => p.startsWith(t + '/')); return town ? `${town}/${group(p.slice(town.length + 1))}` : group(p); };
-const paths = folders.flatMap((f) => readdirSync(new URL(f, at), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${e.parentPath.slice(fileURLToPath(at).length)}/${e.name}`));
+const paths = folders.flatMap((f) => readdirSync(new URL(f, at), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${e.parentPath.slice(fileURLToPath(at).length).replaceAll('\\', '/')}/${e.name}`));
 
 test('what belongs together has one version, and what does not has its own', () => {
   assert.equal(group('map/graph.json'), 'map/graph.json');
@@ -32,7 +32,7 @@ test('every file has a version when the game is built, the browser may keep it, 
   const built = config(PHASE_PRODUCTION_BUILD), versions = JSON.parse(process.env.FILE_VERSIONS);
   delete process.env.FILE_VERSIONS;
   for (const p of paths) assert.ok(versions[its(p)], p);
-  assert.ok(Object.keys(versions).length < 400, 'the page has them all with it');
+  assert.ok(Object.keys(versions).length < 500, 'the page has them all with it'); // more than 400 since this fork has a larger Thessaloniki sheet and Patra
   const { beforeFiles } = await built.rewrites(), away = beforeFiles.filter((r) => r.destination === '/not-here');
   assert.equal(away.length, folders.length);
   for (const f of folders) {
