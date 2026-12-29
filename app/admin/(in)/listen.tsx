@@ -8,9 +8,9 @@ import { useEdits } from './only';
 import { Who } from './player';
 import { CHANNEL } from './say';
 
-type Now = { on: boolean; up: boolean; silent: boolean; opening: boolean; asking: boolean; theirs: number | typeof BASE | null; channel: N; two: boolean; three: boolean; why?: string; mine: number | false; all: boolean; wide: boolean; far: { name: string; mine: boolean; ears: number; deaf: string }[]; ears: number; note: string };
+type Now = { on: boolean; up: boolean; silent: boolean; opening: boolean; asking: boolean; theirs: number | typeof BASE | null; channel: N; two: boolean; three: boolean; why?: string; mine: number | false; all: boolean; wide: boolean; far: { name: string; mine: boolean; ears: number; deaf: string }[]; ears: number; note: string; lost: string };
 type Town = { id: string; name: string };
-const FIRST: Now = { on: false, up: false, silent: false, opening: false, asking: false, theirs: null, channel: 1, two: false, three: false, mine: false, all: false, wide: false, far: [], ears: 0, note: '' }; // until its code is here
+const FIRST: Now = { on: false, up: false, silent: false, opening: false, asking: false, theirs: null, channel: 1, two: false, three: false, mine: false, all: false, wide: false, far: [], ears: 0, note: '', lost: '' }; // until its code is here
 const FIELD = 'input:not([type=checkbox], [type=radio]), textarea, select'; // where a C is a letter
 const READ = 8000; // milliseconds for a note: after that it says again who speaks
 const LATELY = 120_000; // milliseconds: a number goes on to another driver, so after a while it may not be who spoke any more
@@ -36,7 +36,7 @@ function Air({ city, cities, go, children }: { city: string; cities: Town[]; go:
     void import('@/src/game/desk.js').then(({ Desk }) => { // not above: it wants the address of the page, and the server has none
       if (left) return;
       const l = (set.current ??= new Desk(voice, city, towns.current.filter((c) => c.id !== city))) as Desk & Now;
-      l.show = () => (tell({ on: l.on, up: l.up, silent: l.silent, opening: l.opening, asking: l.asking, theirs: l.theirs, channel: l.channel || 1, two: !!l.two, three: !!l.three, why: l.why, mine: l.mine, all: l.all, wide: l.wide, far: l.far.map(({ name, mine, ears, deaf }) => ({ name, mine, ears, deaf })), ears: l.ears, note: l.note }), typeof l.theirs === 'number' && keep(l.theirs), plays(l.on ? city : '', l.channel || 1));
+      l.show = () => (tell({ on: l.on, up: l.up, silent: l.silent, opening: l.opening, asking: l.asking, theirs: l.theirs, channel: l.channel || 1, two: !!l.two, three: !!l.three, why: l.why, mine: l.mine, all: l.all, wide: l.wide, far: l.far.map(({ name, mine, ears, deaf }) => ({ name, mine, ears, deaf })), ears: l.ears, note: l.note, lost: l.on ? l.lost : '' }), typeof l.theirs === 'number' && keep(l.theirs), plays(l.on ? city : '', l.channel || 1));
       l.gone = () => router.refresh(); // somebody has switched it off
       if (go.current) l.to(go.current), (go.current = 0);
       else l.back();
@@ -87,6 +87,7 @@ function Air({ city, cities, go, children }: { city: string; cities: Town[]; go:
   const shut = (n: N) => (n === 2 && !two) || (n === 3 && !three);
   return (
     <div className="listen" data-now={mine || speak ? 'mine' : !on ? 'off' : theirs ? 'theirs' : 'on'}>
+      {now?.lost && <p className="lost" role="status">{now.lost}</p>}
       {says && <p role="status">{says}</p>}
       {children(on)}
       <span className="ways" role="group" aria-label="Κανάλι">{([1, 2, 3] as const).map((n) => <button key={n} type="button" aria-pressed={on && n === channel} data-shut={on && shut(n) ? '' : undefined} aria-label={`Κανάλι ${n}, ${CHANNEL[n]}`} title={on && shut(n) ? 'Κλειστό τώρα' : CHANNEL[n]} disabled={!now || asking || !!mine} onClick={() => set.current?.to(n)}>{n}</button>)}</span>

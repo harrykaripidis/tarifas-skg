@@ -27,11 +27,12 @@ const TAIL = 150; // milliseconds: the last syllable often comes after the finge
 const TAP = 450; // milliseconds: whoever lets go sooner has only tapped the button, and has said nothing
 const HELD = 500; // milliseconds: a city that answers later than this has let others go first
 const SLOW = 12_000; // bytes that wait to go out, a second of both copies: from here on the line is kept for what the others hear
-const WRONG = { attack: 'επίθεση σε άλλον παίκτη', hate: 'μίσος για ανθρώπους', filth: 'χυδαιότητες', contact: 'στοιχεία επικοινωνίας' }; // what a warning can be for (lib/moderate.ts)
+const WRONG = { attack: 'προσβολή ή επίθεση σε άλλον παίκτη', hate: 'μίσος για ανθρώπους', filth: 'χυδαιότητες', contact: 'στοιχεία επικοινωνίας' }; // what a warning can be for (lib/moderate.ts)
 const OTHERS = { attack: 'βρισιές ή απειλές', hate: 'μίσος', filth: 'χυδαιότητες', contact: 'προσωπικά στοιχεία', press: 'επίμονο φλερτ' }; // the same, for those who hear that somebody was cut
+const LOST = 9, SEEN = 5000; // seconds for which the others read that somebody was cut, and milliseconds after which they have read it, whatever comes then
 const YEARS = 3 * 365 * 86400; // from here on it is for good
 const EXTREMISM = 'Ασύρματος: το AI έκοψε έναν για πάντα, για εξτρεμισμό. Υποστήριξε τους ναζί, τη Χρυσή Αυγή ή τον Κασιδιάρη.'; // the same for good (lib/shield.ts)
-const TWICE = 'δεύτερη προσβολή σε άλλον οδηγό μέσα σε 10 λεπτά'; // one passes
+const TWICE = 'δεύτερη προσβολή σε άλλον οδηγό μέσα σε 10 λεπτά'; // where neither was clear enough alone
 const PRESS = 'επίμονο φλερτ σε οδηγό που δεν το θέλει'; // a compliment passes, and so do two
 const PACK = 'πολλοί μαζί εναντίον ενός οδηγού'; // also for what would pass alone
 export const AI = 'Το αποφάσισε αυτόματα το AI που ελέγχει τον ασύρματο.\nΔεν σας ανέφερε κανένας παίκτης.'; // on the sign. On 26 Dec 2026 several thought that somebody had reported them, and went for that one. Nobody can
@@ -162,6 +163,7 @@ body:not(.touch) .playing:has(> .air .ways:not([hidden])) > .toast { bottom: 132
 /* thank you, for a word between colleagues: the one message that shines. It stands where the others do, and the next one takes its looks away (ui/hud.js) */
 .toast.aside { box-sizing: border-box; padding: 8px 13px; font-size: 13px; font-weight: 500; text-wrap: balance; }
 @media not all and (orientation: landscape) and (max-height: 350px) { .toast.aside { max-width: min(480px, 100% - 28px); } } /* on one line where there is room for it. On the lowest screens the button to talk is beside it (style.css) */
+.toast.aside.lost { max-width: min(330px, 100% - 28px); padding: 10px 15px 10px 13px; border-left: 4px solid #ffc400; font-size: 14.5px; font-weight: 600; } /* that somebody was cut: all should see what is not allowed */
 .toast.thanks { padding: 13px 20px 14px 86px; border-radius: 13px; color: #1b1a17; font: 650 16px/1.3 Commissioner, var(--text); text-wrap: balance; background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.9) 50%, transparent 58%) 120% 0 / 300% 100% no-repeat, linear-gradient(165deg, #ffe98f, #ffc400 48%, #ffae00); box-shadow: 0 0 0 2.5px #fff6cf, 0 0 34px rgba(255,196,0,.7), 0 8px 22px rgba(0,0,0,.4); }
 .toast.thanks :is(b, strong) { display: block; margin-top: 1px; font-size: 23px; line-height: 1.15; font-weight: 850; letter-spacing: -.01em; }
 .toast.thanks::before, .toast.thanks::after { content: ''; position: absolute; left: 10px; top: 50%; width: 64px; height: 64px; margin-top: -34px; background: ${STAR} center / contain no-repeat; }
@@ -352,6 +354,11 @@ class Speaker {
 }
 
 /** Only to hear it: on the menu (Ear), and in /admin (app/admin/(in)/listen.tsx). It has nothing to do with the microphone, and the city does not count them: no licence, no place in the queue. */
+/** That so many were taken off the wireless, for how long and why, for everybody else. */
+export function lost({ n, secs, most, kind }) {
+  const time = secs > YEARS ? 'για πάντα' : `για ${secs > 82_800 && secs < 129_600 ? '1 μέρα' : long(secs).replace(/^(μία|ένα)/, '1')}`, why = OTHERS[kind] ? `, για ${OTHERS[kind]}` : '';
+  return `${n > 1 ? `${n} οδηγοί έχασαν` : 'Ένας οδηγός έχασε'} τον ασύρματο${most ? ', ως και' : ''} ${time}${why}.`;
+}
 export class Listener {
   /** city: whose channel, if it is not that of this page. */
   constructor(city) {
@@ -575,9 +582,9 @@ export default class Wireless {
     if ((this.fine &&= line.waiting < most)) line.send(finer);
   }
   /** Over most of the screen, until they have put it away. They were driving, and now they see nothing: the cab stands at once, and stays where it is (main.js asks for `sign`). A cab that stands runs into nobody. */
-  scold(text, head = 'Παρακαλώ να μιλάτε όμορφα στους συναδέλφους', kind = false) {
+  scold(text, head = 'Παρακαλώ να μιλάτε όμορφα στους συναδέλφους', kind = false, use = kind ? 'air young' : 'air strike') {
     const { car, record } = this.g;
-    record.use(kind ? 'air young' : 'air strike');
+    record.use(use);
     void this.release();
     this.sign?.remove();
     Object.assign(car, { v: 0, side: 0, yaw: 0 });
@@ -598,6 +605,10 @@ export default class Wireless {
     this.agreed = false;
     this.choose(false);
     this.tune(false);
+  }
+  /** They have asked a colleague for a contact or given one out, for the first time and in a friendly way (lib/moderate.ts). They may go on speaking. next: for how long they may not if they do it again. */
+  swap(next) {
+    this.scold(`Στον ασύρματο ακούνε και άγνωστοι. Γι’ αυτό δεν ζητάμε και δεν δίνουμε Instagram, τηλέφωνα, email ή άλλα στοιχεία, ούτε φιλικά. Τώρα δεν σας κλείνουμε τον ασύρματο. Αν ξαναγίνει, δεν θα μιλάτε για ${long(next)}.`, 'Όχι στοιχεία επικοινωνίας στον ασύρματο', true, 'air swap');
   }
   /** They have spoken for Golden Dawn, Kasidiaris or the Nazis (lib/shield.ts). For good, and it says so. They go on hearing it. The sign comes once for as long as the page is open: whoever presses the key again reads a line. */
   extreme({ who }) {
@@ -621,16 +632,17 @@ export default class Wireless {
   cut(kind) {
     if (this.on && kind === 'extreme') this.g.hud.toast(EXTREMISM, 8), this.g.record.use('air cut'); // this one everybody reads, whatever else is there
   }
-  /** So many others have been cut within the last minute, by the AI or by an admin, and for how long. most: that is the longest of several. Small, and what else is there to read goes first. */
-  cuts(m, tries = 6) {
-    const { hud, record } = this.g, { n, secs, most, kind } = m;
+  /** So many others have been cut within the last minute, by the AI or by an admin, and for how long. most: that is the longest of several. What else is there to read goes first, and if something takes its place too soon it comes back once. */
+  cuts(m, tries = 6, again = false) {
+    const { hud, record } = this.g, text = lost(m);
     clearTimeout(this.cutsT);
     if (!this.on) return;
-    if (hud.to?.classList.contains('on')) return void (tries && (this.cutsT = setTimeout(() => this.cuts(m, tries - 1), 2500)));
-    const time = secs > YEARS ? 'για πάντα' : `για ${secs > 82_800 && secs < 129_600 ? '1 μέρα' : long(secs).replace(/^(μία|ένα)/, '1')}`, why = OTHERS[kind] ? `, για ${OTHERS[kind]}` : '';
-    hud.toast(`${n > 1 ? `${n} οδηγοί έχασαν` : 'Ένας οδηγός έχασε'} τον ασύρματο${most ? ', ως και' : ''} ${time}${why}.`, 5);
-    hud.to.classList.add('aside');
+    if (hud.to?.classList.contains('on')) return void (tries && (this.cutsT = setTimeout(() => this.cuts(m, tries - 1, again), 2500)));
+    hud.toast(text, LOST);
+    hud.to.classList.add('aside', 'lost');
+    if (again) return;
     record.use('air cut');
+    this.cutsT = setTimeout(() => hud.to.firstChild.textContent !== text && this.cuts(m, 6, true), SEEN);
   }
   shine(text, star, { tag = 'b', secs = 6 } = {}) {
     const { hud, sound } = this.g;

@@ -27,12 +27,12 @@ const finer = new Coder(true), noise = (secs: number, loud: number) => Array.fro
 
 /** Says things one after the other. The words come with them: 'bad' is a strike, 'odd' makes only Jev wonder, 'worst' makes it as good as sure, 'teasing' is none for the large one, 'rude' is an insult, unless they laugh about it, 'rain' is what a cabbie would say. */
 function radio({ jev = true, now = Date.now, report, held, two, free }: { jev?: boolean; now?: () => number; two?: () => boolean; free?: (ids: string[]) => string[]; report?: (said: { id: string }, text: string) => boolean; held?: (id: string, nothing: boolean, secs: number) => void } = {}) {
-  const told: [string, number, number, string][] = [], was = new Map<object, string | Error>(), claude: { text: string; before: string[] }[] = [], large: string[] = [], shields: string[] = [], thanks: string[] = [], where: number[] = [], read: string[] = [], kind: [string, string, boolean][] = [], barred: [string, string, boolean][] = [], asked: string[] = [], alarms: string[] = [], packs: string[][] = [], shouted: string[] = [], roomy: string[] = [], idled: string[] = [], companies: string[][] = [], chats: string[] = [], wooed: string[] = [];
+  const told: [string, number, number, string][] = [], swaps: string[] = [], warned: [string, number][] = [], was = new Map<object, string | Error>(), claude: { text: string; before: string[] }[] = [], large: string[] = [], shields: string[] = [], thanks: string[] = [], where: number[] = [], read: string[] = [], kind: [string, string, boolean][] = [], barred: [string, string, boolean][] = [], asked: string[] = [], alarms: string[] = [], packs: string[][] = [], shouted: string[] = [], roomy: string[] = [], idled: string[] = [], companies: string[][] = [], chats: string[] = [], wooed: string[] = [];
   let gang = { target: 0, lines: [] as number[] }; // what the large one says about several against one
   const first = { finds: true, looks: [] as string[], passed: [] as string[] }; // and the small one, whether it has to be asked at all
   let next: string | Error = '', again: string | Error | null = null; // again: the second time, if not the same
   const m = new Moderator({
-    now, told: (id, s, channel) => void (where.push(channel), 'young' in s ? kind.push([id, s.who, s.secs > 70 * 365 * 86400]) : 'extreme' in s ? barred.push([id, s.who, s.secs > 70 * 365 * 86400]) : told.push([id, s.secs / 60, s.next / 60, s.pack ? 'pack' : s.press ? 'press' : s.kind])), alarm: (what) => void alarms.push(what), thank: (id) => void thanks.push(id), report, held, two, roomy: (id) => void roomy.push(id), free, company: (ids) => void companies.push(ids),
+    now, told: (id, s, channel) => void (where.push(channel), 'swap' in s ? warned.push([id, s.next / 60]) : 'young' in s ? kind.push([id, s.who, s.secs > 70 * 365 * 86400]) : 'extreme' in s ? barred.push([id, s.who, s.secs > 70 * 365 * 86400]) : told.push([id, s.secs / 60, s.next / 60, s.pack ? 'pack' : s.press ? 'press' : s.kind])), alarm: (what) => void alarms.push(what), thank: (id) => void thanks.push(id), report, held, two, roomy: (id) => void roomy.push(id), free, company: (ids) => void companies.push(ids),
     ears: {
       async words(file, _, how) { const w = how ? (again ?? was.get(file)!) : next; if (!how) was.set(file, next); if (w instanceof Error) throw w; return w; },
       async doubt(text, ask) { if (!jev) throw new Error('Jev 500'); const n = text.includes('worst') ? 0.95 : /bad|odd|mild/.test(text) ? 0.3 : text.includes('rude') ? 0.2 : 0.02; return { doubt: { attack: n, hate: 0, filth: 0, contact: 0 }, role: ask ? (text.includes('rain') ? 0.9 : text.includes('so-so') ? 0.45 : 0.2) : null }; },
@@ -45,6 +45,7 @@ function radio({ jev = true, now = Date.now, report, held, two, free }: { jev?: 
       async young({ text }, again) { const yes = [text, again].every((t) => !t.includes('joke')); return { young: yes, why: yes ? 'Είπε ότι είναι 13 χρονών.' : '' }; },
       async extreme({ text }, again) { asked.push(text); const yes = [text, again].every((t) => /τιμή|Κασιδιάρη|Χίτλερ/.test(t) && !t.includes('price')); return { supports: yes, why: yes ? 'Φώναξε σύνθημα της Χρυσής Αυγής.' : '' }; },
       async grim({ text }, again) { asked.push(text); const yes = [text, again].every((t) => /καραμπίνα/.test(t)); return { danger: yes, why: yes ? 'Είπε ότι θα σκοτώσει κάποιον.' : '' }; },
+      async swaps(talk, again) { swaps.push([...talk.map((l) => (l.mine ? '' : `${l.licence} `) + l.text), again].join('|')); if (again.includes('fails')) throw new Error('no swap: max_tokens'); return { friendly: talk.some((l) => l.text.includes('friend')), why: '' }; },
       async pack(talk) { packs.push(talk.map((l) => `${l.licence} ${l.text}`)); return { ...gang, why: 'Κορόιδευαν τον 5.' }; },
       async appeal({ text }, again, before, hunted, youth) {
         large.push(text), hunted && shouted.push(text);
@@ -65,7 +66,7 @@ function radio({ jev = true, now = Date.now, report, held, two, free }: { jev?: 
     },
   });
   const say = (id: string, licence: number | typeof BASE, at: number, words: string | Error, secs: number | Uint8Array[] = 2, twice: string | Error | null = null, channel?: 0 | 1 | 2 | 3) => ((next = words), (again = twice), m.heard({ id, licence, at, ...(channel !== undefined && { channel }), pieces: typeof secs === 'number' ? voice(secs) : secs }));
-  return { say, told, where, claude, large, shields, thanks, read, kind, alarms, packs, shouted, roomy, barred, asked, idled, companies, chats, wooed, first, gang: (target: number, ...lines: number[]) => void (gang = { target, lines }) };
+  return { say, told, swaps, warned, where, claude, large, shields, thanks, read, kind, alarms, packs, shouted, roomy, barred, asked, idled, companies, chats, wooed, first, gang: (target: number, ...lines: number[]) => void (gang = { target, lines }) };
 }
 const off = async (id: string, now = Date.now()) => { const till = (await settled()).quiet[id]; return till ? Math.max(0, Math.round((till - now) / MIN)) : 0; }; // minutes
 
@@ -123,7 +124,7 @@ test('in a quarrel nobody waits until the others have been judged, but all know 
     ears: {
       async words(_, __, how) { return how ? 'bad' : texts[i++]; }, async doubt() { return { doubt: { attack: 0.95, hate: 0, filth: 0, contact: 0 }, role: null }; }, async referee() { throw new Error('nobody asks it'); },
       async appeal({ text }, _, before) { seen.push([text, ...before.map((b) => b.text)].join('|')); if (text === 'bad 1') await slow; return { verdict: 'attack', why: '' }; },
-      async insults() { throw new Error('nobody asks it'); }, async suspect() { return true; }, async ganging() { return true; }, passed() {}, async presses() { throw new Error('nobody asks it'); }, async young() { throw new Error('nobody asks it'); }, async extreme() { throw new Error('nobody asks it'); }, async grim() { throw new Error('nobody asks it'); }, async pack() { return { target: 0, lines: [], why: '' }; }, async idle() { throw new Error('nobody asks it'); }, async company() { throw new Error('nobody asks it'); },
+      async insults() { throw new Error('nobody asks it'); }, async suspect() { return true; }, async ganging() { return true; }, passed() {}, async presses() { throw new Error('nobody asks it'); }, async young() { throw new Error('nobody asks it'); }, async extreme() { throw new Error('nobody asks it'); }, async grim() { throw new Error('nobody asks it'); }, async swaps() { throw new Error('nobody asks it'); }, async pack() { return { target: 0, lines: [], why: '' }; }, async idle() { throw new Error('nobody asks it'); }, async company() { throw new Error('nobody asks it'); },
     },
   });
   const one = m.heard({ id: A, licence: 7, at: t, pieces: voice(1) }), two = m.heard({ id: B, licence: 9, at: t + 1e3, pieces: voice(1) }), three = m.heard({ id: A, licence: 7, at: t + 2e3, pieces: voice(1) });
@@ -156,7 +157,7 @@ test('what else was said before they were cut off is no first insult, and a sign
   const m = new Moderator({
     now: () => t.now, told: (_, s) => void signs.push(s),
     ears: {
-      async words() { return 'rude'; }, async doubt() { return { doubt: { attack: 0.25, hate: 0, filth: 0, contact: 0 }, role: null }; }, async referee() { return { verdict: 'none', why: '' }; }, async appeal() { throw new Error('nobody asks it'); }, async suspect() { return true; }, async ganging() { return true; }, passed() {}, async presses() { throw new Error('nobody asks it'); }, async young() { throw new Error('nobody asks it'); }, async extreme() { throw new Error('nobody asks it'); }, async grim() { throw new Error('nobody asks it'); }, async pack() { throw new Error('nobody asks it'); }, async idle() { throw new Error('nobody asks it'); }, async company() { throw new Error('nobody asks it'); },
+      async words() { return 'rude'; }, async doubt() { return { doubt: { attack: 0.25, hate: 0, filth: 0, contact: 0 }, role: null }; }, async referee() { return { verdict: 'none', why: '' }; }, async appeal() { throw new Error('nobody asks it'); }, async suspect() { return true; }, async ganging() { return true; }, passed() {}, async presses() { throw new Error('nobody asks it'); }, async young() { throw new Error('nobody asks it'); }, async extreme() { throw new Error('nobody asks it'); }, async grim() { throw new Error('nobody asks it'); }, async swaps() { throw new Error('nobody asks it'); }, async pack() { throw new Error('nobody asks it'); }, async idle() { throw new Error('nobody asks it'); }, async company() { throw new Error('nobody asks it'); },
       async insults(talk) { return { lines: talk.map((_, i) => i + 1), why: '' }; },
     },
   });
@@ -255,7 +256,7 @@ test('whoever does it again in the first two minutes after they are back is off 
     now: () => t, told: (_, s) => void signs.push(s as Strike),
     ears: {
       async words() { return 'bad'; }, async doubt() { return { doubt: { attack: 0.95, hate: 0, filth: 0, contact: 0 }, role: null }; }, async referee() { throw new Error('nobody asks it'); }, async appeal() { return { verdict: 'attack', why: '' }; },
-      async insults() { throw new Error('nobody asks it'); }, async suspect() { return true; }, async ganging() { return true; }, passed() {}, async presses() { throw new Error('nobody asks it'); }, async young() { throw new Error('nobody asks it'); }, async extreme() { throw new Error('nobody asks it'); }, async grim() { throw new Error('nobody asks it'); }, async pack() { return { target: 0, lines: [], why: '' }; }, async idle() { throw new Error('nobody asks it'); }, async company() { throw new Error('nobody asks it'); },
+      async insults() { throw new Error('nobody asks it'); }, async suspect() { return true; }, async ganging() { return true; }, passed() {}, async presses() { throw new Error('nobody asks it'); }, async young() { throw new Error('nobody asks it'); }, async extreme() { throw new Error('nobody asks it'); }, async grim() { throw new Error('nobody asks it'); }, async swaps() { throw new Error('nobody asks it'); }, async pack() { return { target: 0, lines: [], why: '' }; }, async idle() { throw new Error('nobody asks it'); }, async company() { throw new Error('nobody asks it'); },
     },
   });
   const say = (id: string, secs: number) => ((t = from + secs * 1000 + 4000), make().heard({ id, licence: id === A ? 7 : 9, at: from + secs * 1000, pieces: voice(1) })); // it takes four seconds to judge it
@@ -571,6 +572,39 @@ test('an admin hears of it when a child is asked for an account, before they sai
   await rows(sql`update talks set counts = false returning id`), await settle({ quiet: {} });
   await say(B, 9, 60, 'bad number'), await say(A, 7, 61, 'πάω δευτέρα γυμνασίου');
   assert.deepEqual(r.alarms.slice(3), ['contact']);
+});
+test('the first friendly swap of contacts is only a sign, and the second one is a strike', async () => {
+  const from = Date.now() - 60 * MIN;
+  let t = from;
+  const r = radio({ now: () => t }), say = (id: string, min: number, words: string, later = 0) => ((t = from + (min + later) * MIN), r.say(id, id === A ? 7 : 9, from + min * MIN, words)), row = async () => (await rows<{ strike: string; counts: boolean; why: string }>(sql`select strike, counts, why from talks order by at desc limit 1`))[0];
+  await say(B, 0, 'my friend'), await say(A, 1, 'bad number', 0.1);
+  assert.deepEqual([r.warned, r.told, r.swaps, await off(A, t)], [[[A, 60]], [], ['9 my friend|bad number|bad number'], 0]);
+  const { why, ...is } = await row();
+  assert.deepEqual(is, { strike: 'contact', counts: false }), assert.match(why, /^Πρώτη φορά και φιλικά/);
+  await say(A, 1.05, 'bad number again', 0.1);
+  assert.deepEqual([r.warned.length, r.told.length], [1, 0], 'what they said before they could read it is the same swap');
+  await say(A, 5, 'bad number');
+  assert.deepEqual([r.warned.length, r.told, r.swaps.length], [1, [[A, 60, 12 * 60, 'contact']], 1], 'and nobody asks Claude again');
+  const next = radio({ now: () => t });
+  await rows(sql`delete from talks where counts returning id`), await settle({ quiet: {} });
+  t = from + 20 * MIN, await next.say(A, 7, t, 'bad number');
+  assert.deepEqual([next.warned, next.told.length], [[], 1], 'a city that has started anew knows it as well');
+});
+test('a swap that somebody does not want, or with a child there, or that nobody could look at, is a strike the first time', async () => {
+  const from = Date.now() - 60 * MIN, run = async (...lines: [string, number, string][]) => {
+    await rows(sql`delete from talks returning id`), await settle({ quiet: {} });
+    let t = from;
+    const r = radio({ now: () => t });
+    for (const [id, min, words] of lines) t = from + min * MIN, await r.say(id, id === A ? 7 : 9, t, words);
+    return r;
+  }, cut = (r: Awaited<ReturnType<typeof run>>) => [r.warned.length, r.told.filter(([id]) => id === A).length, r.swaps.length];
+  assert.deepEqual(cut(await run([B, 0, 'άσε με'], [A, 1, 'bad number'])), [0, 1, 1]);
+  assert.deepEqual(cut(await run([B, 0, 'my friend'], [A, 1, 'bad number fails'])), [0, 1, 1]);
+  assert.deepEqual(cut(await run([B, 0, 'my friend, είμαι 14'], [A, 1, 'bad number'])), [0, 1, 0], 'a child: nobody even asks');
+  const old = await run([B, 0, 'είμαι 17'], [B, 40, 'my friend'], [A, 41, 'bad number']);
+  assert.deepEqual(old.swaps, ['9 είμαι 17|9 my friend|bad number|bad number'], 'Claude reads what somebody said of their age long before');
+  await settle({ guard: 'off' });
+  assert.deepEqual(cut(await run([B, 0, 'my friend'], [A, 1, 'bad number'])), [0, 1, 0]);
 });
 test('several who go for one are cut off together, also for lines that would pass, and whoever they go for may shout back', async () => {
   const from = Date.now(), r = radio({ now: () => t });

@@ -564,11 +564,11 @@ test('a strike says for how long, what it was for and what the next one brings',
   w.hear = Wireless.prototype.hear;
   for (const [secs, next, more] of [[3600, 43200], [43200, 86400], [86400, 86400], [3600, 43200, { soon: 86400, within: 120 }], [86400, 86400, { again: true }]]) w.hear({ t: 'quiet', secs, next, kind: 'attack', ...more });
   assert.deepEqual([signs, said], [[
-    'Για μία ώρα ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: επίθεση σε άλλον παίκτη. Την επόμενη φορά: 12 ώρες.',
-    'Για 12 ώρες ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: επίθεση σε άλλον παίκτη. Την επόμενη φορά: 24 ώρες.',
-    'Για 24 ώρες ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: επίθεση σε άλλον παίκτη.',
-    'Για μία ώρα ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: επίθεση σε άλλον παίκτη. Την επόμενη φορά: 12 ώρες. Αν γίνει στα πρώτα 2 λεπτά αφού επιστρέψετε: 24 ώρες.',
-    'Για 24 ώρες ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: επίθεση σε άλλον παίκτη, μόλις επιστρέψατε.',
+    'Για μία ώρα ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: προσβολή ή επίθεση σε άλλον παίκτη. Την επόμενη φορά: 12 ώρες.',
+    'Για 12 ώρες ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: προσβολή ή επίθεση σε άλλον παίκτη. Την επόμενη φορά: 24 ώρες.',
+    'Για 24 ώρες ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: προσβολή ή επίθεση σε άλλον παίκτη.',
+    'Για μία ώρα ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: προσβολή ή επίθεση σε άλλον παίκτη. Την επόμενη φορά: 12 ώρες. Αν γίνει στα πρώτα 2 λεπτά αφού επιστρέψετε: 24 ώρες.',
+    'Για 24 ώρες ακούτε τον ασύρματο, αλλά δεν μιλάτε. Λόγος: προσβολή ή επίθεση σε άλλον παίκτη, μόλις επιστρέψατε.',
   ], []]);
   const kinds = readFileSync(new URL('../../lib/talk/referee.ts', import.meta.url), 'utf8').match(/enum: \['none', ([^\]]+)\]/)[1].match(/\w+/g);
   for (const kind of kinds) signs.length = 0, w.hear({ t: 'quiet', secs: 300, next: 3600, kind }), assert.match(signs[0], /Λόγος: [α-ωά-ώ ]+\. Την/, kind); // each one that the referee knows has its word here
@@ -593,10 +593,10 @@ test('a strike says for how long, what it was for and what the next one brings',
 });
 test('who has it on reads one small line when others are cut: how many, for how long and why, and only once nothing else is there to read', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const said = [], used = [], list = new Set(), w = Object.assign(Object.create(Wireless.prototype), { on: true, g: { record: { use: (u) => used.push(u) }, hud: { to: { classList: { add: (c) => list.add(c), contains: (c) => list.has(c) } }, toast: (text) => said.push(text) } } });
+  const said = [], used = [], list = new Set(), w = Object.assign(Object.create(Wireless.prototype), { on: true, g: { record: { use: (u) => used.push(u) }, hud: { to: { firstChild: { textContent: '' }, classList: { add: (...c) => c.forEach((o) => list.add(o)), contains: (c) => list.has(c) } }, toast(text) { said.push(text), (this.to.firstChild.textContent = text); } } } });
   const kinds = [...readFileSync(new URL('../../lib/talk/referee.ts', import.meta.url), 'utf8').match(/enum: \['none', ([^\]]+)\]/)[1].match(/\w+/g), 'press'];
   for (const kind of kinds) w.cuts({ n: 1, secs: 43_200, kind }), assert.match(said.at(-1), /^Ένας οδηγός έχασε τον ασύρματο για 12 ώρες, για [α-ωά-ώ ]+\.$/, kind), assert.ok(said.at(-1).length < 72);
-  assert.deepEqual([said.length, new Set(said).size, [...list], used], [kinds.length, kinds.length, ['aside'], kinds.map(() => 'air cut')]);
+  assert.deepEqual([said.length, new Set(said).size, [...list], used], [kinds.length, kinds.length, ['aside', 'lost'], kinds.map(() => 'air cut')]);
   const line = (m) => (w.cuts(m), said.at(-1));
   assert.equal(line({ n: 1, secs: 3600, kind: 'attack' }), 'Ένας οδηγός έχασε τον ασύρματο για 1 ώρα, για βρισιές ή απειλές.');
   assert.equal(line({ n: 1, secs: 86_398 }), 'Ένας οδηγός έχασε τον ασύρματο για 1 μέρα.');
@@ -611,6 +611,12 @@ test('who has it on reads one small line when others are cut: how many, for how 
   for (let i = 0; i < 8; i++) t.mock.timers.tick(2500);
   list.delete('on'), t.mock.timers.tick(2500);
   assert.equal(said.length, n + 1, 'not when it is old');
+  w.cuts({ n: 1, secs: 3600 }), w.g.hud.toast('something else'), list.add('on'), t.mock.timers.tick(5000), list.delete('on');
+  assert.equal(said.at(-1), 'something else');
+  t.mock.timers.tick(2500);
+  assert.equal(said.at(-1), 'Ένας οδηγός έχασε τον ασύρματο για 1 ώρα.', 'it comes back if something else took its place at once');
+  w.g.hud.toast('something else'), t.mock.timers.tick(30_000);
+  assert.equal(said.at(-1), 'something else', 'but only once');
 });
 test('whoever has spoken for Golden Dawn, Kasidiaris or the Nazis reads once that it is extremism and for good, and then a line, and the others read it whatever else is there', () => {
   const said = [], used = [], signs = [], list = new Set(['on']);
@@ -636,6 +642,12 @@ test('whoever has said that they are a child reads kind words, and the wireless 
   } finally {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: real });
   }
+});
+test('who has swapped contacts for the first time reads that it is not allowed, and that they may go on speaking', () => {
+  const signs = [], w = Object.assign(Object.create(Wireless.prototype), { scold: (...sign) => signs.push(sign) });
+  w.swap(3600);
+  const [[text, head, kind, use]] = signs;
+  assert.match(text, /Instagram.*Τώρα δεν σας κλείνουμε τον ασύρματο\..*για μία ώρα\.$/), assert.match(head, /στοιχεία/), assert.deepEqual([kind, use], [true, 'air swap']);
 });
 test('how loud the wireless is stays in the browser, is never nothing, and is heard at once', () => {
   const kept = new Map(), before = globalThis.localStorage, said = [];

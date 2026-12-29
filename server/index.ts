@@ -88,13 +88,14 @@ const city = new City({
   blame: (a, b) => traffic.blame(a, b),
   there: (x, z) => traffic.there(x, z),
   standing: (x, z) => traffic.standing(x, z),
+  lost: (m) => { for (const l of ears) post(l, JSON.stringify({ ...city.set(undefined, tuned(l)), ...m } satisfies ToPlayer)); },
 });
 
 const moderator = new Moderator({
   city: CITY.id,
   ears: services(key, (what, n) => void use({ ['used:' + what]: n }).catch(() => {}), CITY.air),
   alarm: (what, at) => void warn(what, CITY.id, at),
-  told: (id, strike) => (city.struck(id, strike.secs, 'kind' in strike ? (strike.press ? 'press' : strike.kind) : 'extreme' in strike ? 'extreme' : undefined), post(here.get(id), JSON.stringify({ t: 'quiet', ...strike } satisfies ToPlayer))),
+  told: (id, strike) => 'swap' in strike ? post(here.get(id), JSON.stringify({ ...city.set(id), swap: strike.next } satisfies ToPlayer)) : (city.struck(id, strike.secs, 'kind' in strike ? (strike.press ? 'press' : strike.kind) : 'extreme' in strike ? 'extreme' : undefined), post(here.get(id), JSON.stringify({ t: 'quiet', ...strike } satisfies ToPlayer))),
   thank: (id) => post(here.get(id), JSON.stringify({ ...city.set(id), thanks: true } satisfies ToPlayer)),
   report: (said, text) => city.told(said, text),
   held: (id, nothing, secs) => city.held(id, nothing, secs),

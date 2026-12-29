@@ -26,6 +26,17 @@ test('what is said while the city is asked goes out first, and nothing after the
   d.hear({ t: 'air', licence: null });
   assert.deepEqual([said, d.mine, d.note], [['over'], false, '']);
 });
+test('an admin reads for a while that somebody was taken off it, as the drivers do', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { d } = desk();
+  d.line.n = 1;
+  d.hear({ t: 'set', licences: 3, radio: 1, cuts: { n: 1, secs: 3600, kind: 'attack' } });
+  assert.equal(d.lost, 'Ένας οδηγός έχασε τον ασύρματο για 1 ώρα, για βρισιές ή απειλές.');
+  t.mock.timers.tick(10_000), d.hear({ t: 'set', licences: 3, radio: 1 });
+  assert.ok(d.lost, 'the next word of the city does not take it away');
+  t.mock.timers.tick(10_000);
+  assert.equal(d.lost, '');
+});
 test('where it is written down a finer copy goes along, for as long as the line can take both', async () => {
   const { d, said, speak } = desk();
   void d.press(), speak(2), await soon();

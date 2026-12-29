@@ -3,7 +3,7 @@
 //   quick  Jev: which recorded reaction fits, and is a full answer due?
 //   think  Claude: the passenger's own words
 //   judge  Claude Haiku: marks for the whole conversation
-//   words, doubt, referee, appeal, insults, presses, young, extreme, grim, pack  ElevenLabs, Jev, Claude Haiku and Claude: what drivers say to each other on the wireless (lib/moderate.ts)
+//   words, doubt, referee, appeal, insults, presses, young, extreme, grim, swaps, pack  ElevenLabs, Jev, Claude Haiku and Claude: what drivers say to each other on the wireless (lib/moderate.ts)
 //   voice  ElevenLabs: those words, spoken
 import type Anthropic from '@anthropic-ai/sdk';
 import { existsSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { LOST, MARKS, OWN, WHICH, WHITHER, court, judge, noAsk, outAsk, passenge
 import { GANGS, type Gangs, SORTED, type Sorted, aimed, ganging, gangs, sorts, suspect } from './first';
 import { naturally } from './natural';
 import { type Used, type Who, bill as billed } from './prices';
-import { DOUBTS, EXTREME, GRIM, IDLE, INSULTS, PACKED, PRESSES, ROLE, RULING, YOUNG, appeal, asked, chatting, company, extreme, game, grim, idle, insults, numbered, often, pack, presses, sieve, talked, young, type Air, type Heard, type Ruling } from './referee';
+import { DOUBTS, EXTREME, GRIM, IDLE, INSULTS, PACKED, PRESSES, ROLE, RULING, SWAPS, YOUNG, appeal, asked, chatting, company, extreme, game, grim, idle, insults, numbered, often, pack, presses, sieve, swaps, talked, young, type Air, type Heard, type Ruling } from './referee';
 import { CAREFUL, RATE, SPEAKS, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
@@ -227,6 +227,8 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     extreme: (said: Heard, again: string, before: Heard[]) => (spent('guard-extreme', 1), large<{ supports: boolean; why: string }>({ rules: extreme(there()), content: asked(said, before, again), schema: EXTREME, what: 'extreme' })),
     /** Whether somebody may mean to kill or badly hurt a real person. Only asked when the words look like it (lib/shield.ts). */
     grim: (said: Heard, again: string, before: Heard[]) => (spent('guard-danger', 1), large<{ danger: boolean; why: string }>({ rules: grim(there()), content: asked(said, before, again), schema: GRIM, what: 'danger' })),
+    /** Whether somebody who has asked for a contact or given one out did it among people who get on. Only asked the first time (lib/moderate.ts). */
+    swaps: (talk: Parameters<typeof talked>[0], again: string) => (spent('guard-swap', 1), large<{ friendly: boolean; why: string }>({ rules: swaps(there()), content: talked(talk, again), schema: SWAPS, what: 'swap' })),
     /** Whether several go for one: whom, and in which of these lines. */
     pack: (talk: Heard[]) => (spent('guard-pack', 1), large<{ target: number; lines: number[]; why: string }>({ rules: pack(there()), content: numbered(talk), schema: PACKED, what: 'pack' })),
     /** Which of their last lines are songs or chatter, if somebody keeps at it on the first channel while there is a second one. The small one looks first: if it finds less than half of them there is nothing to say, and nobody comes to harm if that is wrong. */

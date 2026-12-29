@@ -118,6 +118,7 @@ section > header ~ header { margin-top: 22px; padding-top: 16px; border-top: 1px
 .listen[data-now=mine] { background: var(--bad); }
 .listen[data-now=mine]::before { background: #fff; }
 .listen p { font-variant-numeric: tabular-nums; }
+.listen .lost { position: absolute; right: 0; bottom: calc(100% + 8px); width: max-content; max-width: 100%; padding: 8px 13px; border-left: 4px solid var(--cab); border-radius: 4px; background: var(--ink); color: #fff; box-shadow: 0 0 0 1px #fff; } /* somebody was taken off it: what the drivers read as well */
 .listen button { padding: 5px 11px; border: 1px solid currentColor; border-radius: 3px; background: none; cursor: pointer; }
 .listen .whom, .listen .whom:hover { padding: 0; border: 0; background: none; }
 .listen button:hover { background: rgb(128 128 128 / .3); }

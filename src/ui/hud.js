@@ -203,7 +203,7 @@ export class Hud {
   toast(text, secs = 2.6) {
     this.to ??= this.root.appendChild(el('div', 'toast', '<span></span>'));
     this.to.firstChild.textContent = text;
-    this.to.classList.remove('tuner', 'thanks', 'aside');
+    this.to.classList.remove('tuner', 'thanks', 'aside', 'lost');
     this.to.classList.add('on');
     clearTimeout(this.toT);
     this.toT = setTimeout(() => {

@@ -2,11 +2,12 @@
 import { Coder } from './adpcm.js';
 import { Line } from './line.js';
 import { Mic } from './talk.js';
-import { Listener } from './wireless.js';
+import { Listener, lost } from './wireless.js';
 
 const SLOW = 12_000; // bytes that wait to go out, as for the drivers (wireless.js): from here on the line is kept for what the others hear
 const KEPT = 30; // pieces of a tenth of a second that wait until the city lets them through
 const STORE = 'tarifas-desk', AWHILE = 60_000; // when the page went away with the wireless on, and for how many milliseconds the next one takes it from there
+const LOST = 20_000; // milliseconds for the line that somebody was taken off it
 const PATIENCE = 4000; // milliseconds for the city to answer. Without this a word that is lost would leave the button dead
 const LONGEST = 58_000; // milliseconds: about when the city ends it (`base` in server/city.ts). Sooner than that it was something else
 const SHUT = { 2: 'Το 2 είναι κλειστό τώρα. Ακούτε το 1', 3: 'Το 3 είναι κλειστό. Ακούτε το 1' }; // the second channel is only there while the first is full, the third unless an admin has closed it
@@ -76,7 +77,7 @@ export class Desk extends Listener {
   /** voice(): what the city wants to see before an admin may speak, or null if whoever is here is none any more. city: whose drivers. others: the cities that can hear it as well, { id, name }. */
   constructor(voice, city, others = []) {
     super(city);
-    Object.assign(this, { voice, mic: new Mic(), held: false, opening: false, asking: false, mine: false, all: false, wide: false, ears: 0, note: '', far: others.map((c) => new Far(c, voice, () => this.show())) }); // all: the next time they speak it is on every channel. wide: and in every city
+    Object.assign(this, { voice, mic: new Mic(), held: false, opening: false, asking: false, mine: false, all: false, wide: false, ears: 0, note: '', lost: '', far: others.map((c) => new Far(c, voice, () => this.show())) }); // all: the next time they speak it is on every channel. wide: and in every city
   }
   turn(on, why) {
     if (on === this.on) return;
@@ -115,6 +116,7 @@ export class Desk extends Listener {
     if (m.t === 'down' && (this.mine || this.asking)) this.drop('Η γραμμή κόπηκε. Πατήστε ξανά');
     if (m.t === 'air' && m.licence === null && this.mine) this.drop(performance.now() - this.mine > LONGEST ? 'Ως ένα λεπτό τη φορά. Πατήστε ξανά' : 'Η γραμμή κόπηκε. Πατήστε ξανά'); // the city has ended it
     if (m.t === 'set' && m.radio && ((this.line.n === 2 && !m.channel) || (this.line.n === 3 && !m.third))) this.all || this.drop(), (this.note = SHUT[this.line.n]); // it has closed, or was not there. Whoever was speaking on it does not go on to others
+    if (m.t === 'set' && (m.cuts || m.cut)) (this.lost = m.cuts ? lost(m.cuts) : 'Ένας οδηγός έχασε τον ασύρματο για πάντα, για εξτρεμισμό.'), clearTimeout(this.lostT), (this.lostT = setTimeout(() => ((this.lost = ''), this.show()), LOST)); // what the drivers read as well
     super.hear(m);
     if (m.t === 'up' && this.mine) (this.mine = false), (this.asking = true), (this.kept = []); // a new city has taken over, and does not know that we speak
     if (m.t === 'up' && this.asking) void this.ask();

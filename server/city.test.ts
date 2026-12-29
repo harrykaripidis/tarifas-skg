@@ -14,15 +14,16 @@ import { TURN } from './turns';
 /** A city with a clock we turn by hand. got: everything it told each player. */
 function open(licences = 2, from = 0, ready = true, more: Partial<ConstructorParameters<typeof City>[0]> = {}) {
   let t = from;
-  const got: Record<string, ToPlayer[]> = {}, hung: string[] = [], heard: string[] = [], out: (ToPlayer | Uint8Array)[] = [], spoken: Spoken[] = [];
+  const got: Record<string, ToPlayer[]> = {}, hung: string[] = [], heard: string[] = [], out: (ToPlayer | Uint8Array)[] = [], spoken: Spoken[] = [], lost: unknown[] = [];
   const city = new City({
+    lost: (m) => void lost.push(m),
     now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close: (id) => void hung.push(id), chance: () => 0, sound: (ids) => void heard.push(ids.join('')), outside: (m) => void out.push(m), spoke: (what) => void spoken.push(what),
     seal: (what, id) => `${what}|${id}`, open: (k, id) => (k.endsWith(`|${id}`) ? k.slice(0, k.lastIndexOf('|')) : null), ...more,
   }, { licences, radio: 0, moderate: false, quiet: {} });
   const wait = (secs: number) => { for (let i = 0; i < secs; i++) (t += 1000), city.tick(); };
   if (ready) wait(T.grace / 1000);
   const last = <K extends ToPlayer['t']>(id: string, k: K) => got[id]?.findLast((m) => m.t === k) as Extract<ToPlayer, { t: K }> | undefined;
-  return { city, got, hung, heard, out, spoken, wait, skip: (ms: number) => (t += ms), last, state: (id: string) => city.people.get(id)?.state, drive: (...ids: string[]) => ids.forEach((id) => (city.join(id), city.take(id))), get t() { return t; } };
+  return { city, got, hung, heard, out, spoken, lost, wait, skip: (ms: number) => (t += ms), last, state: (id: string) => city.people.get(id)?.state, drive: (...ids: string[]) => ids.forEach((id) => (city.join(id), city.take(id))), get t() { return t; } };
 }
 
 test('whoever comes to a full city waits, and gets the first licence that comes free', () => {
@@ -1034,6 +1035,7 @@ test('the others at the wheel who have the radio on read how many were cut, for 
   const wait = (secs: number) => { c.skip(secs * 1000), c.city.tick(); };
   c.city.radio('c', true), c.city.radio('b', false), told();
   c.city.struck('a', 3600, 'attack');
+  assert.deepEqual(c.lost.splice(0), [{ cuts: { n: 1, secs: 3600, kind: 'attack' } }], 'and so does whoever only listens');
   assert.deepEqual(told(), { c: [{ n: 1, secs: 3600, kind: 'attack' }] }); // not a itself, not b who has it off, not d in the queue
   c.city.radio('b', true), wait(20), c.city.struck('c', 3600, 'attack'), c.city.struck('b', 43_200, 'attack');
   assert.deepEqual(told(), {}, 'not yet');
@@ -1042,6 +1044,7 @@ test('the others at the wheel who have the radio on read how many were cut, for 
   wait(61), c.city.struck('b', 70 * 365 * 86400), wait(5);
   assert.deepEqual(told(), {}, 'of a child nobody hears');
   c.city.struck('b', 70 * 365 * 86400, 'extreme'), c.city.struck('b', 70 * 365 * 86400, 'extreme');
+  assert.deepEqual(c.lost, [{ cuts: { n: 2, secs: 43_200, most: true, kind: 'attack' } }, { cut: 'extreme' }], 'all of them, and nothing of the child');
   assert.deepEqual(told(), { a: ['extreme'], c: ['extreme'] }, 'that somebody is gone for good for extremism has a line of its own');
 });
 test('of whom an admin takes off the radio the others read as well, and of a strike only once', () => {
