@@ -1,0 +1,109 @@
+// A ride in the back: every passenger has a name, the owner's own passenger is rare and gives ten euros more, and every paid ride goes into the history.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+globalThis.location = new URL('http://localhost/?q=light');
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.localStorage = { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = String(v); }, removeItem(k) { delete this.kept[k]; } };
+const { Fares } = await import('./fares.js'), { Talk } = await import('./talk.js'), { Tape } = await import('./tape.js'), { Answers } = await import('./answers.js'), { Refusal } = await import('./refuse.js'), { Rare } = await import('./rare.js'), { Last } = await import('./last.js');
+const { passengers, STORE, KEEP, SPECIAL, SPECIAL_NAME } = await import('./passengers.js'), { words } = await import('./remarks.js'), { NAMES } = await import('./guests.js');
+const { SIGNS } = await import('../cities/signs.js'), { CITY } = await import('#here'), CITY_NAME = SIGNS[CITY.id].is;
+
+const none = () => {};
+/** A cab like rare.test.js: enough of the game for a ride from the door to the receipt. */
+function cab({ done = 5, met = [] } = {}) {
+  localStorage.kept = { 'tarifas-guests': JSON.stringify(met), 'tarifas-gift': '9e15' };
+  passengers.clear();
+  const said = [], notes = [], ends = [], toasts = [], riders = [], none_ = none, f = Object.create(Fares.prototype), car = { x: 0, z: 0, h: 0, v: 0, travel: 0, hits: [], lateral: 0 };
+  const row = (to, x, z) => [to, to, x * 10, z * 10, 0, x * 10, z * 10], famous = [row('στη Βουλή', 1500, 0), row('στο Θησείο', 1500, 300), row('στην Πλάκα', 1500, -300), row('στο Νιάρχος', 9000, 0), row('στο Καλλιμάρμαρο', 1500, 600), row('στην Ομόνοια', 1500, -600), row('στο Μικρολίμανο', 1500, 900)];
+  const nav = { places: { famous }, edges: [{ i: 0, len: 100, a: 0, b: 0 }], names: { 7: ['Οδός Αριστοτέλους', 'Aristotelous'] }, shut: { off: () => false }, nearest: () => ({ e: { name: 7 }, s: 50, x: 0, z: 0, d: 0 }), under: () => null, offRoad: () => false, at: () => [0, 0, 1, 0] };
+  Object.assign(f, {
+    t: 100, state: 'free', stopFor: 0, freeAt: 90, hush: 0, queue: [], heard: [], stars: [], money: 10, done, good: 0, shift: 1, empty: 0, signFor: 0, outside: 0, lately: [], asking: null, hail: [], known: [['στο Σύνταγμα', 'Syntagma', 0, 0]], stuck: () => false,
+    ways: { plan: () => null }, detour: { update: none }, tape: new Tape(), save: none, guide: none, startTalk: () => said.push('small talk'),
+    g: {
+      car, nav, people: { setRider: none, send: none, enter: none, path: () => null, walkers: [], actors: [] }, touch: false, first: { on: false }, map: { ride: none }, clock: { hour: 12, now: 0 }, weather: { rain: 0 }, cabin: { drawMeter: none },
+      sound: { cash: () => said.push('cash'), meter: none, door: none, hushNow: none, preload: none, left: 0, recorded: () => true, say(text) { said.push(text); return 2; } },
+      hud: { prompt: (s) => s && said.push(s), toast: (s) => toasts.push(s), receipt: (r) => r && (f.paper = r), job: none, stats: none, choices: none, runs: none, subtitle: none, promise: none, thirst: none, rider: (name, special) => riders.push([name, !!special]) },
+      record: { note: (n, m) => notes.push([n, m]), board: (R) => { R.from = { t: 0, km: 0, lines: 0 }; }, end: (R, how, paid, last, then) => ends.push([how, paid, then]) },
+    },
+  });
+  f.talk = Object.assign(Object.create(Talk.prototype), { f, g: f.g, can: { plain: true }, tales: [], state: 'idle', mic: { open: none }, leave: none, stop: none, update: none, weigh: () => null, streets: async () => {}, tells: none, note: none, board(R) { R.talk ??= []; } });
+  f.answers = new Answers(f), f.refusal = new Refusal(f), f.rare = new Rare(f), f.host = { board() {}, greets: () => false };
+  f.workshop = { board: none, update() {}, waits() {}, arrive() {}, end() {} }, f.smell = { board() {}, update() {} }, f.sugar = { board() {}, update() {} }, f.treat = f.admire = { update() {} };
+  const go = (secs, v = 8) => { for (let i = 0; i < secs * 10 && f.ride; i++) (car.v = v), (car.x += v / 10), (car.travel += v / 10), (f.t += 0.1), (f.stopFor = v < 0.6 ? f.stopFor + 0.1 : 0), f.converse(0.1), f.state === 'paying' ? f.paying(0.1, v) : f.riding(0.1, v), (car.hits = []); };
+  // Somebody in the back, with a known street or the owner himself.
+  const with_ = (p) => { p = { look: { kind: [0.87, 1, 0, 0], hair: { r: 0.1 }, top: { set() {} }, legs: { set() {} } }, woman: true, tourist: false, ...p }; f.board((f.p = p)); return r; };
+  const r = { f, car, said, notes, ends, toasts, riders, go, with: with_, note: (what) => notes.filter(([n]) => n === what).map(([, m]) => m) };
+  return r;
+}
+const near = (r) => ((r.car.x = r.f.ride.dest.x - Math.min(60, r.f.ride.dest.radius * 0.7)), (r.car.z = r.f.ride.dest.z), r.go(3));
+const arrive = (r) => (near(r), r.go(30, 0), r);
+
+test('every ordinary passenger gets a Greek name, shown in the cab and in the ride history', () => {
+  const r = cab().with({ street: 7 });
+  assert.equal(r.f.ride.pickup, 'Αριστοτέλους');
+  assert.equal(Last.prototype.ride(r.f.ride).pickup, 'Αριστοτέλους', 'the pickup street survives a page reload');
+  assert.equal(Last.prototype.ride(r.f.ride).p.name, r.f.ride.p.name, 'and so does their name');
+  assert.ok(r.f.ride.from && typeof r.f.ride.from === 'object', 'record.board still keeps its own R.from checkpoint');
+  arrive(r);
+  const [saved] = passengers.list;
+  assert.ok(saved && /^[Α-ΩΆΈΉΊΌΎΏΪΫα-ωάέήίόύώϊϋΐΰ]+ [Α-ΩΆΈΉΊΌΎΏΪΫα-ωάέήίόύώϊϋΐΰ]+$/.test(saved.name), saved?.name);
+  assert.equal(r.f.ride, null);
+  assert.equal(saved.name, saved.name.trim());
+  assert.equal(saved.from, 'Αριστοτέλους');
+  assert.equal(saved.to.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/g, '').normalize('NFC'), r.f.paper.to, 'same place as on the receipt');
+  assert.ok(saved.stars >= 1 && saved.stars <= 5);
+  assert.ok(saved.review.length > 0 && saved.review === r.f.paper.remark);
+  assert.equal(saved.special, false);
+  assert.equal(saved.city, CITY_NAME);
+  assert.ok(r.riders.some(([name, special]) => name === saved.name && !special), 'the name stands in the cab');
+  assert.deepEqual(JSON.parse(localStorage.kept[STORE]), passengers.list);
+});
+
+test('the owner Haris Karipidis is rare, gives five stars and ten euros over the meter, and has his own review', () => {
+  let special = 0;
+  for (let i = 0; i < 200; i++) {
+    const r = cab().with({ special: true });
+    assert.ok(r.f.ride.p.name === SPECIAL_NAME && r.f.ride.p.special === true);
+    if (i % 50 === 0 || i === 199) {
+      const before = r.f.money;
+      arrive(r);
+      const [saved] = passengers.list, paid = r.f.paper;
+      assert.equal(saved.name, SPECIAL_NAME);
+      assert.equal(saved.special, true);
+      assert.equal(saved.stars, SPECIAL.stars);
+      assert.equal(saved.tip, SPECIAL.tip);
+      assert.equal(paid.stars, SPECIAL.stars);
+      assert.equal(paid.tip, SPECIAL.tip);
+      assert.equal(paid.remark, words(SPECIAL.line));
+      assert.equal(saved.review, words(SPECIAL.line));
+      assert.equal(saved.city, CITY_NAME);
+      assert.ok(r.f.money - before >= paid.fare + SPECIAL.tip - 0.01, 'the meter plus ten, and whatever else the ride paid');
+      assert.ok(r.toasts.some((t) => t.includes(SPECIAL_NAME)), 'his arrival is announced');
+      assert.ok(r.riders.some(([name, mark]) => name === SPECIAL_NAME && mark));
+      special++;
+    }
+  }
+  assert.ok(special >= 4);
+});
+
+test('the history keeps only the newest KEEP rides, newest first, and clears when asked', () => {
+  const r = cab();
+  for (let i = 0; i < KEEP + 5; i++) passengers.add({ name: `Πελάτης ${i}`, stars: 4, from: 'Α', to: 'Β', review: 'Καλά', fare: 5, tip: 1, at: 1000 + i });
+  assert.equal(passengers.list.length, KEEP);
+  assert.equal(passengers.list[0].name, `Πελάτης ${KEEP + 4}`);
+  assert.equal(passengers.list.at(-1).name, `Πελάτης 5`);
+  assert.notEqual(r.f.ride, null);
+  passengers.clear();
+  assert.deepEqual(passengers.list, []);
+  assert.deepEqual(JSON.parse(localStorage.kept[STORE]), []);
+});
+
+test('a guest passenger keeps their own name in the history', () => {
+  const r = arrive(cab().with({ guest: 'frapes', voice: 'frapes', look: {} }));
+  const [saved] = passengers.list;
+  assert.equal(saved.guest, 'frapes');
+  assert.equal(saved.name, 'Φραπές');
+  assert.equal(saved.special, false);
+  assert.equal(saved.review, words('frapes0'));
+});

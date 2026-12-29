@@ -186,7 +186,7 @@ export class Options {
     return leads(`Φίλοι${asks ? ` <b>${asks}</b>` : ''}`, open);
   }
   /** The menu itself: four large buttons for where one goes most, and a line for each of the others. within(group): opens a page within this one. */
-  front({ can, shop, home, map, career, rides, top, place, news, unread }, move, mates, groups, within) {
+  front({ can, shop, home, map, career, rides, top, place, news, unread, history }, move, mates, groups, within) {
     const tiles = el('div', 'tiles'), ends = el('div', 'ends'), tile = (name, says, open, more = '') => {
       const b = el('button', 'tile', `<strong>${name}${more}</strong><small>${says}</small>`);
       b.onclick = () => open(b);
@@ -199,7 +199,7 @@ export class Options {
     const link = (name, open) => { const b = el('button', 'home', name); b.onclick = () => open(b); ends.append(b); };
     link('Συνέχεια σε άλλη συσκευή', move);
     link('Αρχική σελίδα', home);
-    const to = (group) => leads(`${group.name}<small>${group.says}</small>`, () => within(group)), parts = [tiles, leads(`Τα νέα${unread ? ' <b>Νέο</b>' : ''}`, news), to({ name: 'Πώς παίζεται', says: 'Κουμπιά, ραδιόφωνο, χάρτης, GPS, βενζίνη', parts: () => this.how(can) }), el('h3', 'over', 'Ρυθμίσεις'), ...Object.values(groups).map(to)];
+    const to = (group) => leads(`${group.name}<small>${group.says}</small>`, () => within(group)), parts = [tiles, leads(`Τα νέα${unread ? ' <b>Νέο</b>' : ''}`, news), ...(history ? [leads('Ιστορικό πελατών', history)] : []), to({ name: 'Πώς παίζεται', says: 'Κουμπιά, ραδιόφωνο, χάρτης, GPS, βενζίνη', parts: () => this.how(can) }), el('h3', 'over', 'Ρυθμίσεις'), ...Object.values(groups).map(to)];
     if (can) {
       const offer = el('div', 'tickets one', ticket(plainOne(can)));
       offer.firstChild.onclick = () => shop(offer.firstChild);

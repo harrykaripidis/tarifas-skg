@@ -25,6 +25,7 @@ export const REMARKS = {
   dimotis: ['Ευχαριστώ για την κούρσα.'],
   dionysis: ['Πέντε αστέρια. Αμετάκλητα.'],
   proedros: ['Τον ευχαριστούμε για την προσφορά του. Από αύριο αναλαμβάνει υπηρεσιακός.'],
+  haris: ['Η καλύτερη κούρσα της ζωής μου. Δέκα ευρώ παραπάνω, και τα άξιζε! — Χάρης Καρυπίδης'],
 };
 /** What stands on the receipt of a driver who took a story for money: in place of it, and what it was worth. */
 export const SWAP = { what: 'Πληρωμή με στόρι', seen: [['Προβολές', '3'], ['Από αυτές, η μαμά της', '1']] };

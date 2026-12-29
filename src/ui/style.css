@@ -1283,3 +1283,46 @@ body:not(.padded) .for-pad, .padded :is(.for-keys, .for-touch) { display: none !
 .padded :is(a, button):focus { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 7px var(--ink); } /* to be seen on yellow, on paper and on black */
 .padded.touch .playing .pads { display: none; }
 .padded.touch .help { display: block; }
+
+/* «Ιστορικό πελατών»: each ride they remember, with the passenger, the route, their review and what it paid */
+.sheet.passengers { font-family: var(--game); }
+@media (min-width: 721px) and (min-height: 521px) { .sheet.passengers { --edge: max(var(--left) + var(--title) * 3.75 + 26px, min(690px, 66vw)); } }
+.passengers .sum { margin-top: 18px; font-size: 15px; line-height: 1.35; font-weight: 600; color: rgba(243,238,224,.85); font-variant-numeric: tabular-nums; }
+.passengers .sum b { color: var(--cab); font-weight: 800; }
+.passengers .rides { display: grid; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.passengers .ride { padding: 13px 15px 12px; background: rgba(243,238,224,.11); border-left: 3px solid transparent; }
+.passengers .ride.special { background: rgba(242,176,8,.16); border-left-color: var(--cab); }
+.passengers .ride .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.passengers .name { font-size: 17px; line-height: 1.25; font-weight: 800; overflow-wrap: anywhere; }
+.passengers .special-tag { color: var(--cab); font-size: 12.5px; line-height: 1.2; font-weight: 700; white-space: nowrap; }
+.passengers .stars { margin: 0 0 0 auto; color: var(--cab); font: 17px/1.1 var(--text); letter-spacing: .08em; text-indent: .08em; white-space: nowrap; }
+.passengers .stars span { display: inline-block; text-indent: 0; background: linear-gradient(90deg, currentColor 42%, rgba(243,238,224,.22) 42%); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.passengers .stars i { font-style: normal; color: rgba(243,238,224,.28); }
+.passengers .route { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; margin-top: 8px; font-size: 15px; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
+.passengers .arrow { color: var(--cab); font-weight: 800; }
+.passengers .review { margin: 8px 0 0; font-size: 15.5px; line-height: 1.4; font-weight: 500; font-style: italic; color: #f3eee0; overflow-wrap: anywhere; }
+.passengers .meta { margin-top: 9px; font-size: 13px; line-height: 1.4; font-weight: 500; opacity: .75; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.passengers .meta .fare, .passengers .meta .tip { color: #f3eee0; font-weight: 700; white-space: nowrap; }
+.passengers .empty { max-width: 460px; margin-top: 16px; font-size: 16px; line-height: 1.45; font-weight: 500; color: rgba(243,238,224,.85); text-wrap: pretty; }
+.passengers .clear { display: block; margin-top: 22px; color: var(--cab); }
+.passengers .clear.ask { color: #ff8a7a; }
+@media (max-width: 420px) {
+  .passengers .ride { padding: 11px 12px 10px; }
+  .passengers .ride .top { gap: 3px 8px; }
+  .passengers .stars { margin-left: 0; }
+}
+/* who is in the back, as a header on the yellow note of the job (hud.js) */
+.job .rider { padding: 8px 15px 0; font: 700 13px/1.25 var(--text); overflow-wrap: anywhere; }
+.rider.special { color: #a02c22; }
+.job .rider[hidden] { display: none; }
+.touch .job .rider { padding: 6px 12px 0; font-size: 12px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.touch .stats:not([hidden]) ~ .job .rider { padding-right: 50px; } /* clear of the button that lets the passenger out */
+@media (orientation: portrait) {
+  /* the passenger's name adds one line above the note: what stands below it moves down as much */
+  .touch .playing:has(.job.on .rider:not([hidden])) .prompt { top: 192px; }
+  .touch .playing:has(.job.on .rider:not([hidden])) .plate { top: calc(192px + var(--said, 0px)); }
+  .touch .playing:has(.job.on .rider:not([hidden])) .keys { top: 194px; }
+  .touch .playing:has(.job.on .rider:not([hidden])) .toast { top: calc(194px + var(--said, 0px)); }
+  .touch .playing:has(.job.on .rider:not([hidden])):has(.prompt.on) .keys { top: 262px; }
+  .touch .playing:has(.job.on .rider:not([hidden])):has(.prompt.on) .toast { top: calc(262px + var(--said, 0px)); }
+}

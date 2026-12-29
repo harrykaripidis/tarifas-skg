@@ -51,7 +51,11 @@ export class Hud {
     const help = this.kb.firstChild;
     help.onclick = () => (help.blur(), this.onMenu?.(help));
     this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, Overture Maps, Microsoft, ESA WorldCover');
-    this.jb = el('div', 'job'); // the passenger's note: where to, the way out for them, and the button for the lost
+    this.jb = el('div', 'job'); // the passenger's note: who is in the back, where to, the way out for them, and the button for the lost
+    this.who = el('div', 'rider');
+    this.who.hidden = true;
+    this.who.setAttribute('role', 'status');
+    this.who.setAttribute('aria-live', 'polite');
     this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 2 86 44H63V98H37V44H14Z"/></svg><b></b>');
     this.note = el('button', 'note');
     this.new = el('button', 'new', `${cap('up', keyLabel('arrow', { primary: true }))}<span><b>Βέλος προς τα εκεί</b><i>μισή κούρσα</i></span>`);
@@ -67,7 +71,7 @@ export class Hud {
     this.kick.ariaLabel = 'Κατεβάστε τον πελάτη';
     this.kick.onclick = () => (this.kick.blur(), this.onKick?.());
     this.kick.onpointerup = (e) => e.isPrimary || this.onKick?.(); // see choices
-    this.jb.append(this.note, this.kick, this.new);
+    this.jb.append(this.who, this.note, this.kick, this.new);
     // A hidden button in the top left corner: nothing is drawn for it, and whoever knows it is there opens the teleport.
     this.secret = el('button', 'secret');
     this.secret.type = 'button';
@@ -148,6 +152,12 @@ export class Hud {
     if (extra) this.promise(extra);
     this.new.hidden = !lost;
     this.new.querySelector('i').textContent = free ? 'δωρεάν στην πρώτη' : 'μισή κούρσα';
+  }
+  /** Who sits in the back: shown in the corner of their note, and cleared when they get out. special: the owner of the fork, who gives a little extra. */
+  rider(name, special = false) {
+    this.who.hidden = !name;
+    this.who.className = `rider${special ? ' special' : ''}`;
+    this.who.textContent = name || '';
   }
   /** What the passenger pays on top of everything, on their note. */
   promise(extra) {

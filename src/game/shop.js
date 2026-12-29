@@ -5,6 +5,7 @@ import { codePage } from '../ui/code.js';
 import { gives } from '../ui/move.js';
 import { mates } from '../ui/mates.js';
 import { news } from '../ui/news.js';
+import { passengerHistory } from '../ui/passengers.js';
 import { top } from '../ui/top.js';
 import { buy } from '../ui/pay.js';
 import { Sheets } from '../ui/sheet.js';
@@ -12,6 +13,7 @@ import { SIGNS } from '../cities/signs.js';
 import { STAYS, bought, called } from './bought.js';
 import { ODD, deeds } from './deeds.js';
 import { AWAY, GUESTS, NAMES } from './guests.js';
+import { passengers } from './passengers.js';
 
 const HELD = 1e3; // milliseconds on the gas or at full lock before that closes the page: whoever has just been driving still taps the keys, and one tap used to close what they had wanted to read
 const GLANCE = 2.5; // seconds: closed sooner than that nobody has read it
@@ -46,7 +48,7 @@ export class Shop {
     this.opened = null;
     const { hud, licence, mates, top, fares } = this.g;
     this.then = null;
-    this.quiet(hud.options.show(this.sheets, from, { can, home, map: () => this.map(), rides: fares.done, place: top.last?.euros?.me?.[0], shop: (b) => void this.open([b, 'menu']), news: (b) => this.news(b), unread: this.g.updates.unread, career: (b) => this.career(b, secs), top: top.last && ((b) => this.top(b)), mates: licence.state === 'drive' && { open: (b) => this.mates(b), asks: mates.asks, here: mates.here.size }, move: (b) => this.move(b) }));
+    this.quiet(hud.options.show(this.sheets, from, { can, home, map: () => this.map(), rides: fares.done, place: top.last?.euros?.me?.[0], shop: (b) => void this.open([b, 'menu']), news: (b) => this.news(b), unread: this.g.updates.unread, career: (b) => this.career(b, secs), top: top.last && ((b) => this.top(b)), history: (b) => this.passengers(b), mates: licence.state === 'drive' && { open: (b) => this.mates(b), asks: mates.asks, here: mates.here.size }, move: (b) => this.move(b) }));
   }
   /** The map, out of the menu: it opens once the menu is gone. */
   map() {
@@ -123,6 +125,13 @@ export class Shop {
       return is;
     } });
     hud.onUse?.('menu career');
+    e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';
+    this.quiet(e);
+  }
+  /** The passengers they remember, out of the menu: who rode, from where to where, their stars and their review. */
+  passengers(from) {
+    const { hud } = this.g, e = passengerHistory(this.sheets, from, { list: () => passengers.list, clear: () => passengers.clear() });
+    hud.onUse?.('menu passengers');
     e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';
     this.quiet(e);
   }
