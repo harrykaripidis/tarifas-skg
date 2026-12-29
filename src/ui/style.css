@@ -342,6 +342,9 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .thumbs li { display: flex; align-items: center; gap: 14px; min-height: 40px; }
 .thumbs svg { flex: none; width: 24px; height: 24px; fill: currentColor; }
 body:not(.touch) .thumbs { display: none; }
+/* how many drive in each city: its place is kept until that is known */
+.options .crowd { margin-top: 12px; min-height: 1.4em; font: 500 15px/1.4 var(--game); font-variant-numeric: tabular-nums; }
+.options .gist { margin: 10px 0 18px; font: 500 16px/1.42 var(--game); text-wrap: pretty; }
 .asked { font-family: var(--game); }
 .asked h3 { margin-top: 24px; }
 .asked p { margin-top: 5px; font-size: 16px; line-height: 1.42; font-weight: 500; text-wrap: pretty; }

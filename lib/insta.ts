@@ -17,7 +17,6 @@ const ROW = 'instagram', USE = 'our key for Instagram', DAY = 86400e3;
 export const PAGE = 25, LATEST = 20; // conversations at once, and messages of one: of those Instagram gives out no more
 export const OPEN = DAY, BYTES = 1000; // how long after somebody's last message Meta lets us answer it, and how long an answer may be: a Greek letter is two bytes
 
-export const connected = () => !!key('INSTAGRAM_TOKEN');
 
 /** from: which INSTAGRAM_TOKEN this one comes from, as a hash: another one there begins anew. next: when to ask for a fresh one again. until: how long this one is good, once Meta has said so. */
 type Kept = { from: string; token: string; next: number; until?: number };

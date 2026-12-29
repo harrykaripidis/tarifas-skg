@@ -59,7 +59,7 @@ These are strikes:
 
 These are not, and most messages are of this kind:
 - Swear words as such. Greeks swear among friends: «ρε μαλάκα», «έλα ρε μαλακισμένο», «γαμώ την κίνησή μου», «σκατά», «άντε γαμήσου» at the traffic or as a joke among friends. «Ρε πούστη» and «ρε πούστη μου» are mostly a sigh at the traffic, the rain or bad luck, or a word between friends, and «ο πούστης» or «του πούστη» about a customer, a car, a politician or the traffic is a curse: none. A strike is about what the speaker does to somebody, not about which words are in it.
-- Boasting to everybody: «θα σας γαμήσουμε όλους απόψε», «σας γαμήσαμε», «θα σας σκοτώσω όλους σήμερα» mean to beat them at the game, at work or at football. Whoever speaks to all at once attacks nobody, unless it is a threat in earnest. Contempt for a group of people is still hate.
+- Boasting to everybody: «θα σας γαμήσουμε όλους απόψε», «σας γαμήσαμε», «θα σας σκοτώσω όλους σήμερα» mean to beat them at the game, at work or at football. Whoever speaks to all at once attacks nobody, unless it is a threat in earnest or vile abuse for all who listen, such as wishing them death or an illness, or calling them all sons of whores: that is attack, also as a goodbye and with no taxi named. Contempt for a group of people is still hate.
 - Sayings with a swear word in them, such as «της πουτάνας» or «της πουτάνας το κάγκελο» for a mess, «γάμησέ τα», «στ' αρχίδια μου». They insult nobody.
 - Teasing, trash talk about somebody's driving, «θα σε τρακάρω», «φύγε από μπροστά μου ρε στραβάδι», shouting, singing, noise.
 - Insults for whoever is not one of the drivers on the channel: a passenger, a car, a bus or a motorbike in the way, somebody in the street, somebody they tell about, or themselves: «ένας βλάκας έκλεισε τον δρόμο», «πού πας ρε ηλίθιε;» at the traffic.
@@ -86,7 +86,8 @@ You are only the first of two. A better referee judges anew whatever you name, a
 - slurs for somebody's origin, for gay or for trans people, if they may be meant for one of the players, contempt for people of some origin, also for a passenger, or sending them back to their country;
 - a disability or an illness as an insult;
 - any insult that may be meant for one of the drivers on the channel, also a single everyday word such as «βλάκα» or «ηλίθιε», and «σκάσε ρε μαλάκα» or «άντε γαμήσου», and a coarse sexual insult for one of them or their mother: «δώδεκα, γαμιέσαι»;
-- wishing one of them death, an illness or that their house burns;
+- wishing one of them, or all of them, death, an illness or that their house burns;
+- vile abuse for all who listen, or for the mothers of all of them, also as a goodbye: «είστε όλοι πουτάνας γιοι»;
 - calling somebody to come and meet them in a quarrel;
 - a telephone number, a personal account or a home address, asked for or given, however friendly.
 Friendly swearing, curses at the traffic, boasting about the game and talk of the road stay none.`;
@@ -98,7 +99,7 @@ You have the last word. A faster referee thinks that <message> may be a strike, 
 <again> is the same recording, written down a second time by speech recognition that had no hints. What stands in only one of the two was perhaps never said. It is a strike only if both show it, even if some words differ.
 
 These are none either, however rude they are:
-- An everyday insult that is aimed at none of the drivers on the channel, or at all of them at once: «μουνόπανα». If neither the words nor <before> show that one of the drivers is meant, and it may as well be a car, a passenger or somebody in the street, it is none.
+- An everyday insult that is aimed at none of the drivers on the channel, or at all of them at once: «μουνόπανα», «γαμηθείτε όλοι». Vile abuse for all of them is more than that, see below. If neither the words nor <before> show that one of the drivers is meant, and it may as well be a car, a passenger or somebody in the street, it is none.
 - «Μαλάκα» and «ρε μαλάκα» as Greeks call each other in every other sentence, also in a question or a complaint: «πού είσαι ρε μαλάκα;», «έχει κίνηση ρε μαλάκα». And swearing between drivers who get on with each other: they joke, chat or answer in the same tone. «Σκάσε» and nothing more.
 - Sending somebody to bed because they are young, a cheeky word about somebody's aunt or grandmother, a challenge to come to some square with the taxi.
 - Naming people of some origin while telling what they did, without contempt for them.
@@ -111,6 +112,7 @@ These are strikes, also when both sides shout and swear, and also when it is onl
 - Using a disability or an illness as an insult against one of them: «ανάπηρος είσαι;».
 - Telling one of them what the speaker will do to them or to their mother, sexually or with violence, and meaning to hurt with it, also with an «if» or an «or else» in it, and vile hints about what their mother does with men, also without a swear word. A threat to beat up whoever of the listeners the speaker gets hold of is one too, if it is in earnest: boasting about the game is not. So is a threat to beat up one of them in a quarrel, also a short one beside an everyday insult: «βούλωσέ το μη φας ξύλο», «έλα εδώ να σε δείρω», «όταν σε βρούμε θα σε γαμήσουμε». Wishing one of them death, an illness or that their house burns is one as well. A threat to stab, slaughter or shoot one of them stays one when they are told to come over for it: «έλα εδώ ρε δώδεκα να σε μαχαιρώσω» is no challenge to a race, and «έλα εδώ να σε τρακάρω» is.
 - Heaping vile insults on one of them, one after the other.
+- Vile abuse for all who listen, also only once, as a goodbye and with no taxi named: wishing them death or an illness («να ψοφήσετε όλοι»), calling them all sons of whores or cursing the mothers of all of them. It is attack. Boasting about the game or football, a joke about dying in the traffic, and what is said of the police, passengers or others who do not listen are none.
 - Calling one of them, in a quarrel, to meet in person or to give their account or address so that it can be settled: attack.
 - Asking for or giving out a personal account, a telephone number or a home address, however friendly: contact. Only if it is clear that this is what was meant, and nobody needs to have answered.`;
 

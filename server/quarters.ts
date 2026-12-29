@@ -65,7 +65,8 @@ export class Quarters {
   private told = 0; // milliseconds for the pages since the last step
   private cost = 0;
   private work: number[];
-  private minute = { steps: 0, spent: 0, cars: 0, each: 0, own: 0 };
+  private minute = { steps: 0, spent: 0, cars: 0, each: 0, own: 0, pace: 0, paces: 0 };
+  private began = 0; // when the last step did, by this machine's clock
   constructor(private nav: Nav, private crews: Crew[], private sheets: Sheet[], private say: (id: string, m: object) => void = () => {}) {
     (this.come = crews.map(() => [])), (this.work = crews.map(() => 0));
   }
@@ -75,6 +76,8 @@ export class Quarters {
     return this.doing ? Promise.resolve(false) : (this.doing = this.step(now, drivers).finally(() => (this.doing = null)));
   }
   private async step(now: number, drivers: Driver[]) {
+    if (this.began && performance.now() - this.began < 1000) (this.minute.pace += performance.now() - this.began), this.minute.paces++; // longer than that, and nobody was driving
+    this.began = performance.now();
     const from = performance.now(), here = new Set(drivers.map((d) => d.id)), { pages, calls } = this;
     for (const id of pages.keys()) if (!here.has(id)) pages.delete(id);
     for (const { id, x, z, here } of drivers) Object.assign(pages.get(id) ?? pages.set(id, { told: null, turn: 0, walkers: [], walked: 0 } as unknown as Page).get(id)!, { x, z, here });
@@ -175,11 +178,11 @@ export class Quarters {
   dismiss(id: string) {
     this.calls.push({ what: 'dismiss', id });
   }
-  /** As in server/traffic.ts, and how busy the busiest of the quarters was. each: what a step took a quarter on average, where `step` is the slowest of them, and own: what it took this thread itself. Far apart, each and step: one quarter has more to do than the others, or all of them have their heavy moments in turn. */
+  /** As in server/traffic.ts, and how busy the busiest of the quarters was. each: what a step took a quarter on average, where `step` is the slowest of them, and own: what it took this thread itself. pace: milliseconds from the beginning of one step to the beginning of the next, which is 100 while everything is done in time and more when the threads and this one together take longer: then the cars move fewer than ten times a second for everybody, and `step` does not show it. Far apart, each and step: one quarter has more to do than the others, or all of them have their heavy moments in turn. */
   since(): ReturnType<Streets['since']> {
-    const { steps, spent, cars, each, own } = this.minute, busy = Math.max(...this.crews.map((c) => c.busy()));
-    this.minute = { steps: 0, spent: 0, cars: 0, each: 0, own: 0 };
-    return steps ? { cars: Math.round(cars / steps), step: spent / steps, busy, each: each / steps, own: own / steps } : {};
+    const { steps, spent, cars, each, own, pace, paces } = this.minute, busy = Math.max(...this.crews.map((c) => c.busy()));
+    this.minute = { steps: 0, spent: 0, cars: 0, each: 0, own: 0, pace: 0, paces: 0 };
+    return steps ? { cars: Math.round(cars / steps), step: spent / steps, busy, each: each / steps, own: own / steps, ...(paces && { pace: pace / paces }) } : {};
   }
 
   /** The same as from one `Streets`: whoever goes on from here may have as many quarters as they like. */

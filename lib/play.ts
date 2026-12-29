@@ -19,7 +19,7 @@ import type { Quick, Verdict } from './talk/services';
 import { HOSTS } from './talk/roles';
 import { LIVE } from './talk/voices';
 
-const words = (max: number) => z.string().transform((s) => s.slice(0, max)), num = (max: number) => z.number().transform((n) => Math.min(max, Math.max(0, n)));
+const words = (max: number) => z.string().transform((s) => s.slice(0, max)), num = (max: number) => z.number().transform((n) => (n < 1e-6 ? 0 : Math.min(max, n))); // a cab that has all but stopped drives 5e-108 km, and a `real` in the database refuses that
 /** What a machine is like. Whoever has switched the notes off sends '' and 0 (src/allow.js), and nothing is kept. */
 const maybe = <T,>(s: z.ZodType<T>) => s.transform((v) => v || null);
 /** Metres from the middle of the city. A page from before this was added does not send them. */

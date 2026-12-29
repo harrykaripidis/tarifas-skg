@@ -435,6 +435,13 @@
       "when": 1798541341498,
       "tag": "0061_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798546426359,
+      "tag": "0062_pace",
+      "breakpoints": true
     }
   ]
 }

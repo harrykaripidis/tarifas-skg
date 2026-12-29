@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { DAYS, LATER } from '@/lib/bans';
-import { connected } from '@/lib/insta';
 import { BACK, GONE, NOTES } from '@/lib/kept';
 import { mails } from '@/lib/letters';
 import { CUTS, HASTY, KEEP, KNOWN, SOON, SPAN } from '@/lib/moderate';
@@ -110,7 +109,7 @@ export default async function Page() {
       )}
 
       <h2>Αν μας γράψετε</h2>
-      <p>Κρατάμε το μήνυμα και τη διεύθυνσή σας για να σας απαντήσουμε. Σβήνονται όποτε το ζητήσετε.</p>
+      <p>Κρατάμε το μήνυμα και τη διεύθυνση ή το όνομά σας στο Instagram για να σας απαντήσουμε. Σβήνονται όποτε το ζητήσετε.</p>
 
       <h2>Αποδείξεις, βίντεο και ραδιόφωνο</h2>
       <p>Αν στείλετε την απόδειξη μιας κούρσας, όποιος έχει τον σύνδεσμο βλέπει πού πήγατε, τι πήρατε και τον τίτλο της ιστορίας σας. Όσα είπατε δεν τα βλέπει.</p>
@@ -122,9 +121,10 @@ export default async function Page() {
         <tbody>
           <tr><th><b>DigitalOcean</b><br />Εκεί είναι ο διακομιστής μας, στη Φρανκφούρτη.</th></tr>
           <tr><th><b>ElevenLabs</b>, ΗΠΑ<br />Η φωνή και το κείμενο όσων λέτε.</th></tr>
-          <tr><th><b>Anthropic</b>, ΗΠΑ<br />Το κείμενο όσων λέτε. Με την τεχνητή νοημοσύνη της διαβάζουμε και όσα κρατάμε, για να βελτιώνουμε το παιχνίδι, και τα email σας{connected() && ' ή τα μηνύματά σας στο Instagram'}, για να απαντάμε.</th></tr>
+          <tr><th><b>Anthropic</b>, ΗΠΑ<br />Το κείμενο όσων λέτε. Με την τεχνητή νοημοσύνη της διαβάζουμε και όσα κρατάμε, για να βελτιώνουμε το παιχνίδι, και τα email σας ή τα μηνύματά σας στο Instagram, για να απαντάμε.</th></tr>
           <tr><th><b>TypeSafe</b>, ΗΠΑ<br />Το κείμενο όσων λέτε.</th></tr>
           {sold && <tr><th><b>Stripe</b>, Ιρλανδία και ΗΠΑ<br />Η πληρωμή.</th></tr>}
+          <tr><th><b>Zernio</b>, Ισπανία<br />Τα μηνύματα που μας στέλνετε ή μας έχετε στείλει στο Instagram, και το όνομά σας εκεί. Από εκεί τα διαβάζουμε και απαντάμε.</th></tr>
           <tr><th><b>Google</b>, <b>Resend</b> και <b>Forward Email</b>, ΗΠΑ<br />Τα email.</th></tr>
         </tbody>
       </table>

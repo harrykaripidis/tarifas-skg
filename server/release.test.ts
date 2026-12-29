@@ -72,6 +72,22 @@ test('a commit whose image is there goes online, and nothing is built', only, ()
   assert.deepEqual([d.online, d.built], [short(a), []]);
 });
 
+test('of what git has fetched only the version online stays', only, () => {
+  using d = droplet();
+  const go = () => { const a = d.commit(); return d.says(a, PASSED, 'success'), d.says(a, MADE, 'success'), a; }, dir = join(d.srv, 'game/.git'), packs = join(dir, 'objects/pack');
+  const has = (commit: string) => spawnSync('git', ['-C', join(d.srv, 'game'), 'cat-file', '-e', commit]).status === 0;
+  go(), d.look(); // the one it was cloned with stays: a branch leads to it
+  const a = go();
+  assert.equal(d.look(), 0);
+  writeFileSync(join(packs, 'tmp_pack_x'), 'cut short'), writeFileSync(join(dir, 'gc.log'), 'failed'); // as git leaves it when it is stopped in the middle
+  const b = go();
+  assert.equal(d.look(), 0); // so it can still fetch the next
+  assert.equal(d.online, short(b));
+  assert.deepEqual([has(a), has(b)], [false, true]);
+  assert.deepEqual(readdirSync(packs).filter((f) => !/\.(idx|rev)$/.test(f)).map((f) => f.replace(/-.*\./, '.')), ['pack.pack']);
+  assert.ok(!existsSync(join(dir, 'gc.log')));
+});
+
 test('what building leaves behind goes with every release, and not after a day', only, () => {
   using d = droplet();
   const a = d.commit();
