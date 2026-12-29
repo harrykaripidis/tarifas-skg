@@ -34,3 +34,35 @@ test('a city sign carries along ?alone and the code of whoever sent them, or all
     globalThis.location = saved;
   }
 });
+
+test('the start screen links to the source code and leaves out the removed links and code button', () => {
+  const node = (tag) => ({
+    tag, className: '', innerHTML: '', textContent: '', hidden: false, style: { setProperty() {} },
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {}, append() {}, after() {}, remove() {}, focus() {}, getContext: nothing,
+    querySelector: () => node('div'), querySelectorAll: () => [],
+  });
+  const savedDocument = globalThis.document, savedTimeout = globalThis.setTimeout;
+  try {
+    globalThis.document = {
+      hidden: true, referrer: '', activeElement: null, body: {}, addEventListener() {}, documentElement: { dataset: {} },
+      createElement: (tag) => node(tag),
+    };
+    globalThis.setTimeout = () => 0;
+    const menu = new Menu({ root: node('div') }, () => {});
+    const html = menu.e.innerHTML;
+    const fork = html.match(/<p class="fork">[\s\S]*?<\/p>/)?.[0] || '';
+    const foot = html.match(/<p class="foot">[\s\S]*?<\/p>/)?.[0] || '';
+    assert.match(fork, /href="https:\/\/github\.com\/harrykaripidis\/tarifas-skg" target="_blank" rel="noopener noreferrer">Source code<\/a>/);
+    assert.match(foot, /<a class="source" href="https:\/\/github\.com\/harrykaripidis\/tarifas-skg" target="_blank" rel="noopener noreferrer">Source code<\/a>/);
+    for (const gone of ['Διαφημιστείτε', 'Τι κρατάμε', 'Όροι', 'Έχω κωδικό', '/diafimistite', '/aporrito', '/oroi', 'data-page="code"']) {
+      assert.ok(!html.includes(gone), `start screen should not contain ${gone}`);
+    }
+    for (const kept of ['Πώς παίζεται', 'Ρυθμίσεις', 'Φέρτε φίλους', 'Made by', 'Forked from christosporios/tarifas']) {
+      assert.ok(html.includes(kept), `start screen should keep ${kept}`);
+    }
+  } finally {
+    globalThis.document = savedDocument;
+    globalThis.setTimeout = savedTimeout;
+  }
+});
