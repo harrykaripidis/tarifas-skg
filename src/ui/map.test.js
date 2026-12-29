@@ -6,7 +6,7 @@ globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.location ??= { search: '' };
 globalThis.devicePixelRatio ??= 1;
 globalThis.document ??= { body: { classList: { add() {}, contains: () => false } }, createElement: () => ({ getContext: () => null, style: {} }), addEventListener() {} };
-const { PaperMap, chart, openZoom, rose, SMALL } = await import('./hud.js'), { Overview } = await import('./overview.js');
+const { PaperMap, chart, openZoom, rose, SMALL, LEAST } = await import('./hud.js'), { Overview } = await import('./overview.js');
 
 const W = 800, H = 600, WHERE = 'Είστε εδώ';
 /** A canvas context that remembers what was drawn on it. */
@@ -175,4 +175,50 @@ test('at the zoom the map opens with, it asks for the side streets of the view t
   void m.fetch({ x: 9453, z: 11942, k: openZoom(720) });
   assert.equal(asked.length, 1);
   assert.ok(asked[0].wide > 0 && asked[0].side > 0, 'both wide and side squares');
+});
+test('while the map moves, the far streets go into a few strokes and the names and side streets wait', () => {
+  const edges = Array.from({ length: 400 }, (_, i) => ({
+    cls: i % 5, hw: 3 - (i % 3) * 0.5, len: 80, name: 1, main: 1,
+    pts: [[-1200 + (i % 40) * 60, Math.floor(i / 40) * 60], [-1140 + (i % 40) * 60, Math.floor(i / 40) * 60]],
+  }));
+  const nav = { ...EMPTY(), boundary: [[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]], edges, names: [['', ''], ['Οδός', 'Street']], at: () => [0, 0, 1, 0] };
+  const draw = (quick, k) => { const log = []; chart(pen(log), nav, { x: 0, z: 0, k }, [W, H], { quick, taken: () => [] }); return log; };
+  const still = draw(false, 0.2), moving = draw(true, 0.2), far = draw(true, SMALL / 2);
+  assert.ok(still.some(([k]) => k === 'fillText'), 'the still map has names');
+  assert.ok(!moving.some(([k]) => k === 'fillText'), 'no names while the fingers move');
+  assert.ok(!moving.some(([k, p, v]) => k === '=' && p === 'strokeStyle' && v === '#cfc4a8'), 'no side streets while the fingers move');
+  assert.ok(far.filter(([k]) => k === 'stroke').length < 20, `400 far streets in a few strokes, not hundreds (${far.filter(([k]) => k === 'stroke').length})`);
+});
+test('new pickup pins do not move an open map the driver panned, and fit round the cab not where the shift began', () => {
+  const { m } = map({ car: { x: -6000, z: 17000, h: 0 }, from: { x: 0, z: 0, el: 'Ξεκινήσατε εδώ' } });
+  m.open = true;
+  m.view = { x: -9000, z: 19000, k: LEAST };
+  m.draw = () => {};
+  m.thess(null, [{ x: -6100, z: 17100, el: 'Μαρία' }]);
+  assert.deepEqual(m.view, { x: -9000, z: 19000, k: LEAST }, 'keeps the view the driver panned');
+  clearTimeout(m.later);
+  m.where = () => null;
+  const fit = m.both();
+  assert.ok(fit.x > -6300 && fit.x < -5800 && fit.z > 16600 && fit.z < 17400, `fits the cab and the pin (${fit.x}, ${fit.z}), not the shift start at 0, 0`);
+  m.open = false;
+  m.thess(null, [{ x: -6050, z: 17050, el: 'Νίκος' }]);
+  assert.equal(m.view, null, 'the next open fits the new pins');
+});
+test('a slow map follows the fingers with a quick map, then draws it all when they rest', () => {
+  const frames = [], calls = [];
+  globalThis.requestAnimationFrame = (fn) => (frames.push(fn), frames.length);
+  try {
+    const { m } = map({});
+    m.open = true;
+    m.cost = 50;
+    m.draw = (quick) => calls.push(!!quick);
+    m.moved();
+    assert.deepEqual(calls, []);
+    frames.shift()();
+    assert.deepEqual(calls, [true], 'quick while moving, not shrinking the old paper');
+    assert.ok(m.later, 'the whole map waits for the fingers to rest');
+    clearTimeout(m.later);
+  } finally {
+    delete globalThis.requestAnimationFrame;
+  }
 });

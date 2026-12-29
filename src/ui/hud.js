@@ -417,7 +417,7 @@ export const SMALL = 0.1, TINY = 0.05; // pixels to a metre: with fewer the map 
 export const openZoom = (height = innerHeight) => Math.max(SMALL * 1.15, height / 5000);
 /** The streets of a part of the city on paper, with the names that have room there. view: { x, z, k } its middle and how many pixels a metre gets. known: streets in red. shut: closed ones. taken: where
     no name should stand, [x, y, how far around it] in pixels, for a place that is given as { X, Z }. Returns where a place is on it, and the words on it: { X(x), Z(z), words }, each [x, y, half as wide, half as high, how far it is turned] in pixels. Also at the end of a film of a ride (src/clip/paint.js). */
-export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [], taken = () => [] }) {
+export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [], taken = () => [], quick = false }) {
   g.fillStyle = '#efe6cf';
   g.fillRect(0, 0, W, H);
   const X = (a) => (a - x) * k + W / 2, Z = (b) => (b - z) * k + H / 2;
@@ -441,45 +441,52 @@ export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [],
   g.stroke();
   g.setLineDash([]);
   g.lineJoin = g.lineCap = 'round';
-  const max = k > 0.55 ? 6 : k > SMALL ? 5 : k > TINY ? 4 : 3;
-  const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
+  const paperMax = k > 0.55 ? 6 : k > SMALL ? 5 : k > TINY ? 4 : 3;
+  const max = quick && k <= 0.55 ? Math.min(paperMax, 4) : paperMax; // while the map moves, the side streets wait for the fingers to rest
+  const seen = (e) => {
+    const p = e.pts;
+    for (let i = 0; i < p.length; i++) {
+      const a = X(p[i][0]), b = Z(p[i][1]);
+      if (a > -80 && a < W + 80 && b > -80 && b < H + 80) return true;
+    }
+    return false;
+  };
   const list = nav.edges.filter((e) => e && e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
   const width = (e) => Math.max([5.5, 5, 3.8, 2.8, 1.1, 0.8, 0.6][e.cls], e.hw * 2 * k * 0.8);
   const colour = ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'];
-  const path = (e) => (g.beginPath(), e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b)))));
-  const stroke = (e) => (path(e), (g.lineWidth = width(e)), (g.strokeStyle = colour[e.cls]), g.stroke());
-  for (const e of list) if (e.cls < 4) {
-    path(e);
-    g.lineWidth = width(e) + 1.6;
-    g.strokeStyle = '#a58e63';
-    g.stroke();
-  }
-  for (const e of list) if (e.cls > 4) stroke(e);
-  // Side streets at the far view go together by width: a few long paths instead of thousands of small ones, so a phone keeps up with a whole village on the paper.
-  const batches = new Map();
-  for (const e of list) if (e.cls === 4) {
-    const w = Math.round(width(e) * 5) / 5, group = batches.get(w);
-    group ? group.push(e) : batches.set(w, [e]);
-  }
-  for (const [w, group] of batches) {
-    g.strokeStyle = colour[4];
-    g.lineWidth = w;
-    for (let i = 0; i < group.length; i += 64) {
-      g.beginPath();
-      for (const e of group.slice(i, i + 64)) e.pts.forEach(([a, b], j) => (j ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
-      g.stroke();
+  const line = (pts) => {
+    for (let i = 0; i < pts.length; i++) {
+      const a = X(pts[i][0]), b = Z(pts[i][1]);
+      i ? g.lineTo(a, b) : g.moveTo(a, b);
     }
-  }
-  for (const e of list) if (e.cls < 4) stroke(e);
-  // where they have driven, as far as the last passenger who paid
-  g.strokeStyle = '#c8261b';
-  g.lineWidth = Math.max(2.4, Math.min(4.5, k * 7));
-  for (const e of known) {
-    if (!e || !seen(e)) continue;
-    g.beginPath(); // for each street: a line with thousands of corners has stopped Safari (WebKit bug 231157)
-    e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
-    g.stroke();
-  }
+  };
+  const round = (w) => Math.round(w * 5) / 5;
+  // Streets of one pen and width go together: at the far view a few long strokes instead of thousands of small ones, so the map moves at once.
+  const strokes = (edges, style, chunk = 64) => {
+    const groups = new Map();
+    for (const e of edges) {
+      const [ink, w] = style(e), key = `${ink}|${w}`, group = groups.get(key);
+      group ? group.push(e) : groups.set(key, [e]);
+    }
+    for (const [key, group] of groups) {
+      const cut = key.lastIndexOf('|');
+      g.strokeStyle = key.slice(0, cut);
+      g.lineWidth = +key.slice(cut + 1);
+      for (let i = 0; i < group.length; i += chunk) {
+        g.beginPath();
+        for (let j = i; j < Math.min(i + chunk, group.length); j++) line(group[j].pts);
+        g.stroke();
+      }
+    }
+  };
+  const major = list.filter((e) => e.cls < 4), side = list.filter((e) => e.cls === 4), small = list.filter((e) => e.cls > 4);
+  if (major.length) strokes(major, (e) => ['#a58e63', round(width(e) + 1.6)]);
+  if (small.length) strokes(small, (e) => [colour[e.cls], round(width(e))]);
+  if (side.length) strokes(side, (e) => [colour[4], round(width(e))]);
+  if (major.length) strokes(major, (e) => [colour[e.cls], round(width(e))]);
+  // where they have driven, as far as the last passenger who paid; short paths, since a line with thousands of corners has stopped Safari (WebKit bug 231157)
+  const went = known.filter((e) => e && seen(e));
+  if (went.length) strokes(went, () => ['#c8261b', Math.max(2.4, Math.min(4.5, k * 7))], 16);
   // closed streets, as they are on a real one: red and white, with the reason
   for (const o of shut) for (const [ink, dash, more] of [['#b3261e', [], 3], ['#fff', [7, 9], 0]]) {
     g.beginPath();
@@ -491,65 +498,68 @@ export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [],
     g.stroke();
     g.setLineDash([]);
   }
-  // street names along their longest visible piece, important ones first
-  const best = new Map();
-  for (const e of list) if (e.name && (e.cls < 4 || k > 0.32)) {
-    const b = best.get(e.name);
-    if (!b || e.len > b.len) best.set(e.name, e);
-  }
-  const boxes = taken({ X, Z }), words = [];
-  for (const { mid, title } of shut) boxes.push([X(mid.x), Z(mid.z) - 24, title.length * 4.5]); // see below
-  const free = (cx, cy, r) => boxes.every((b) => Math.hypot(b[0] - cx, b[1] - cy) > b[2] + r) && boxes.push([cx, cy, r]);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = `700 13px ${FONT}`;
-  for (const f of nav.places.famous) {
-    const a = X(f[5] / 10), b = Z(f[6] / 10), t = signed(f[0]), w = g.measureText(t).width;
-    if (a < 0 || a > W || b < 0 || b > H || !free(a, b, w * 0.42)) continue;
-    g.fillStyle = '#a02c22';
-    g.beginPath();
-    g.arc(a, b, 3.4, 0, 7);
-    g.fill();
-    g.lineWidth = 3;
-    g.strokeStyle = '#f7f1e1';
-    g.strokeText(t, a, b - 11);
-    g.fillText(t, a, b - 11);
-    words.push([a, b - 7, w / 2, 12]);
-  }
-  // names of the outskirts and the airport, so one finds them also when the map is far out
-  if (CITY.mapLabels?.length) {
-    g.font = `700 ${k > SMALL ? 14 : 12}px ${FONT}`;
-    for (const [name, lx, lz] of CITY.mapLabels) {
-      const a = X(lx), b = Z(lz), t = name.toUpperCase(), w = g.measureText(t).width;
-      if (a < -60 || a > W + 60 || b < -30 || b > H + 30 || !free(a, b, w * 0.5)) continue;
-      g.lineWidth = 3.5;
-      g.strokeStyle = '#f7f1e1';
-      g.strokeText(t, a, b);
-      g.fillStyle = '#8a6f42';
-      g.fillText(t, a, b);
-      g.beginPath();
-      g.arc(a, b - 13, 2.2, 0, 7);
-      g.fillStyle = '#8a6f42';
-      g.fill();
-      words.push([a, b, w / 2, 9]);
+  const words = [];
+  if (!quick) {
+    // street names along their longest visible piece, important ones first
+    const best = new Map();
+    for (const e of list) if (e.name && (e.cls < 4 || k > 0.32)) {
+      const b = best.get(e.name);
+      if (!b || e.len > b.len) best.set(e.name, e);
     }
-  }
-  g.font = `600 11.5px ${FONT}`;
-  for (const e of [...best.values()].sort((a, b) => a.cls - b.cls || b.len - a.len)) {
-    const [mx, mz, dx, dz] = nav.at(e, e.len / 2, 1), a = X(mx), b = Z(mz), t = nav.names[e.name][0], w = g.measureText(t).width;
-    if (a < 10 || a > W - 10 || b < 10 || b > H - 10 || !free(a, b, w * 0.42)) continue;
-    let r = Math.atan2(dz, dx);
-    if (Math.abs(r) > Math.PI / 2) r += Math.PI;
-    g.save();
-    g.translate(a, b);
-    g.rotate(r);
-    g.lineWidth = 3;
-    g.strokeStyle = 'rgba(247,241,225,.85)';
-    g.strokeText(t, 0, 0);
-    g.fillStyle = '#3d3423';
-    g.fillText(t, 0, 0);
-    g.restore();
-    words.push([a, b, w / 2, 7, r]);
+    const boxes = taken({ X, Z });
+    for (const { mid, title } of shut) boxes.push([X(mid.x), Z(mid.z) - 24, title.length * 4.5]); // see below
+    const free = (cx, cy, r) => boxes.every((b) => Math.hypot(b[0] - cx, b[1] - cy) > b[2] + r) && boxes.push([cx, cy, r]);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `700 13px ${FONT}`;
+    for (const f of nav.places.famous) {
+      const a = X(f[5] / 10), b = Z(f[6] / 10), t = signed(f[0]), w = g.measureText(t).width;
+      if (a < 0 || a > W || b < 0 || b > H || !free(a, b, w * 0.42)) continue;
+      g.fillStyle = '#a02c22';
+      g.beginPath();
+      g.arc(a, b, 3.4, 0, 7);
+      g.fill();
+      g.lineWidth = 3;
+      g.strokeStyle = '#f7f1e1';
+      g.strokeText(t, a, b - 11);
+      g.fillText(t, a, b - 11);
+      words.push([a, b - 7, w / 2, 12]);
+    }
+    // names of the outskirts and the airport, so one finds them also when the map is far out
+    if (CITY.mapLabels?.length) {
+      g.font = `700 ${k > SMALL ? 14 : 12}px ${FONT}`;
+      for (const [name, lx, lz] of CITY.mapLabels) {
+        const a = X(lx), b = Z(lz), t = name.toUpperCase(), w = g.measureText(t).width;
+        if (a < -60 || a > W + 60 || b < -30 || b > H + 30 || !free(a, b, w * 0.5)) continue;
+        g.lineWidth = 3.5;
+        g.strokeStyle = '#f7f1e1';
+        g.strokeText(t, a, b);
+        g.fillStyle = '#8a6f42';
+        g.fillText(t, a, b);
+        g.beginPath();
+        g.arc(a, b - 13, 2.2, 0, 7);
+        g.fillStyle = '#8a6f42';
+        g.fill();
+        words.push([a, b, w / 2, 9]);
+      }
+    }
+    g.font = `600 11.5px ${FONT}`;
+    for (const e of [...best.values()].sort((a, b) => a.cls - b.cls || b.len - a.len)) {
+      const [mx, mz, dx, dz] = nav.at(e, e.len / 2, 1), a = X(mx), b = Z(mz), t = nav.names[e.name][0], w = g.measureText(t).width;
+      if (a < 10 || a > W - 10 || b < 10 || b > H - 10 || !free(a, b, w * 0.42)) continue;
+      let r = Math.atan2(dz, dx);
+      if (Math.abs(r) > Math.PI / 2) r += Math.PI;
+      g.save();
+      g.translate(a, b);
+      g.rotate(r);
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(247,241,225,.85)';
+      g.strokeText(t, 0, 0);
+      g.fillStyle = '#3d3423';
+      g.fillText(t, 0, 0);
+      g.restore();
+      words.push([a, b, w / 2, 7, r]);
+    }
   }
   return { X, Z, words };
 }
@@ -756,17 +766,23 @@ export class PaperMap {
     if (!driving) this.rested = true;
     else if (this.rested) this.toggle(false);
   }
-  /** Dragged or resized. Drawing all the streets takes a phone a tenth of a second: until the fingers rest, the paper moves as it is. */
+  /** Dragged or resized. Drawing all the streets takes a phone a tenth of a second: until the fingers rest, a quick map without names and side streets follows them. */
   moved() {
     if (this.asked) return;
-    this.asked = requestAnimationFrame(() => {
+    const run = () => {
       this.asked = 0;
       if (!this.open) return;
       clearTimeout(this.later);
-      if (this.cost < 10) return this.draw();
-      this.over();
-      this.later = setTimeout(() => this.draw(), 140);
-    });
+      if (this.cost !== undefined && this.cost < 10) return this.draw();
+      // Scaling the last picture instead shrank the whole map to the middle of the screen on a fast zoom out.
+      this.draw(true);
+      this.later = setTimeout(() => {
+        this.later = 0;
+        if (this.open) this.draw();
+      }, 140);
+    };
+    if (typeof requestAnimationFrame === 'function') this.asked = requestAnimationFrame(run);
+    else run();
   }
   /** A tap on the paper. With a GPS and nobody in the back that is where it leads to, and a tap on the pin takes it out again. */
   pin(u, v) {
@@ -830,15 +846,16 @@ export class PaperMap {
     if (!!old === !!next && (!old || (old.x === next.x && old.z === next.z && old.el === next.el)) && sameList) return;
     this.thessTo = next;
     this.thessOffers = list;
-    if (next || list.length) this.view = null; // fit the cab and the pins on the next open
-    if (this.open) {
-      if (next || list.length) this.view = this.both();
-      this.draw();
+    if (next || list.length) {
+      if (!this.open) this.view = null; // fit the cab and the pins on the next open
+      else if (!this.view) this.view = this.both();
     }
+    if (this.open) this.moved(); // new pins appear without throwing the driver's open map back to the cab
   }
   both() {
     const { from, mark, thessTo, thessOffers = [], car } = this, pins = thessOffers.filter(Boolean);
-    const a = from || ((thessTo || pins.length) && car ? car : null), points = [a, mark, thessTo, ...pins].filter(Boolean);
+    // A ride lies between where they got in and where they go; pickup pins and the accepted destination lie round the cab, not where the shift began.
+    const a = mark && from ? from : (thessTo || pins.length) && car ? car : from || car || null, points = [a, mark, thessTo, ...pins].filter(Boolean);
     if (!points.length) return this.about(car || { x: 0, z: 0 });
     const c = this.where(), W = (this.c.clientWidth || innerWidth * 0.86) - 150, H = (this.c.clientHeight || innerHeight * 0.86) - 150;
     const ends = (n) => [...points.map((p) => p[n]), ...(c ? [c[n] - c.r, c[n] + c.r] : [])], [[l, r], [t, u]] = ['x', 'z'].map((n) => [Math.min(...ends(n)), Math.max(...ends(n))]);
@@ -944,7 +961,7 @@ export class PaperMap {
     g.beginPath(), g.arc(a - 2.5, b - 31, 2.6, 0, 7), g.fill();
     if (pin.el) this.label(g, pin.el, a, b - 54, PEN);
   }
-  draw() {
+  draw(quick = false) {
     const began = performance.now(), pr = (this.pr = Math.min(devicePixelRatio, 2)), W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
     this.c.width = W * pr;
     this.c.height = H * pr;
@@ -952,7 +969,7 @@ export class PaperMap {
     g.scale(pr, pr);
     if (!this.sea) void this.shore();
     this.turned = this.nav.shut.turn;
-    const { X, Z, words } = chart(g, this.nav, this.view, [W, H], { sea: this.sea, known: [...this.known.on.values()], shut: this.nav.shut.on });
+    const { X, Z, words } = chart(g, this.nav, this.view, [W, H], { sea: this.sea, known: [...this.known.on.values()], shut: this.nav.shut.on, quick });
     this.where(); // keeps the rough circle of the cab up to date for turn() and update(); the cab itself is drawn in over()
     const ranks = this.ranks?.() || [], touch = document.body.classList.contains('touch'), [one, two] = touch ? [108, 84] : [H - 59, H - 37]; // where the map says something, twice at most: on a touch screen the pedals stand over the lower edge, so what the map says is under the button that closes it
     this.atlas?.draw(g, this.view, [W, H], { words: [...words, [170, (one + two) / 2, 170, 22], [105, H - 16, 100, 8]], posts: [...ranks.map((s) => [X(s.x), Z(s.z), k > 0.3 ? 19 : 7, 8]), ...(this.garages?.() || []).map((s) => [X(s.x), Z(s.z), 12, 12])] });
@@ -1033,8 +1050,10 @@ export class PaperMap {
     paper.height = this.c.height;
     paper.getContext('2d', WITHOUT).drawImage(this.c, 0, 0);
     this.drawn = { x, z, k };
-    void this.fetch(this.view).then((more) => more && this.open && this.draw());
-    this.cost = performance.now() - began;
+    if (!quick) {
+      void this.fetch(this.view).then((more) => more && this.open && this.draw());
+      this.cost = performance.now() - began;
+    }
     this.over();
   }
 }
