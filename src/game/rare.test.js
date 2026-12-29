@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { mapOf } from '../cities/signs.js';
 
 globalThis.location = new URL('http://localhost/?q=light');
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
@@ -190,7 +191,7 @@ test('every place that they go to is on the map of that city, and in each city t
     const of = ['map', ...(south ? ['south'] : [])].map((m) => `public/${files}${m}/places.json`).filter(existsSync);
     const known = new Set([...of.flatMap((f) => JSON.parse(readFileSync(f, 'utf8')).famous || []), ...roads.doors, ...roads.places, ...roads.southern].filter((p) => !roads.sights.includes(p[1])).map((p) => p[0]));
     for (const id of NAMES) assert.deepEqual((GUESTS[id].goes[city] ?? []).filter((to) => !known.has(to) && !GUESTS[id].doors?.[city]?.some((d) => d[0] === to)), [], `${city}, ${id}`);
-    assert.ok(NAMES.filter((id) => GUESTS[id].goes[city]?.length).length >= 3, city);
+    assert.ok(NAMES.filter((id) => GUESTS[id].goes[mapOf(city)]?.length).length >= 3, city);
   }
 });
 test('a door that only one of them asks for is in the street that it says, and nobody else knows of it', async () => {

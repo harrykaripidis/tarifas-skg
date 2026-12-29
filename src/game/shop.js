@@ -11,6 +11,7 @@ import { buy } from '../ui/pay.js';
 import { Sheets } from '../ui/sheet.js';
 import { SIGNS } from '../cities/signs.js';
 import { STAYS, bought, called } from './bought.js';
+import { here } from './room.js';
 import { ODD, deeds } from './deeds.js';
 import { AWAY, GUESTS, NAMES } from './guests.js';
 import { passengers } from './passengers.js';
@@ -145,7 +146,7 @@ export class Shop {
   /** Their friends, out of the menu, and the taxis that they could ask. */
   mates(from) {
     const { hud, licence, mates: is, others, car } = this.g, muted = licence.extra?.muted;
-    const e = mates(this.sheets, from, { city: CITY.id, own: licence.number, around: () => is.around(others.near, car, (n) => n !== licence.number && !muted?.has(n)), onUse: (what) => hud.onUse?.(what) });
+    const e = mates(this.sheets, from, { get city() { return here(); }, own: licence.number, around: () => is.around(others.near, car, (n) => n !== licence.number && !muted?.has(n)), onUse: (what) => hud.onUse?.(what) });
     hud.onUse?.('menu mates');
     is.read();
     e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';
@@ -185,11 +186,15 @@ export class Shop {
   code(from) {
     const { hud, record } = this.g;
     record.use('sale code');
+    let got;
     codePage(this.sheets, from, async (text) => {
-      const wrong = await hud.onCode(text, true);
-      if (!wrong) (this.by = 'code'), void this.hears();
-      return wrong;
-    });
+      const wrong = await hud.onCode(text, true), { talk } = this.g.fares || {};
+      if (wrong) return wrong;
+      this.by = 'code';
+      if (talk) (got = talk.got), (talk.got = null);
+      if (got && this.sheets.e) this.then = () => void (got.skip || this.hears()); // they read first what it has brought
+      else if (!got?.skip) void this.hears();
+    }, undefined, () => got);
   }
   /** They have a pass now: time for the microphone. */
   hears() {

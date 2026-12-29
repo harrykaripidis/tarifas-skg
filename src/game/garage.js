@@ -1,5 +1,5 @@
 // Which cabs a driver has and what is on them. Kept in the browser and sent to our server like the rest of what they bought (bought.js, save.js).
-import { bought } from './bought.js';
+import { bought, FREE } from './bought.js';
 import { CARS, carOf, FITS, fitOf, GIFT, told } from './cars.js';
 
 const STORE = 'tarifas-car', FIRST = CARS[0].id;
@@ -35,7 +35,14 @@ export class Garage {
     this.low = this.low > now ? until : 0;
     this.save();
   }
-  owns(kind, id) { const f = fitOf(kind, id); return !!f && (!f.price || this.own.has(`${kind}:${id}`)); }
+  owns(kind, id) { const f = fitOf(kind, id); return !!f && (!f.price || this.own.has(`${kind}:${id}`) || Object.entries(FREE).some(([gift, is]) => is[0] === kind && is[1] === id && bought.has.has(gift))); }
+  /** Some things have come from us. What goes on a cab goes on their cab at once, unless they have chosen something else for that place. */
+  given(ids) {
+    for (const id of ids) for (const car of FREE[id] ? [this.car, GIFT] : []) { // the one of the pass as well: it may be that one they are in
+      const [kind] = FREE[id];
+      if (this.look(car).on[kind] === FITS[kind].all[0][0]) this.put(car, ...FREE[id]);
+    }
+  }
   /** It has been paid for. */
   buy(id, until) { this.cars.add(id), this.take(id, until); }
   /** until: when their pass runs out, or 0. */

@@ -15,7 +15,9 @@ export const HORNS = { '': 'Του ταξί', wheezy: 'Βραχνή', limo: 'Λ�
 /** What it is called where the money is taken. */
 export const NAMES = { tree: 'Δεντράκι', magnet: 'Μαγνητάκι', dog: 'Σκυλάκι', brakes: 'Φρένα', tyres: 'Λάστιχα', nuts: 'Κάστανα', gps: 'GPS', souvlaki: 'Σουβλάκι', fringe: 'Κρόσσια', leopard: 'Λεοπάρ', lights: 'Φωτάκια', doily: 'Σεμεδάκι', coffee: 'Φρέντο', cigar: 'Πούρα', bougatsa: 'Μπουγάτσα', atlas: 'Αναλυτικός χάρτης', wheezy: 'Βραχνή κόρνα', limo: 'Παλιά κόρνα', truck: 'Κόρνα νταλίκας', melody: 'Κόρνα με σκοπό' };
 /** What nobody sells: it comes from us alone (give_things in lib/mcp.ts), and only who has it hears that there is such a thing. */
-export const GIFTS = { potato: 'Πατατούλα' };
+export const GIFTS = { potato: 'Πατατούλα', patatoulis: 'Αυτοκόλλητο Πατατούλης' };
+/** Those of them that the garage sells to everybody else, as garage.js calls it. Whoever has one from us need not pay for it. */
+export const FREE = { patatoulis: ['sticker', 'potato'] };
 const GONE = new Set(['nuts', 'souvlaki', 'coffee', 'cigar', 'bougatsa']); // before long
 export const called = (id) => NAMES[id] ?? GIFTS[id];
 /** What stays in a cab. */

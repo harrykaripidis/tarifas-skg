@@ -36,7 +36,7 @@ export type Player = {
 };
 export type Day = { day: string; seconds: number; shifts: number; rides: number };
 /** One of their passes, as lib/codes.ts counts it, without the code itself. at, until: milliseconds. */
-export type Pass = Pick<Code, 'kind' | 'fine' | 'name' | 'hours' | 'cents' | 'back' | 'said' | 'cost' | 'profit' | 'untold' | 'is'> & { at: number; until: number | null };
+export type Pass = Pick<Code, 'kind' | 'fine' | 'skip' | 'name' | 'hours' | 'cents' | 'back' | 'said' | 'cost' | 'profit' | 'untold' | 'is'> & { at: number; until: number | null };
 const WHOLE = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/, SHORT = /^[\da-f]{8}$/, LAST = 5;
 export const DAYS = 14; // that the card shows one by one
 const KEEP = 600_000; // milliseconds
@@ -73,7 +73,7 @@ export async function player(who: string | number, at: Id = FIRST): Promise<Play
     first: p?.first ?? null, last: p?.last ?? null, shifts: sum(shifts, (s) => s.shifts), seconds: sum(shifts, (s) => s.seconds), km: sum(shifts, (s) => s.km), cities, rides: sum(rode, (r) => r.rides), today: rode.find((r) => r.day === today)?.rides || 0,
     days: new Set(shifts.map((s) => s.day)).size, byDay: last.map((day) => { const on = shifts.filter((s) => s.day === day); return { day, seconds: sum(on, (s) => s.seconds), shifts: sum(on, (s) => s.shifts), rides: rode.find((r) => r.day === day)?.rides || 0 }; }),
     touch: p?.touch ?? null, stars: rated ? sum(rode, (r) => r.stars) / rated : null, answers: p?.answers || 0,
-    pass: pass?.now || null, bought: pass?.bought || 0, free: pass?.free || [], passes: mine.map(({ kind, fine, name, hours, cents, back, said, cost, profit, untold, is, at, until }) => ({ kind, fine, name, hours, cents, back, said, cost, profit, untold, is, at: +at, until: until && +until })), cost: sum(mine, (c) => c.cost), profit: sum(mine, (c) => c.profit), friends, ties: tied, known,
+    pass: pass?.now || null, bought: pass?.bought || 0, free: pass?.free || [], passes: mine.map(({ kind, fine, skip, name, hours, cents, back, said, cost, profit, untold, is, at, until }) => ({ kind, fine, skip, name, hours, cents, back, said, cost, profit, untold, is, at: +at, until: until && +until })), cost: sum(mine, (c) => c.cost), profit: sum(mine, (c) => c.profit), friends, ties: tied, known,
     moves: went.map((m) => ({ at: m.at, from: m.to === id ? m.from : null, to: m.to === id ? null : m.to, gone: m.gone === id })), before: had, cab,
     strikes: bad.length, said: talks.talks.slice(0, LAST).map(({ id, city, channel, at, text, strike, trouble }) => ({ id, city, channel, at, text, strike, trouble })), lines: talks.of || 0,
   };

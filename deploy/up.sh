@@ -349,9 +349,10 @@ outpost() { # <city>
     say "building $web here"
     docker build -q -f deploy/Dockerfile --cache-from "$IMAGE:cache" --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$web" -t "tarifas:$web" .
   fi
-  maps=(public/"$id"/map/{graph,places,stops}.json)
-  [ "$id" != athens ] || maps=(public/{map,south,dytika}/{graph,places,stops}.json)
-  tag=$(made "$id" "${maps[@]}" deploy/city.yaml)
+  like=${id%%[0-9]*} # athens2 is a second server with the streets of athens (`like` in src/cities/signs.js)
+  maps=(public/"$like"/map/{graph,places,stops}.json)
+  [ "$like" != athens ] || maps=(public/{map,south,dytika}/{graph,places,stops}.json)
+  tag=$(made "$like" "${maps[@]}" deploy/city.yaml)
   docker image inspect "tarifas-city:$tag" > /dev/null 2>&1 || docker tag "tarifas:$web" "tarifas-city:$tag"
   if [ -n "$old" ] && [ "$(obox "$old" Config.Image | cut -d: -f2)" = "$tag" ] && [ "$(obox "$old" State.Running)" = true ]; then say "still $tag"; return 0; fi
   new=blue; [ "$old" != blue ] || new=green

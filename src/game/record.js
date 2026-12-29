@@ -7,6 +7,7 @@ import { killed, LEVEL, OPEN } from '../level.js';
 import { APP, arrived, came, friend } from '../ui/where.js';
 import { deeds } from './deeds.js';
 import { driver } from './driver.js';
+import { here } from './room.js';
 import { uuid } from '../uuid.js';
 
 const send = async (what, data) => {
@@ -207,7 +208,7 @@ export class Record {
     this.tutorial = this.session ? before?.tutorial : undefined; // 'on': their first passenger says how things are done, see host.js
     for (const pause of this.session ? [] : [1000, 3000, 0]) {
       try {
-        ({ session: this.session, tutorial: this.tutorial, drivers: this.drivers } = await send('start', { ...data, ...(!allowed() && { quality: '', loadMs: 0 }), ...this.place, city: CITY.id, visit: this.visit, by: { ...came(), friend: friend() || undefined } }));
+        ({ session: this.session, tutorial: this.tutorial, drivers: this.drivers } = await send('start', { ...data, ...(!allowed() && { quality: '', loadMs: 0 }), ...this.place, city: here(), visit: this.visit, by: { ...came(), friend: friend() || undefined } }));
         arrived();
         break;
       } catch (e) {

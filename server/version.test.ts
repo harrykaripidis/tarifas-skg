@@ -27,7 +27,7 @@ const spread = (s: string): string[] => { const m = /^(.*?)\{([^}]+)\}(.*)$/.exe
 
 test('all that the city server is made of decides whether it gets a new version', () => {
   const script = readFileSync('deploy/up.sh', 'utf8').replace(/\\\n/g, ' '), [, list] = /git ls-tree -r HEAD ([^;]+) "\$\{@:2\}";/.exec(script)!, [, maps] = /made athens ([^)]+)\)/.exec(script)!; // on this machine
-  const [, away] = /\[ "\$id" != athens \] \|\| maps=\(([^)]+)\)/.exec(script)!; // and on one of its own
+  const [, away] = /\[ "\$like" != athens \] \|\| maps=\(([^)]+)\)/.exec(script)!; // and on one of its own
   assert.equal(away, maps.trim());
   const known = `${list.replace('"$1"', 'athens')} ${maps}`.trim().split(/\s+/).flatMap(spread), all = needs('server/index.ts');
   for (const f of known) assert.ok(existsSync(f), `${f} is in deploy/up.sh, and nowhere else`);

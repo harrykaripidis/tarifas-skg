@@ -4,7 +4,7 @@ import { BLACK, MOTO } from '../src/game/flow.js';
 import { ready } from '../src/game/ready.js';
 import { unpack } from '../src/game/wire.js';
 import { Part } from './quarter';
-import { Quarters, quarters, threads, together } from './quarters';
+import { Quarters, quarters, steps, threads, together } from './quarters';
 import { type Driver, Streets, streets } from './traffic';
 
 const START = Date.UTC(2026, 0, 1, 19), json = <T>(o: T): T => JSON.parse(JSON.stringify(o));
@@ -177,4 +177,26 @@ test('with a thread for each it is the same', { timeout: 120_000 }, async () => 
   const was = await s.save();
   assert.equal(was.cars.length, s.state.cars);
   s.end();
+});
+
+test('a step that was due while the one before was still at work begins as soon as that one ends, and no step begins for nothing', async () => {
+  const began: number[] = [], ends: ((yes: boolean) => void)[] = [];
+  let at = 0, working = false, told = 0;
+  const tick = (now: number) => {
+    if (working) return Promise.resolve(false);
+    began.push(now), (working = true);
+    return new Promise<boolean>((yes) => ends.push(yes)).finally(() => (working = false));
+  };
+  const go = steps(tick, () => told++, () => at), turn = () => new Promise((r) => setImmediate(r)), end = async () => (ends.shift()!(true), await turn());
+  go((at = 0));
+  go((at = 100)), await turn(); // the first is still at work
+  assert.deepEqual([began, told], [[0], 0]);
+  (at = 105), await end(); // it ends: the pages hear of it, and the one that was due begins now and not at 200
+  assert.deepEqual([began, told], [[0, 105], 1]);
+  (at = 180), await end(); // this one was done in time, so nothing begins before the next beat
+  assert.deepEqual([began, told], [[0, 105], 2]);
+  go((at = 200)), await end();
+  assert.deepEqual([began, told], [[0, 105, 200], 3]);
+  steps(() => undefined, () => told++)(300); // streets without threads have done their step when they return
+  assert.equal(told, 4);
 });

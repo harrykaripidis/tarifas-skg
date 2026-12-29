@@ -109,11 +109,11 @@ export async function stories({ best = false, q = '', prompt = '', player = '', 
 export const eraseRide = async (id: string) => (await (await db()).delete(rides).where(eq(rides.id, id)).returning({ id: rides.id })).length > 0;
 
 // ---- who gets in for nothing
-/** Codes that let somebody in at once, for nothing. */
-export async function giveCodes({ kind, name, hours, fine, n }: { kind: string; name: string; hours: number; fine: boolean; n: number }): Promise<Told & { codes?: string[] }> {
+/** Codes that let somebody in at once, for nothing. skip: and no more than that. */
+export async function giveCodes({ kind, name, hours, fine, skip = false, n }: { kind: string; name: string; hours: number; fine: boolean; skip?: boolean; n: number }): Promise<Told & { codes?: string[] }> {
   if (!name) return { error: 'Γράψτε για ποιον είναι.' };
-  if (!Object.hasOwn(KINDS, kind) || kind === 'paid' || kind === 'referral' || kind === 'rider' || !Object.hasOwn(SPANS, hours) || !(n >= 1 && n <= 50)) return { error: 'Κάτι δεν πάει καλά με τη φόρμα. Από 1 ως 50 κωδικούς τη φορά.' };
-  const codes = await give({ kind: kind as Exclude<Kind, 'paid'>, name, hours, fine, n });
+  if (!Object.hasOwn(KINDS, kind) || kind === 'paid' || kind === 'referral' || kind === 'rider' || !Object.hasOwn(SPANS, hours) || !(n >= 1 && n <= 50) || (fine && skip)) return { error: 'Κάτι δεν πάει καλά με τη φόρμα. Από 1 ως 50 κωδικούς τη φορά.' };
+  const codes = await give({ kind: kind as Exclude<Kind, 'paid'>, name, hours, fine, skip, n });
   return { ok: n === 1 ? `Έτοιμο, για: ${name}.` : `Έτοιμοι ${n}, για: ${name}.`, codes: codes.map(shown) };
 }
 /** A plain pass, straight into the cab of one player, who reads in the game that they have it. */

@@ -1,7 +1,7 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
 import { type Driver, EDGE, type Fill, type Handover, type Place, type Trip } from '../lib/city';
-import { DEFAULTS, FREE, LAST, type Mode, type Settings } from '../lib/settings';
+import { DEFAULTS, FREE, holds, type Mode, type Settings } from '../lib/settings';
 import type { Kind, Spoken } from '../lib/moderate';
 import type { Circle } from '../lib/mates';
 import { EVER, EXTREME, MINOR } from '../lib/terms';
@@ -265,9 +265,9 @@ export class City {
   private get left() {
     return this.settings.members ? 0 : this.settings.licences - this.all('drive', 'offer').length;
   }
-  /** How many can drive with a pass: all the numbers that the others leave. There are more of these than licences (MOST in lib/settings.ts). */
+  /** How many can drive with a pass: all the numbers that the others leave. There are more of these than licences (`holds` in lib/settings.ts). */
   private get places() {
-    return LAST - this.all('drive', 'offer').filter((p) => !this.vip(p)).length;
+    return holds(this.settings.licences) - this.all('drive', 'offer').filter((p) => !this.vip(p)).length;
   }
   /** Whether somebody who pays now would get in at once: not if all those places are taken, with some of those who are at the till. */
   get room() {
@@ -483,12 +483,12 @@ export class City {
   private settle(beat = false) {
     const now = this.io.now(), queue = this.queue(), open = now >= this.opens;
     if (open) {
-      const held = new Set(this.all('drive', 'offer').map((p) => p.licence));
+      const held = new Set(this.all('drive', 'offer').map((p) => p.licence)), last = holds(this.settings.licences);
       /** from: where to look for a number first. Those with a pass begin after the others, so that the low ones are there for them. */
       const hand = (who: (p: Person) => boolean, from: number) => {
         const i = queue.findIndex(who);
         let licence = from;
-        for (let n = 0; n < LAST && held.has(licence); n++) licence = (licence % LAST) + 1;
+        for (let n = 0; n < last && held.has(licence); n++) licence = (licence % last) + 1;
         if (i < 0 || held.has(licence)) return false;
         const [p] = queue.splice(i, 1);
         held.add(licence);

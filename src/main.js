@@ -145,7 +145,7 @@ hud.menu((again) => enter(again), was);
 if (goesOn) void hud.mn.press(true);
 let onWay = () => !!hud.mn?.going; // on the road or in the queue, or on the way there
 // what they have, of which our server keeps the copy that counts. If that is another one than here, the page has read the wrong one and starts over: hardly ever, and before anybody drives
-const save = new Save({ still: () => !!hud.mn, onTake: (why) => restart(why, onWay()), onMoved: () => restart('moved'), onGive: (ids) => { const fresh = bought.given(ids); if (fresh.length) hud.toast(`Καινούργιο στο ταξί σας: ${fresh.map(called).join(', ')}`, 6); } });
+const save = new Save({ still: () => !!hud.mn, onTake: (why) => restart(why, onWay()), onMoved: () => restart('moved'), onGive: (ids) => { const fresh = bought.given(ids); garage.given(fresh); if (fresh.length) hud.toast(`Καινούργιο στο ταξί σας: ${fresh.map(called).join(', ')}`, 6); } });
 void save.begin();
 hud.moves = new Moves(save);
 /** Somebody chooses the graphics, or leaves them to us again. What stands in the streets is made for one level: for another the page starts over, and they go on where they were. */

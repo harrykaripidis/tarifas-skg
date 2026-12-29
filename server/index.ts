@@ -21,7 +21,7 @@ import { why } from '../lib/why';
 import { Adverts } from './adverts';
 import { type Bought, City, type Saved, type ToPlayer, telling } from './city';
 import { books, fares, minute, remember, returned, shifts } from './past';
-import { Quarters, quarters, threads } from './quarters';
+import { Quarters, quarters, steps, threads } from './quarters';
 import { says } from './top';
 import { Streets, streets } from './traffic';
 import type { Channel } from './turns';
@@ -341,6 +341,15 @@ function connected(ws: WebSocket, id: string, ip: string) {
 
 // ten times a second to those who drive, once a second to those who wait. Who drives hears of the cabs far away once a second as well: they are only on the map
 const STEP = 100, health = pulse(STEP);
+// the threads have to be done with a step before the pages hear of it
+const go = steps((now) => traffic.tick(now, city.wheels()), () => {
+  if (!open) return;
+  if (many > 1) health.step();
+  for (const [id, l] of here) {
+    const cars = l.ws.readyState === 1 && l.ws.bufferedAmount <= SLOW && traffic.frame(id);
+    if (cars) l.ws.send(cars);
+  }
+});
 let beat = 0, away = 0; // away: until when most of those who drive may still be on their way here from the city before
 setInterval(() => {
   if (!open) return;
@@ -357,15 +366,7 @@ setInterval(() => {
   city.turns();
   if (beat % 5 === 0 && (now >= away || city.together)) city.queues();
   if (now < away && !city.together) return;
-  const tell = () => {
-    for (const [id, l] of on) {
-      const cars = l.ws.readyState === 1 && traffic.frame(id);
-      if (cars) l.ws.send(cars);
-    }
-  };
-  const done = traffic.tick(now, city.wheels());
-  if (done) void done.then((yes) => yes && open && (health.step(), tell())); // the threads have to be done with it first
-  else tell();
+  go(now);
 }, STEP);
 setInterval(() => open && (city.tick(), adverts.tick()), 1000);
 setInterval(() => { // a word now and then, so that they know the line is good, and whether there still is a radio

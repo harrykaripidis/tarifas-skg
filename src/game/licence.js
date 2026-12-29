@@ -7,7 +7,8 @@ import { goOn } from '../going.js';
 import { watched } from './season.js';
 import { Sheets } from '../ui/sheet.js';
 import { Line } from './line.js';
-import { Towns, hold, place } from './towns.js';
+import { here } from './room.js';
+import { Towns, hold, place, twin } from './towns.js';
 import { trams } from './tram.js';
 import { CARS, unpack } from './wire.js';
 
@@ -49,7 +50,7 @@ export class Licence {
       if (!to) return location.reload();
       this.travel(to);
     };
-    this.towns = new Towns(() => this.state === 'wait' && !this.last.soon && !this.last.pass, (to) => this.room(to));
+    this.towns = new Towns(() => this.state === 'wait' && !this.last.soon && !this.last.pass, (to) => this.room(to), (free) => this.over(free));
     door.onTown = () => this.state === 'wait' && !this.paying && this.hop(this.towns.to);
     const from = place()?.id;
     if (from) game.record.note('other city', { from }); // they come out of the queue of that one
@@ -58,6 +59,14 @@ export class Licence {
   travel(to) {
     depart(CITY.id, to), this.g.hud.onUse?.('to ' + to);
     location.href = SIGNS[to].path;
+  }
+  /** From the queue of one server of this city into that of another, if their turn comes sooner there. The page stays, and the street in it. Not while they pay or read: the city that they pay in keeps a seat for them. */
+  over(free) {
+    const to = !this.paying && !this.door.chosen && twin(free, here(), this.last.place);
+    if (!to) return false;
+    this.g.record.note('other city', { from: here(), to, place: this.last.place, went: true, twin: true });
+    this.line.over(to);
+    return true;
   }
   /** There is room in another city, or only a queue as well, or no other city any more. */
   room(to) {
@@ -258,9 +267,9 @@ export class Licence {
   paint() {
     const { door, extra } = this, { talk } = this.g.fares, offer = this.state === 'offer';
     talk.check(offer && !this.knows ? door.ear : null); // time to see whether the microphone works
-    if (this.state === 'wait') return door.chosen ? undefined : door.waiting(this.last, extra?.waiting, this.sale, !!talk.can.paid, this.g.updates.next, this.towns.to, talk.can.brings, !!this.line.first);
+    if (this.state === 'wait') return door.chosen ? undefined : door.waiting(this.last, extra?.waiting, this.sale, !!talk.can.paid, this.g.updates.next, this.towns.to, talk.can.brings, !!this.line.first, talk.got);
     if (!offer || this.knows) return;
-    door.offer(this.offered, this.paid, talk.can.paid?.code, talk.plain, !!read());
+    door.offer(this.offered, this.paid, talk.can.paid?.code, talk.plain, !!read(), talk.got);
     if (!this.loaded) door.progress(this.done || 0);
     door.hurry(this.left);
   }
@@ -330,6 +339,7 @@ export class Licence {
     this.g.others.soft = Math.max(this.g.others.soft, 5);
     this.door.close();
     this.g.fares.talk.check(null);
+    this.g.fares.talk.got = null; // they have read what their code brought
     this.on();
     this.extra?.begin();
   }

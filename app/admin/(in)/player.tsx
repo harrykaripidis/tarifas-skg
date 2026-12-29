@@ -249,7 +249,7 @@ function Before({ id, done }: { id: string; done: () => void }) {
 }
 /** One of their passes: what it is, what it left, since when and until when, and how much of its time is still to come. Its own hours begin when those before it are over (lib/hours.ts), so what is left of a month can be two. */
 function Owned({ c, all, now }: { c: Pass; all: Pass[]; now: number }) {
-  const good = c.is === 'good' && c.until !== null, first = good ? all.filter((o) => o.is === 'good' && o.until! < c.until!) : [], what = [c.kind === 'paid' ? cents(c.cents / 100) + (c.is !== 'gone' && c.back > 0 ? `, πήρε πίσω ${cents(c.back / 100)}` : '') : KINDS[c.kind], c.fine ? NAME : c.kind === 'paid' && 'Απλό', SPANS[c.hours as keyof typeof SPANS] || `${c.hours} ώρες`].filter(Boolean).join(' · ');
+  const good = c.is === 'good' && c.until !== null, first = good ? all.filter((o) => o.is === 'good' && o.until! < c.until!) : [], what = [c.kind === 'paid' ? cents(c.cents / 100) + (c.is !== 'gone' && c.back > 0 ? `, πήρε πίσω ${cents(c.back / 100)}` : '') : KINDS[c.kind], c.fine ? NAME : c.skip ? 'Μόνο χωρίς ουρά' : c.kind === 'paid' && 'Απλό', SPANS[c.hours as keyof typeof SPANS] || `${c.hours} ώρες`].filter(Boolean).join(' · ');
   const is = c.is === 'gone' ? (c.kind === 'paid' ? 'τα χρήματα γύρισαν πίσω' : 'τον πήρατε πίσω') : c.is === 'new' ? 'δεν έχει χρησιμοποιηθεί' : good ? `ως ${when(c.until!)}` : `έληξε ${when(c.until!)}`;
   return (
     <li className={good ? undefined : 'off'}>

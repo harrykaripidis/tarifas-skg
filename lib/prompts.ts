@@ -28,7 +28,7 @@ import { REMARKS } from '../src/game/remarks.js';
 import { PIECES } from '../src/game/way.js';
 import { SHOUTS } from '../src/street/lines.js';
 import { FIRST } from '../src/cities/signs.js';
-import { type Id, built } from './city';
+import { type Id, maps } from './city';
 import { db } from './db';
 import { key } from './keys';
 import { latest, refresh, wanted } from './news';
@@ -114,7 +114,7 @@ export async function playing(city: Id = FIRST) {
   return { said: later, greek: as((p) => !p.tourist && p.source !== 'news'), tourist: as((p) => p.tourist && p.source !== 'news'), news: as((p) => p.source === 'news') };
 }
 /** The cities whose words are heard. Each letter costs money, in every voice, so nothing is recorded of one that is still being drawn, nor of one whose words may still change (`draft` in its talk.js). */
-export const aloud = () => built().filter((id) => !('draft' in CITIES[id].talk && CITIES[id].talk.draft));
+export const aloud = () => maps().filter((id) => !('draft' in CITIES[id].talk && CITIES[id].talk.draft));
 /** Has everything recorded that may be said now and has no recording yet. The news come first, the streets last. */
 export const voiced = (how?: Parameters<typeof record>[1], later = [...LATER, ...aloud().flatMap(own), ...aloud().flatMap(newer), ...STREETS]) => record(async () => [...(await on(aloud())), ...later], how);
 

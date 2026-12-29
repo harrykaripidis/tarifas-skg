@@ -1,6 +1,7 @@
 // The black screen between the menu and the street: who else is out there, the place in the queue, and why somebody was put out.
 import { called } from '../game/driver.js';
 import { CITY } from '#here';
+import { here } from '../game/room.js';
 import { FIRST, SIGNS, where } from '../cities/signs.js';
 import { esc } from './bits.js';
 import { put } from './cabs.js';
@@ -8,7 +9,7 @@ import { codeForm } from './code.js';
 import { lasts } from '../game/lasts.js';
 import { pageOf } from '../game/updates.js';
 import { TICKET, write } from './finer.js';
-import { euros, till } from './pay.js';
+import { euros, gained, till } from './pay.js';
 import { Pick } from './pick.js';
 
 const OUT = {
@@ -133,8 +134,8 @@ export class Door {
   calling(late) {
     this.show('calling', { head: late ? 'Η πόλη δεν απαντάει.' : 'Μπαίνουμε στην πόλη…', says: [late && 'Ξαναδοκιμάζουμε μόνοι μας, μην κλείσετε τη σελίδα.'], back: late ? 'Αρχική σελίδα' : '' });
   }
-  /** sale: { passes, fine, plain, busy, wrong, pick, apple }, if one can pay to get in at once. passes: the plain one, by how long it lasts. fine: the dearer pass, if it is there. plain: the passengers do not talk to them yet. held: they have a pass already, and all its licences are taken. news: something new in the game that they have not heard of (game/updates.js). to: see town(). brings: three friends would bring them a pass (lib/friends.ts). first: a friend has sent them, so they stand in front of the others. */
-  waiting({ place, soon, eta, pass }, extra, sale, held, news, to, brings, first) {
+  /** sale: { passes, fine, plain, busy, wrong, pick, apple }, if one can pay to get in at once. passes: the plain one, by how long it lasts. fine: the dearer pass, if it is there. plain: the passengers do not talk to them yet. held: they have a pass already, and all its licences are taken. news: something new in the game that they have not heard of (game/updates.js). to: see town(). brings: three friends would bring them a pass (lib/friends.ts). first: a friend has sent them, so they stand in front of the others. got: what their code has just brought (gained() in pay.js). */
+  waiting({ place, soon, eta, pass }, extra, sale, held, news, to, brings, first, got) {
     if (soon) return this.show('calling', { head: 'Η πόλη μόλις ξανάνοιξε.', says: ['Όσοι οδηγούσαν παίρνουν πρώτοι πίσω τα ταξί τους. Μπαίνετε σε λίγα δευτερόλεπτα.'], back: 'Αρχική σελίδα' });
     this.code.hidden = held;
     const friends = brings && !first && '<a href="/filoi" target="_blank">Φέρτε τρεις φίλους</a> και το πάσο είναι δωρεάν για 24 ώρες.';
@@ -147,8 +148,8 @@ export class Door {
       back: `Οδηγήστε στην ${SIGNS[FIRST].is}`, to: FIRST, // the menu behind has nothing for them that is not here as well
     });
     else this.show('waiting', {
-      sign: place, head: place === 1 ? `Είστε ${called('ο επόμενος', 'η επόμενη')} στην ουρά ${where(CITY.id)}.` : `Είστε στη θέση ${place} της ουράς ${where(CITY.id)}.`,
-      says: held ? [told, 'Η πόλη δεν χωράει άλλο ταξί αυτή τη στιγμή. Μπαίνετε μόλις βγει ένα.']
+      sign: place, head: place === 1 ? `Είστε ${called('ο επόμενος', 'η επόμενη')} στην ουρά ${where(here())}.` : `Είστε στη θέση ${place} της ουράς ${where(here())}.`,
+      says: held ? [got && gained(got), told, 'Η πόλη δεν χωράει άλλο ταξί αυτή τη στιγμή. Μπαίνετε μόλις βγει ένα.']
         : [told, `${eta ? `<b>Μάλλον ${span(eta)}.</b> ` : ''}Όταν έρθει η σειρά σας κορνάρουμε, ακόμη κι αν είστε σε άλλη καρτέλα.`, ...(pick ? [] : [sale && `<b>Με πάσο μπαίνετε πάντα χωρίς ουρά</b>${sale.plain ? ' και μιλάτε με τους πελάτες' : ''}. <a href="/oroi" target="_blank">Όροι</a>`, friends, sale?.wrong && `<b>${sale.wrong}</b>`])],
       back: 'Βγαίνω από την ουρά',
     });
@@ -156,11 +157,12 @@ export class Door {
     this.town(pass ? null : to);
     this.buy(sale, !pass, pick, friends);
   }
-  /** The licence, for whoever comes with a pass or out of the queue. until: when their pass ends. code: it has one, which does not stand here: this page comes up by itself, and others may be watching. plain: they do not talk to the passengers. short: they have read it before. */
-  offer(licence, until, code, plain, short) {
+  /** The licence, for whoever comes with a pass or out of the queue. until: when their pass ends. code: it has one, which does not stand here: this page comes up by itself, and others may be watching. plain: they do not talk to the passengers. short: they have read it before. got: what the code has brought that they have just typed in. */
+  offer(licence, until, code, plain, short, got) {
     this.show('offer', {
       sign: licence, head: until ? `Η άδειά σας είναι η ${licence}, ως ${till(until)}.` : `Ήρθε η σειρά σας. Η άδειά σας είναι η ${licence}.`,
       says: [
+        until && got && gained(got),
         until ? !short && 'Μένει δική σας και αν λείψετε.' : 'Αν λείψετε 3 λεπτά και περιμένει κόσμος, περνάει στον επόμενο.',
         !plain && !short && 'Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.',
         until && code && 'Παίζετε και από άλλη συσκευή, με τον κωδικό σας. Τον βρίσκετε στην αρχική σελίδα.',

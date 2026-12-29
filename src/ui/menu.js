@@ -15,7 +15,7 @@ import { secret } from './secret.js';
 import { gets, gives, why } from './move.js';
 import { mates } from './mates.js';
 import { news } from './news.js';
-import { buy, early, plainOne, ticket, till } from './pay.js';
+import { buy, early, gained, plainOne, ticket, till } from './pay.js';
 import { Sheets } from './sheet.js';
 import { TOUCH } from './touch.js';
 import { DEAF, beforehand, chrome, elsewhere, friend, handed, leave, posted, sentWord, stay, tuck, untuck } from './where.js';
@@ -83,7 +83,9 @@ function signs() {
 /** The same in words, right under the start button: the road sign alone was taken for scenery, also by those who looked for the other city (29 Dec 2026). */
 function change() {
   const open = onwards(CITY.id, document.documentElement.dataset.cities);
-  return open.length ? `<p class="change">Είστε ${where(CITY.id)}. ${open.map(({ id }) => `<a href="${esc(cityHref(SIGNS[id].path))}" data-city="${id}">Αλλαγή σε ${SIGNS[id].is}</a>`).join(' ')}</p>` : '';
+  if (!open.length) return '';
+  const link = ({ id }, says = '') => `<a href="${esc(cityHref(SIGNS[id].path))}" data-city="${id}">${says}${SIGNS[id].is}</a>`;
+  return `<p class="change">Είστε ${where(CITY.id)}. ${open.length > 1 ? `Αλλαγή σε ${open.slice(0, -1).map((o) => link(o)).join(', ')} ή ${link(open.at(-1))}` : link(open[0], 'Αλλαγή σε ')}</p>`;
 }
 
 const READ = 1000; // milliseconds in which nobody has read why there is no microphone
@@ -264,10 +266,10 @@ export class Menu {
   get shown() {
     return this.sheets.e && innerWidth > 720 && this.sheets.kind;
   }
-  /** Whether they talk to the passengers, and with whose keys. passes: what it costs to be in at once, by how long that lasts. fine: the dearer pass, if they can have it. paid: { until, code, link, free, and of the dearer one fine (until when) and name }. told: what went wrong with a payment or a code.
+  /** Whether they talk to the passengers, and with whose keys. passes: what it costs to be in at once, by how long that lasts. fine: the dearer pass, if they can have it. paid: { until, code, link, free, and of the dearer one fine (until when) and name }. told: what went wrong with a payment or a code. got: what a good one has just brought.
       plain: they have none of that and drive for nothing, and the menu offers them the rest. brings: three friends would bring them a pass. friends: what there is to say about that, sent for a friend and pass for one that has been earned (lib/friends.ts). gift: the pass was given to them from /admin, and they have not read of it at the wheel yet. */
   talks(can) {
-    const { think, own, paid, told, air, plain, brings, friends, gift } = (this.can = can), m = this.e;
+    const { think, own, paid, told, air, plain, brings, friends, gift, got } = (this.can = can), m = this.e;
     m.classList.add('told');
     m.classList.toggle('mute', !think && !plain);
     m.classList.toggle('mine', !!own);
@@ -275,7 +277,7 @@ export class Menu {
     this.pass(paid, think);
     this.offer(can);
     if (friends?.sent?.is === 'new') stay();
-    this.at('.pal').textContent = gift ? 'Δώρο από τον Χρήστο, χωρίς να πληρώσετε τίποτα.' : paid ? '' : told || sentWord(friends?.sent);
+    this.at('.pal').textContent = gift ? 'Δώρο από τον Χρήστο, χωρίς να πληρώσετε τίποτα.' : paid ? (got ? gained(got) : '') : told || sentWord(friends?.sent);
     if (friends?.pass && !told) this.at('.pal').innerHTML = 'Οδήγησαν και οι τρεις φίλοι σας. <a href="/filoi" target="_blank">Πάρτε το πάσο σας</a>';
     if (friends?.sent?.is === 'new' && this.at('.fresh')) this.at('.fresh').hidden = true; // they have never driven, so nothing is news to them
     this.at('.friends').hidden = !brings && !friends?.pass;
@@ -305,10 +307,11 @@ export class Menu {
     const e = this.at('.pass');
     e.hidden = !paid;
     if (!paid) return;
-    const { name, code, until, fine } = paid;
+    const { name, code, until, fine, talk = until } = paid; // talk: until when the passengers answer, or 0
     e.classList.toggle('fine', !!name);
-    e.innerHTML = `<p><b>${name ? CREST + esc(name) : think ? 'Παίζετε με κουβέντα' : 'Παίζετε χωρίς ουρά'}</b><span>ως ${till(name ? fine : until)}</span></p>
-      ${name && until - fine > 60e3 ? `<p class="then">Μετά συνεχίζετε με το απλό πάσο, ως ${till(until)}.</p>` : ''}`;
+    e.innerHTML = `<p><b>${name ? CREST + esc(name) : think && talk ? 'Παίζετε με κουβέντα' : 'Παίζετε χωρίς ουρά'}</b><span>ως ${till(name ? fine : talk || until)}</span></p>
+      ${name && talk - fine > 60e3 ? `<p class="then">Μετά συνεχίζετε με το απλό πάσο, ως ${till(talk)}.</p>` : ''}
+      ${!talk ? '<p class="then">Δεν έχει κουβέντα: οι πελάτες δεν σας απαντούν.</p>' : until - talk > 60e3 ? `<p class="then">Μετά μπαίνετε χωρίς ουρά, αλλά χωρίς κουβέντα, ως ${till(until)}.</p>` : ''}`;
     if (code) e.append(secret(code, 'Πάσο για άλλη συσκευή'));
   }
   /** What one can buy from here, as tickets. Each grows into the page about it, which is fetched only now, with the one for paying behind it: whoever has nothing to buy never hears of them. */
@@ -341,7 +344,7 @@ export class Menu {
     if (kind === 'move') return void gives(this.sheets, from, hud.moves, (what) => hud.onUse?.(what), DEAF ? null : (b) => this.page('code', b));
     if (kind === 'mates') return void mates(this.sheets, from);
     if (kind === 'own') return this.own(this.sheets.show('own', from, OWN));
-    const e = codePage(this.sheets, from, async (text) => (moving(text) ? this.comes(from, text) : (await hud.heard, hud.onCode(text))), code);
+    const e = codePage(this.sheets, from, async (text) => (moving(text) ? this.comes(from, text) : (await hud.heard, hud.onCode(text))), code, () => ((this.at('.pal').textContent = ''), this.can?.got)); // the page says it, and the line behind it need not
     e.querySelector('.page').append(el('p', 'small', 'Οι πελάτες απαντούν και με δικά σας κλειδιά Anthropic και ElevenLabs. <button type="button">Βάλτε τα εδώ</button>'));
     e.querySelector('.small button').onclick = () => this.page('own', from);
   }

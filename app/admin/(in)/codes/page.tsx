@@ -37,7 +37,7 @@ function Row({ c, edits }: { c: Code; edits: boolean }) {
   return (
     <tr className={c.is === 'gone' || c.is === 'over' ? 'off' : undefined}>
       <td><b className="key">{!c.code ? 'Χωρίς κωδικό' : edits ? shown(c.code) : HIDDEN}</b></td>
-      <td><span className={`kind ${c.kind}`}>{KINDS[c.kind] || c.kind}</span>{c.fine && <span className="kind fine">{NAME}</span>}</td>
+      <td><span className={`kind ${c.kind}`}>{KINDS[c.kind] || c.kind}</span>{c.fine && <span className="kind fine">{NAME}</span>}{c.skip && <span className="kind">Μόνο χωρίς ουρά</span>}</td>
       <td>{name}<span className="soft small">{time(c.at)}</span>{c.player && <span className="small"><Who id={c.player}>Ο παίκτης</Who></span>}</td>
       <td>{state(c)}{c.moved > 0 && <span className="soft small">Άλλαξε συσκευή {c.moved === 1 ? 'μία φορά' : `${c.moved} φορές${c.most > 1 ? `, ως ${c.most} τη μέρα` : ''}`}</span>}</td>
       <td className="n">{c.said}</td>
@@ -59,7 +59,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/codes'>) 
   return (
     <>
       <Head title="Χρήματα" />
-      <p className="soft" style={{ maxWidth: '86ch' }}>Όποιος γράψει έναν κωδικό μπαίνει αμέσως στην πόλη, χωρίς ουρά, και μιλάει με τους πελάτες και όταν οι υπόλοιποι δεν μπορούν. Κάθε κωδικός παίζει σε έναν browser τη φορά. Ο κωδικός για {NAME} δουλεύει και όσο δεν πουλιέται.</p>
+      <p className="soft" style={{ maxWidth: '86ch' }}>Όποιος γράψει έναν κωδικό μπαίνει αμέσως στην πόλη, χωρίς ουρά, και μιλάει με τους πελάτες και όταν οι υπόλοιποι δεν μπορούν. Με κωδικό «μόνο χωρίς ουρά» μπαίνει αμέσως, αλλά οι πελάτες δεν του απαντούν, οπότε δεν κοστίζει τίποτα σε AI και φωνές. Κάθε κωδικός παίζει σε έναν browser τη φορά. Ο κωδικός για {NAME} δουλεύει και όσο δεν πουλιέται.</p>
       {edits && <Give />}
       {edits && <Leave gifts={(await settled()).gifts} most={GIFTS} />}
       {edits && <Cap cap={(await settled()).cap} most={HOLDERS} now={(await holding()).all} />}

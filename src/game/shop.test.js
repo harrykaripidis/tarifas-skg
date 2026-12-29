@@ -92,3 +92,18 @@ test('from the garage one gets to the page about the pass, and the street rests 
   shop.g.hud.card = {}; // they have closed it before the page has come
   shop.sheets.kind = 'news', void shop.open([{}, 'news']), assert.equal(notes.length, 1);
 });
+test('what a code brings is read first, and only one with which the passengers answer asks for the microphone', async () => {
+  for (const [got, asks] of [[{ skip: true, hours: 4, until: Date.now() }, 0], [{ hours: 24, until: Date.now() }, 1]]) {
+    let heard = 0;
+    const field = { value: 'JKLM-NPQR', select() {} }, form = { addEventListener() {}, querySelector: (s) => (s === 'input' ? field : {}) }, on = { focus() {} }, page = { append() {}, focus() {}, querySelector: () => on };
+    globalThis.document.createElement = () => ({ querySelector: () => form });
+    const talk = { got }, hud = { card: {}, onCode: async () => undefined }, shop = new Shop({ hud, fares: { talk }, record: { use() {}, note() {} } }, { children: [] });
+    Object.assign(shop, { hears: () => heard++, opened: null }), Object.assign(shop.sheets, { show: () => (shop.sheets.e = { querySelector: () => page }), back: () => ((shop.sheets.e = null), shop.shut()) });
+    shop.code({});
+    await form.onsubmit({ preventDefault() {} });
+    assert.match(page.innerHTML, got.skip ? /Δεν έχει κουβέντα/ : /Μιλάτε στους πελάτες/);
+    assert.deepEqual([heard, talk.got], [0, null]);
+    on.onclick();
+    assert.equal(heard, asks);
+  }
+});

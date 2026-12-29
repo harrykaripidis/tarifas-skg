@@ -7,7 +7,7 @@ import type { Id } from './city';
 import { rows } from './db';
 import { today } from './guard';
 
-const NAMES = { athens, patra, thessaloniki } as unknown as Record<Id, [x: number, z: number, name: string][]>;
+const NAMES = { athens, athens2: athens, patra, thessaloniki } as unknown as Record<Id, [x: number, z: number, name: string][]>;
 const NEAR = 60; // metres that a rank moves at the most when the streets are made anew
 /** What a rank is called. key: its x and z, as in src/game/stands.js, also from before it was moved. */
 export function named(city: Id, key: string) {

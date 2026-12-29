@@ -1,10 +1,13 @@
 // The menu of the game. In the street one button opens it, and Esc, and the cab stands meanwhile. On the first page it is behind «Ρυθμίσεις», with less in it.
 // Whatever one sets once and then forgets belongs here and not over the street: there stands only what one needs while driving.
+import { CITY } from '#here';
 import { hand } from '../cab/gears.js';
+import { where } from '../cities/signs.js';
 import { PRICES } from '../game/bought.js';
 import { driver } from '../game/driver.js';
 import { habit } from '../game/habit.js';
 import { label as keyLabel, subscribe } from '../game/hotkeys.js';
+import { here } from '../game/room.js';
 import { cap, el, keyList } from './bits.js';
 import { driving } from './driving.js';
 import { keysPage, keysView } from './hotkeys.js';
@@ -209,7 +212,7 @@ export class Options {
     let said;
     crowd.tell = () => {
       const says = driving(this.crowd);
-      if (says !== said) crowd.innerHTML = (said = says) && `Οδηγούν: ${says}`;
+      if (says !== said) crowd.innerHTML = (said = says) && `${here() === CITY.id ? '' : `Είστε ${where(here())}. `}Οδηγούν: ${says}`;
     };
     return [...parts, ends, el('p', 'small', 'Στην αρχική σελίδα η βάρδια, τα λεφτά και τα αστέρια σας μένουν. Αν αργήσετε, ίσως βρείτε ουρά.'), crowd];
   }

@@ -223,3 +223,22 @@ export class Quarters {
     for (const c of this.crews) c.end();
   }
 }
+
+/**
+ * What begins a step of the traffic at each beat. A step that was due while the one before was still at work begins as soon as
+ * that one ends: left to the next beat, a step that took a little more than one beat cost two, and a city in its rush hour made
+ * seven steps a second where it could make nine.
+ */
+export function steps(tick: (now: number) => Promise<boolean> | void, then: () => void, clock: () => number = Date.now) {
+  let due = false;
+  const go = (now: number): void => {
+    const done = tick(now);
+    if (!done) return then();
+    void done.then((yes) => {
+      if (!yes) return void (due = true);
+      then();
+      if (due) (due = false), go(clock());
+    });
+  };
+  return go;
+}

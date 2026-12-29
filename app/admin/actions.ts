@@ -135,7 +135,7 @@ export async function erase(f: FormData) {
 
 export async function giveCodes(_: Told, f: FormData): Promise<Told & { codes?: string[] }> {
   await requireAdmin();
-  const made = await makeCodes({ kind: text(f, 'kind'), name: text(f, 'name', 60), hours: +text(f, 'hours'), fine: text(f, 'fine') === 'on', n: Math.floor(+text(f, 'n') || 1) });
+  const made = await makeCodes({ kind: text(f, 'kind'), name: text(f, 'name', 60), hours: +text(f, 'hours'), fine: text(f, 'fine') === 'on', skip: text(f, 'fine') === 'skip', n: Math.floor(+text(f, 'n') || 1) });
   revalidatePath('/admin/codes');
   return made;
 }

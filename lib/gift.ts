@@ -6,7 +6,8 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { passes } from '../db/schema';
 import { GUESTS } from '../src/game/guests.js';
 import { banned } from './bans';
-import { cityOf } from './city';
+import { type Id, cityOf } from './city';
+import { mapOf } from '../src/cities/signs.js';
 import { make } from './codes';
 import { db, rows } from './db';
 import { count, sign, today } from './guard';
@@ -35,7 +36,7 @@ export async function gift(player: string, ride: string): Promise<Given | null> 
   if (!from?.gift) return null;
   const { gifts } = await settled();
   if (!gifts) return 'off';
-  if (!from.goes[cityOf(r.city)] || !r.fresh || !r.before || r.secs < LEAST.secs || r.km < LEAST.km || r.drove < LEAST.drove || r.km / (r.secs / 3600) > FASTEST || (await banned(player))) return 'no';
+  if (!from.goes[mapOf(cityOf(r.city)) as Id] || !r.fresh || !r.before || r.secs < LEAST.secs || r.km < LEAST.km || r.drove < LEAST.drove || r.km / (r.secs / 3600) > FASTEST || (await banned(player))) return 'no';
   const id = 'g_' + sign('gift' + player).slice(0, 24);
   const is = await alone(async (t, now): Promise<Given> => {
     const [had] = await rows(sql`select 1 from passes where id = ${id} or (player_id = ${player}::uuid and kind = 'rider')`, t);

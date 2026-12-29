@@ -194,6 +194,7 @@ export const passes = pgTable('passes', {
   mine: text().unique(), // of a prize, whose code many have seen: another one, for whoever was the first to type that in. Only they see it
   kind: text().notNull().default('paid'), // or friend, press, gift, prize, referral, rider, test
   fine: boolean().notNull().default(false), // the finer of the two passes (src/game/fine.js). A version from before there were two leaves it out, and gives a plain one
+  skip: boolean().notNull().default(false), // only past the queue: the passengers do not answer for it. Never bought, only given (lib/codes.ts)
   name: text(), // who it is for, if an admin gave it
   hours: integer().notNull().default(24), // how long it is good for, from when it is first used
   playerId: uuid('player_id'), // who has it now. Not tied to `players`: the payment stays on the books also after they have had everything else deleted, under a number that is nobody's

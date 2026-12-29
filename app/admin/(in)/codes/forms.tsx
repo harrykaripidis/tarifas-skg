@@ -5,7 +5,7 @@ import { capPasses, giveCodes, leavePasses } from '../../actions';
 
 // lib/codes.ts has the same lists and checks what comes. It cannot be imported here: it brings the database along
 const KINDS = [['friend', 'Φίλος'], ['press', 'Δημοσιογράφος'], ['gift', 'Δώρο'], ['prize', 'Για τον πρώτο που θα τον γράψει'], ['test', 'Δοκιμή']];
-const SPANS = [['4', '4 ώρες'], ['24', '24 ώρες'], ['48', '48 ώρες'], ['72', '3 μέρες'], ['168', '1 εβδομάδα'], ['720', '30 μέρες'], ['8760', '1 χρόνος']];
+const SPANS = [['2', '2 ώρες'], ['4', '4 ώρες'], ['24', '24 ώρες'], ['48', '48 ώρες'], ['72', '3 μέρες'], ['168', '1 εβδομάδα'], ['720', '30 μέρες'], ['8760', '1 χρόνος']];
 
 export function Give() {
   const [told, act, busy] = useActionState(giveCodes, null), codes = told && 'codes' in told ? told.codes : undefined;
@@ -15,7 +15,7 @@ export function Give() {
       <div className="row">
         <label style={{ flexBasis: 220 }}>Για ποιον είναι<input name="name" maxLength={60} required autoComplete="off" /></label>
         <label>Είδος<select name="kind">{KINDS.map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select></label>
-        <label>Τι παίρνει<select name="fine" onChange={(e) => (e.currentTarget.form!.hours.value = e.currentTarget.value ? HOURS : 24)}><option value="">Απλό πάσο</option><option value="on">{NAME}</option></select></label>
+        <label>Τι παίρνει<select name="fine" onChange={(e) => { const { value, form } = e.currentTarget; form!.hours.value = { on: HOURS, skip: 4 }[value] ?? 24; if (value === 'skip') form!.kind.value = 'prize'; }}><option value="">Απλό πάσο</option><option value="skip">Μόνο χωρίς ουρά</option><option value="on">{NAME}</option></select></label>
       </div>
       <div className="row">
         <label>Ισχύει, από την πρώτη χρήση<select name="hours" defaultValue="24">{SPANS.map(([h, name]) => <option key={h} value={h}>{name}</option>)}</select></label>

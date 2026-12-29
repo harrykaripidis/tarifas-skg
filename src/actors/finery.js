@@ -33,6 +33,74 @@ export const FINERY_GLSL = /* glsl */ `
     return mix(near, .6 * step(0., q.y) * step(q.y, 5.), smoothstep(.8, 2., max(w.x, w.y)));
   }
 
+  float fitLine(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; p -= a; return length(p - d * clamp(dot(p, d) / dot(d, d), 0., 1.)); }
+  /** Metres to the edge of an ellipse, near enough for a line of the same width all round it. */
+  float fitRound(vec2 p, vec2 r){ float k = length(p / r); return k * (k - 1.) / max(length(p / (r * r)), 1e-3); }
+  /** How far it is to the middle of the stroke of letter i of ΠΑΤΑΤΟΥΛΗΣ. All but the last have two sides alike, so a stroke or two of one side is enough. */
+  float fitLetter(int i, vec2 q){
+    const vec2 L = vec2(.04, .082);
+    vec2 m = vec2(abs(q.x), q.y), low = vec2(L.x, -L.y), top = vec2(0., L.y);
+    if (i == 5) return abs(length(vec2(q.x, max(abs(q.y) - L.y + L.x, 0.))) - L.x); // Ο
+    if (i == 9) { m.y = abs(q.y); return min(fitLine(q.y > 0. ? q : vec2(q.x, -q.y), vec2(-L.x, L.y), L), fitLine(vec2(q.x, m.y), vec2(-L.x, L.y), vec2(.3 * L.x, 0.))); } // Σ
+    if (i == 0) return min(fitLine(m, low, L), fitLine(m, top, L)); // Π
+    if (i == 8) return min(fitLine(m, low, L), fitLine(m, vec2(0.), vec2(L.x, 0.))); // Η
+    if (i == 6) return min(fitLine(m, vec2(0., -L.y), vec2(0.)), fitLine(m, vec2(0.), L)); // Υ
+    if (i == 7) return fitLine(m, low, top); // Λ
+    if (i == 1 || i == 3) return min(fitLine(m, low, top), fitLine(m, vec2(0., -.4 * L.y), vec2(.7 * L.x, -.4 * L.y))); // Α
+    return min(fitLine(m, vec2(0., -L.y), top), fitLine(m, top, L)); // Τ
+  }
+  /** Πατατούλης: the potato of cab/trinkets.js in a better mood, and his name. q: metres from the middle of it, as one reads. w: how many of them a dot holds. */
+  vec3 fitPotato(vec2 q, float w, vec3 c){
+    // the name, leaning forward and climbing a little
+    vec2 t = q - vec2(.2, .012 + .05 * q.x); t.x -= .16 * t.y;
+    const float STEP = .131;
+    float at = t.x / STEP + 4.5, i = clamp(floor(at + .5), 0., 9.), beside = clamp(i + (at > i ? 1. : -1.), 0., 9.);
+    float name = min(fitLetter(int(i + .5), vec2((at - i) * STEP, t.y)), fitLetter(int(beside + .5), vec2((at - beside) * STEP, t.y))) - .017;
+    // himself, with his head to one side
+    vec2 e = mat2(.985, .174, -.174, .985) * (q + vec2(.665, .012));
+    vec2 egg = vec2(.142 - .1 * e.y, .205);
+    float body = max(fitRound(e, egg), -.15) + .003 * sin(e.y * 40.);
+    vec2 h = e - vec2(0., .126);
+    float cap = max(fitRound(h, vec2(.15, .1)), -h.y), peak = fitRound(h - vec2(.006, -.012 + 1.1 * h.x * h.x), vec2(.142, .021));
+    float all = min(name, min(body, cap));
+    c = mix(c, vec3(.8, .8, .77), fitOver(all - .032, w)); // cut out of white film
+    c = mix(c, vec3(.008, .011, .032), fitOver(all - .017, w));
+    c = mix(c, mix(vec3(.88, .2, .012), vec3(.95, .56, .06), smoothstep(-.07, .06, t.y)), fitOver(name, w)); // chips: browner below
+
+    vec2 m = vec2(abs(e.x), e.y);
+    vec3 skin = mix(vec3(.5, .27, .085), vec3(.68, .42, .16), smoothstep(-.1, .08, e.y - e.x));
+    skin = mix(skin, vec3(.24, .11, .03), .7 * fitOver(min(min(length(e - vec2(.105, -.005)), length(e + vec2(.112, .02))), length(e - vec2(-.085, .03))) - .006, w)); // the eyes that every potato has
+    skin = mix(skin, vec3(.75, .16, .08), .5 * smoothstep(.034, .012, length(m - vec2(.088, -.035))));
+    float vest = e.y + .1 - .5 * max(m.x - .02, 0.);
+    skin = mix(skin, vec3(.008), fitOver(vest - .006, w));
+    skin = mix(skin, mix(vec3(.58, .86, .012), vec3(.55, .57, .58), fitOver(abs(e.y + .148) - .011, w)), fitOver(vest, w));
+    skin = mix(skin, vec3(.12, .2, .008), fitOver(m.x - .003, w) * step(vest, 0.));
+    // one eye open, and he winks with the other
+    vec2 o = e - vec2(-.05, .062);
+    skin = mix(skin, vec3(.008), fitOver(length(o / vec2(1., 1.2)) - .037, w));
+    skin = mix(skin, vec3(.86), fitOver(length(o / vec2(1., 1.2)) - .031, w));
+    skin = mix(skin, vec3(.006), fitOver(length(o - vec2(.008, -.004)) - .017, w));
+    skin = mix(skin, vec3(.9), fitOver(length(o - vec2(.014, .004)) - .006, w));
+    vec2 k = e - vec2(.055, .042);
+    skin = mix(skin, vec3(.008), fitOver(max(abs(length(k) - .03) - .0065, -k.y), w));
+    // the grin, with a moustache over it
+    vec2 g = e - vec2(.004, -.045);
+    float grin = max((length(g / vec2(.062, .046)) - 1.) * .05, g.y);
+    skin = mix(skin, vec3(.05, .006, .006), fitOver(grin - .005, w));
+    skin = mix(skin, vec3(.85, .85, .8), fitOver(max(grin, -g.y - .017), w));
+    vec2 b = vec2(m.x - .04, e.y + .026 - 1.6 * m.x * m.x * step(.03, m.x));
+    skin = mix(skin, vec3(.018, .009, .005), fitOver((length(b / vec2(.052, .019)) - 1.) * .022, w));
+    skin = mix(skin, vec3(.6, .3, .1), fitOver(length(e - vec2(.003, .004)) - .019, w));
+    c = mix(c, skin, fitOver(body, w));
+
+    vec3 navy = mix(vec3(.012, .024, .085), vec3(.03, .055, .16), smoothstep(.03, .1, h.y - h.x * .3));
+    navy = mix(navy, vec3(.78, .43, .06), fitOver(abs(h.y - .026) - .008, w));
+    navy = mix(navy, vec3(.95, .62, .12), fitOver(length(h - vec2(.012, .056)) - .016, w));
+    c = mix(c, vec3(.006), fitOver(min(cap, max(peak, abs(h.x) - .14)) - .006, w));
+    c = mix(c, navy, fitOver(cap, w));
+    return mix(c, mix(vec3(.012), vec3(.16, .17, .2), smoothstep(.01, .002, abs(h.y - .008)) * .8), fitOver(peak, w));
+  }
+
   /** The paint c with a sticker on it. p: where on the car, in metres. px: how much of that a dot holds, along each axis. */
   vec3 fitStuck(int which, vec3 p, vec3 n, vec3 px, vec3 c){
     float side = smoothstep(.45, .6, abs(n.z)), up = smoothstep(.22, .34, n.y), ends = fitOver(abs(p.x) - uFitAt.y + .26, px.x);
@@ -88,6 +156,11 @@ export const FINERY_GLSL = /* glsl */ `
       eye = mix(eye, vec3(.006), fitOver(.085 - e.y - .25 * e.x, w)); // the lid: it has been a long shift
       c = mix(c, vec3(.006), fitOver(white - .015, w) * on);
       return mix(c, eye, fitOver(white, w) * on);
+    }
+    if (which == ${K.potato}) {
+      vec2 q = vec2(p.z > 0. ? p.x - .05 : .05 - p.x, p.y - .625); // on the doors, to be read from either side
+      if (abs(q.x) > 1. || abs(q.y) > .36) return c;
+      return mix(c, fitPotato(q, max(px.x, px.y), c), side);
     }
     return c;
   }

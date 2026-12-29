@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { type Cab, City, FLAG, T, telling, type ToPlayer, type Word } from './city';
-import { LAST } from '../lib/settings';
+import { holds, LAST, MOST } from '../lib/settings';
+
+const FULL = holds(1); // as many as a city with few licences holds
 import type { Spoken } from '../lib/moderate';
 import { EVER, EXTREME, MINOR } from '../lib/terms';
 import { SPAWNS, spawn } from './spawns';
@@ -366,7 +368,7 @@ test('whoever types in a code while driving keeps the licence, and there is none
 test('there is an end to them too, because of the machine: then whoever has paid is first in the queue', () => {
   const c = open(1);
   c.drive('a');
-  for (let i = 0; i < LAST - 1; i++) assert.ok(c.city.room), c.city.join(`p${i}`, undefined, { until: c.t + DAY, which: `x${i}` }), c.city.take(`p${i}`);
+  for (let i = 0; i < FULL - 1; i++) assert.ok(c.city.room), c.city.join(`p${i}`, undefined, { until: c.t + DAY, which: `x${i}` }), c.city.take(`p${i}`);
   assert.equal(c.city.room, false);
   c.city.join('b'), c.city.join('late', undefined, { until: c.t + DAY, which: 'z' });
   assert.deepEqual([c.last('late', 'wait')?.place, c.last('b', 'wait')?.place], [1, 2]);
@@ -374,29 +376,39 @@ test('there is an end to them too, because of the machine: then whoever has paid
   assert.deepEqual([c.last('late', 'offer')?.licence, c.state('b')], [1, 'wait']);
   c.city.leave('p7');
   assert.equal(c.state('b'), 'wait'); // there is a number, but no licence left
-  assert.equal(new Set(c.city.drivers.map((d) => d.licence)).size, LAST - 2);
+  assert.equal(new Set(c.city.drivers.map((d) => d.licence)).size, FULL - 2);
 });
 test('with fifty licences the numbers still go to the last one there is and no further', () => {
   const c = open(50), pass = (which: string) => ({ until: c.t + DAY, which });
   for (let i = 0; i < 60; i++) c.city.join(`f${i}`), c.city.take(`f${i}`);
   assert.deepEqual([c.city.counts.driving, c.city.counts.waiting], [50, 10]);
-  for (let i = 0; i < LAST - 50; i++) assert.ok(c.city.room, `${i}`), c.city.join(`p${i}`, undefined, pass(`x${i}`)), c.city.take(`p${i}`);
+  for (let i = 0; i < FULL - 50; i++) assert.ok(c.city.room, `${i}`), c.city.join(`p${i}`, undefined, pass(`x${i}`)), c.city.take(`p${i}`);
   assert.equal(c.city.room, false);
-  assert.deepEqual([...c.city.people.values()].filter((p) => p.state === 'drive').map((p) => p.licence).sort((a, b) => a - b), [...Array(LAST).keys()].map((i) => i + 1));
+  assert.deepEqual([...c.city.people.values()].filter((p) => p.state === 'drive').map((p) => p.licence).sort((a, b) => a - b), [...Array(FULL).keys()].map((i) => i + 1));
   c.city.change({ licences: 20, radio: 0, moderate: false, quiet: {} }); // throws nobody out, and those who are still there keep their numbers
   c.city.leave('f0');
-  assert.deepEqual([c.city.counts.driving, c.city.room], [LAST - 1, true]);
+  assert.deepEqual([c.city.counts.driving, c.city.room], [FULL - 1, true]);
+});
+test('a city with more than 150 licences holds twenty more than those, up to the last number, and one that gets fewer again puts nobody out', () => {
+  assert.deepEqual([1, 135, 150, 151, 180, MOST].map(holds), [170, 170, 170, 171, 200, LAST]);
+  const c = open(MOST), pass = (which: string) => ({ until: c.t + DAY, which });
+  for (let i = 0; i < MOST + 5; i++) c.city.join(`f${i}`), c.city.take(`f${i}`);
+  for (let i = 0; i < LAST - MOST; i++) assert.ok(c.city.room, `${i}`), c.city.join(`p${i}`, undefined, pass(`x${i}`)), c.city.take(`p${i}`);
+  assert.deepEqual([c.city.counts.driving, c.city.counts.waiting, c.city.room, new Set(c.city.drivers.map((d) => d.licence)).size], [LAST, 5, false, LAST]);
+  c.city.change({ licences: 150, radio: 0, moderate: false, quiet: {} });
+  c.city.leave('f3'), c.city.join('late', undefined, pass('late'));
+  assert.deepEqual([c.city.counts.driving, c.state('late'), c.state('f200')], [LAST - 1, 'offer', 'wait']); // there is a number and a place: more than 170 count only without a pass
 });
 test('a city for those with a pass alone holds as many of them as there are numbers', () => {
   const c = open(20);
   c.city.change({ licences: 20, radio: 0, moderate: false, quiet: {}, members: true });
-  for (let i = 0; i < LAST; i++) assert.ok(c.city.room, `${i}`), c.city.join(`p${i}`, undefined, { until: c.t + DAY, which: `x${i}` }), c.city.take(`p${i}`);
+  for (let i = 0; i < FULL; i++) assert.ok(c.city.room, `${i}`), c.city.join(`p${i}`, undefined, { until: c.t + DAY, which: `x${i}` }), c.city.take(`p${i}`);
   assert.equal(c.city.room, false);
-  assert.equal(new Set(c.city.drivers.map((d) => d.licence)).size, LAST);
+  assert.equal(new Set(c.city.drivers.map((d) => d.licence)).size, FULL);
 });
 test('nobody pays for a place that others are about to pay for, of whom one in five does', () => {
   const c = open(1), pass = (which: string) => ({ until: c.t + DAY, which });
-  for (let i = 2; i < LAST; i++) c.city.join(`p${i}`, undefined, pass(`x${i}`)), c.city.take(`p${i}`);
+  for (let i = 2; i < FULL; i++) c.city.join(`p${i}`, undefined, pass(`x${i}`)), c.city.take(`p${i}`);
   const at = [...Array(10).keys()].map((i) => `a${i}`);
   assert.deepEqual([...at, 'c', 'a0'].map((id) => c.city.reserve(id)), [...at.map(() => true), false, true]);
   c.city.join('a0', undefined, pass('a')); // has paid
@@ -539,7 +551,7 @@ test('those who never pay do not close the till for the others, and whoever has 
   const c = open(1);
   for (let i = 0; i < 2000; i++) c.city.reserve(`x${i}`);
   assert.equal(c.city.reserve('p'), true);
-  for (let i = 0; i < LAST; i++) c.city.join(`p${i}`, undefined, { until: c.t + DAY, which: `w${i}` });
+  for (let i = 0; i < FULL; i++) c.city.join(`p${i}`, undefined, { until: c.t + DAY, which: `w${i}` });
   assert.deepEqual([c.city.reserve('q'), c.city.reserve('p0')], [false, true]);
 });
 test('while the radio is off nothing that is sent mentions it', () => {

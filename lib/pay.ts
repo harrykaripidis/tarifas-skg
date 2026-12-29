@@ -188,6 +188,20 @@ export async function claim(what: string, player: string): Promise<'ok' | 'wait'
   });
 }
 
+/** What a code has brought, for the page that says so. fine: the finer one, by its name and what comes with it. skip: only past the queue. hours: how long it is good for, if none of that is over. from: when it begins, if something else comes before it. */
+export type Got = { until: number; hours?: number; from?: number; skip?: true; fine?: { name: string; brief: string } };
+/** The same, right after claim() has said that it is theirs. had: they had something before. If not, all that came with the code is told as one. */
+export async function brought(what: string, player: string, had: boolean, now = Date.now()): Promise<Got | null> {
+  const code = read(what), all = code ? await alone((t, at) => row(t, player, at)) : [];
+  if (!code || !all.length) return null;
+  const [p] = await (await db()).select({ id: passes.id, hours: passes.hours }).from(passes).where(or(eq(passes.code, code), eq(passes.mine, code)));
+  const it = (had || all.length === 1) && all.find((o) => o.id === p?.id), best = it || all.findLast((o) => o.fine) || all.findLast((o) => !o.skip) || all.at(-1)!, from = best.until - best.left;
+  return {
+    until: best.until, ...(it && Math.abs(it.left - p.hours * HOUR) < 60e3 && { hours: p.hours }), ...(it && from > now + 60e3 && { from }),
+    ...(best.skip && { skip: true as const }), ...(best.fine && { fine: { name: FINE.NAME, brief: FINE.BRIEF } }),
+  };
+}
+
 /** Something Stripe tells us by itself. text: exactly as it came, or the signature does not fit. */
 export async function hear(text: string, signature: string) {
   const e = stripe().webhooks.constructEvent(text, signature, key('STRIPE_WEBHOOK_SECRET'));

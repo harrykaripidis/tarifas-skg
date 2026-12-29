@@ -1,7 +1,7 @@
 // Under which names the browser keeps what a driver has, and what of it goes to our server: lib/saves.ts has the copy that counts, save.js brings it there. Read by both, so nothing else belongs in here.
-import { FIRST, SIGNS } from '../cities/signs.js';
+import { FIRST, SIGNS, mapOf } from '../cities/signs.js';
 
-const each = (name) => Object.keys(SIGNS).map((id) => (id === FIRST ? name : `${name}-${id}`)); // as kept() in kept.js, which knows the city of the page
+const each = (name) => Object.keys(SIGNS).filter((id) => mapOf(id) === id).map((id) => (id === FIRST ? name : `${name}-${id}`)); // as kept() in kept.js, which knows the city of the page
 /** Money, rides and stars; what is in the cab; which guests they have met; their best stories, and what they were asked and told lately; who is at the wheel; what they have done on the road; whether they have read that the third channel of the wireless is theirs; where the last passengers went; which cabs they own and what is on them. New ones go to the end: a browser remembers how many of them its page knew (save.js). */
 export const ITEMS = ['tarifas', 'tarifas-bought', 'tarifas-guests', 'tarifas-tales', 'tarifas-opened', 'tarifas-heard', 'tarifas-driver', 'tarifas-deeds', 'tarifas-third', ...each('tarifas-lately'), 'tarifas-car'];
 /** The streets they know, city by city: up to 180,000 letters. */

@@ -115,14 +115,14 @@ export class Atlas {
       b.onclick = (e) => { if (e.detail) b.blur(); this.shop.use(); this.pick(kind); }; // the keys belong to the cab: Space talks to the passenger
       b.dataset.kind = kind;
       return b;
-    }));
+    }), ...(this.map.garages?.().length ? [el('span', '', `${picture('garage')}<span>${KINDS.garage.word}</span>`)] : [])); // the map draws those for everybody, so here it only says what their sign means: no button (the owner, 29 Dec 2026)
     this.pick(null);
     this.show();
   }
   /** Only this kind, and at the second tap all of them again. */
   pick(kind) {
     this.only = this.only === kind ? null : kind;
-    for (const b of this.legend.children) b.setAttribute('aria-pressed', String(b.dataset.kind === this.only));
+    for (const b of this.legend.children) if (b.dataset.kind) b.setAttribute('aria-pressed', String(b.dataset.kind === this.only));
     if (!this.map.open) return;
     if (this.only) this.reach();
     this.map.draw();

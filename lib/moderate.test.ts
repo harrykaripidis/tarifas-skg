@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, beforeEach, test } from 'node:test';
 import { CITIES } from '../src/cities/all.js';
+import { mapOf } from '../src/cities/signs.js';
 import { Coder } from '../src/game/adpcm.js';
 import { BASE } from '../src/game/wire.js';
 import { fresh } from './fresh';
@@ -507,7 +508,7 @@ test('nobody can speak to the referee from inside a message', () => {
 });
 test('in each city they are judged and understood by its own streets', () => {
   for (const [id, { air }] of Object.entries(CITIES)) {
-    const all = [sieve(air), appeal(air), insults(air), presses(air), sorts(air), gangs(air), JSON.stringify(game(air)), ...often(air)].join('\n'), others = Object.values(CITIES).filter((c) => c.id !== id).flatMap((c) => [c.air.city, ...c.air.names]);
+    const all = [sieve(air), appeal(air), insults(air), presses(air), sorts(air), gangs(air), JSON.stringify(game(air)), ...often(air)].join('\n'), others = Object.values(CITIES).filter((c) => mapOf(c.id) !== mapOf(id)).flatMap((c) => [c.air.city, ...c.air.names]);
     assert.ok(all.includes(`People drive taxis around ${air.city} and`) && often(air).length < 100, id);
     assert.deepEqual(others.filter((name) => all.includes(name)), [], id);
   }

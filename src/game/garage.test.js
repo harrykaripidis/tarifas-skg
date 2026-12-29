@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
-const { Garage } = await import('./garage.js'), { CARS, FITS, GIFT, heard, SEEN, SHOWN, told, TOOTS } = await import('./cars.js'), { bought, HORNS } = await import('./bought.js'), { REAL } = await import('../actors/makes.js'), { TUNES } = await import('../cab/drive.js');
+const { Garage } = await import('./garage.js'), { CARS, FITS, GIFT, heard, SEEN, SHOWN, told, TOOTS } = await import('./cars.js'), { bought, FREE, GIVES, HORNS, PRICES } = await import('./bought.js'), { REAL } = await import('../actors/makes.js'), { TUNES } = await import('../cab/drive.js');
 
 test('every car is one that the game has, and none is as good as the finer cab', () => {
   for (const { id, tune, pass } of CARS) {
@@ -34,6 +34,22 @@ test('what one buys is still there the next day, and goes on any of the cars', (
   assert.deepEqual([next.look('prius3').on.wheels, next.look('prius3').on.sticker, next.look('octavia2').on.wheels], ['gold', 'none', 'stock']);
   next.clear();
   assert.equal(new Garage().cars.size, 1);
+});
+test('a sticker from us costs nothing, goes on the cab at once and stays, but not over one that they have chosen', () => {
+  for (const [gift, [kind, id]] of Object.entries(FREE)) assert.ok(GIVES.includes(gift) && !PRICES[gift] && FITS[kind].all.some(([is]) => is === id), gift);
+  const g = new Garage();
+  assert.equal(g.owns('sticker', 'potato'), false);
+  g.given(bought.given(['patatoulis', 'dog']));
+  const next = new Garage();
+  assert.deepEqual([next.owns('sticker', 'potato'), next.owns('sticker', 'flames'), next.look('octavia2').on.sticker, next.look(GIFT).on.sticker, heard(JSON.parse(next.looks('octavia2'))).on.sticker], [true, false, 'potato', 'potato', 'potato']);
+  next.put('octavia2', 'sticker', 'none'), next.given(bought.given(['patatoulis']));
+  assert.equal(new Garage().look('octavia2').on.sticker, 'none', 'a gift comes once');
+  bought.clear(), next.clear();
+  assert.equal(new Garage().owns('sticker', 'potato'), false, 'a new game is without it');
+  const other = new Garage();
+  other.buyFit('sticker', 'flames'), other.put('octavia2', 'sticker', 'flames'), other.given(bought.given(['patatoulis']));
+  assert.deepEqual([other.look('octavia2').on.sticker, other.owns('sticker', 'potato')], ['flames', true]);
+  bought.clear(), other.clear();
 });
 test('a car that nobody can have is the first one, whatever an old save or a page says', () => {
   for (const { id } of CARS.filter((c) => c.looks)) {

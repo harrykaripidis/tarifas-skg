@@ -320,7 +320,8 @@ export class Talk {
     const u = new URL(location), code = u.searchParams.get('code') || waiting(), what = u.searchParams.get('pay') || code;
     if (!what) return;
     if (!APP && waiting(code)) u.searchParams.delete('code'), history.replaceState(history.state, '', u); // before anything else: others may see the address
-    const { is, says } = await fetchPass(what, code === what);
+    const { is, says, got } = await fetchPass(what, code === what);
+    this.got = got; // until they are at the wheel
     this.told = says;
     this.g.record.note(code === what ? 'code' : 'paid', is);
     if (APP || is === 'failed' || is === 'enough' || is === 'wait') return; // it stays there, for the next time
@@ -337,10 +338,11 @@ export class Talk {
   }
   /** Somebody has typed in a code. Says what is wrong with it, if anything is. */
   async redeem(text) {
-    const { is, says } = await fetchPass(text, true);
+    const { is, says, got } = await fetchPass(text, true);
     this.g.record.note('code', is);
     if (says) return says;
     this.told = '';
+    this.got = got;
     await (this.ready = this.look());
   }
   /** Whether the passengers answer this driver, and with whose keys. keep: without an answer everything stays as it is. */
@@ -348,7 +350,7 @@ export class Talk {
     this.looked = performance.now();
     return status().then((v) => {
       const { tasting } = this.can;
-      if (v || !keep) this.can = { ...v, told: this.told };
+      if (v || !keep) this.can = { ...v, told: this.told, ...(this.got && { got: this.got }) };
       if (v && (tasting || this.f.ride?.host)) this.pour(); // or the server knows only since a moment ago that their first passenger answers them
       if (APP && v?.paid?.code) this.carry(v.paid.code);
       this.g.hud.plain(this.plain);
@@ -545,7 +547,7 @@ export class Talk {
     while (this.busy) await wait(300);
     const had = this.can.paid && this.can.think, { paid } = await this.look(true); // think: or a passenger who fell silent has told them already
     this.asking = false;
-    if (had && !paid && this.plain) this.over('off'), this.offers(AGAIN);
+    if (had && !(paid && (paid.talk ?? 1)) && this.plain) this.over('off'), this.offers(AGAIN);
   }
 
   // ---- a ride
@@ -606,7 +608,7 @@ export class Talk {
   }
 
   update(dt, d) {
-    const R = this.f.ride, { hud } = this.g, { until } = this.can.paid || {}, left = (until - this.g.clock?.now) / 60e3;
+    const R = this.f.ride, { hud } = this.g, { until: all, talk } = this.can.paid || {}, until = talk || all, left = (until - this.g.clock?.now) / 60e3;
     if (left > 1 && left < SOON && this.warned !== until) (this.warned = until), hud.toast(`Το πάσο σας τελειώνει σε ${Math.ceil(left)} λεπτά.`, 6);
     if (this.chance > 0 && (this.chance -= dt) <= 0 && this.plain) hud.offers(null);
     if (!(this.chance > 0) && R?.person && this.plain && this.price && (this.g.touch || this.g.tips?.shows(R))) hud.mic('unpaid', this.g.touch ? 'Tap' : 'Enter'); // without the button nobody finds out that one can talk
