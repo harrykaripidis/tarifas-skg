@@ -647,7 +647,7 @@ test('who has swapped contacts for the first time reads that it is not allowed, 
   const signs = [], w = Object.assign(Object.create(Wireless.prototype), { scold: (...sign) => signs.push(sign) });
   w.swap(3600);
   const [[text, head, kind, use]] = signs;
-  assert.match(text, /Instagram.*Τώρα δεν σας κλείνουμε τον ασύρματο\..*για μία ώρα\.$/), assert.match(head, /στοιχεία/), assert.deepEqual([kind, use], [true, 'air swap']);
+  assert.match(text, /Instagram.*στο μενού, «Φίλοι»\. Τώρα δεν σας κλείνουμε τον ασύρματο\..*για μία ώρα\.$/), assert.match(head, /στοιχεία/), assert.deepEqual([kind, use], [true, 'air swap']);
 });
 test('how loud the wireless is stays in the browser, is never nothing, and is heard at once', () => {
   const kept = new Map(), before = globalThis.localStorage, said = [];

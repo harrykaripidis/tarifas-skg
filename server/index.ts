@@ -277,7 +277,7 @@ function connected(ws: WebSocket, id: string, ip: string) {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, paid, first, near, stands, top, mates, voice, on, two, licence, car, n, mean, back, at, way, three, force, seen: saw, from, to, name, rules } = (m || {}) as Record<'ticket' | 'paid' | 'first' | 'near' | 'stands' | 'top' | 'mates' | 'voice' | 'on' | 'two' | 'licence' | 'car' | 'n' | 'mean' | 'back' | 'at' | 'way' | 'three' | 'force' | 'seen' | 'from' | 'to' | 'name' | 'rules', unknown> & { t?: string };
+    const { t, ticket, paid, first, near, stands, top, mates, voice, on, two, licence, car, n, mean, back, at, way, three, force, seen: saw, from, to, name, rules, garage, fit } = (m || {}) as Record<'ticket' | 'paid' | 'first' | 'near' | 'stands' | 'top' | 'mates' | 'voice' | 'on' | 'two' | 'licence' | 'car' | 'n' | 'mean' | 'back' | 'at' | 'way' | 'three' | 'force' | 'seen' | 'from' | 'to' | 'name' | 'rules' | 'garage' | 'fit', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
@@ -287,7 +287,7 @@ function connected(ws: WebSocket, id: string, ip: string) {
       adverts.dial(id, false); // the other page's: this one says so itself
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
       if (key('DATABASE_URL')) void seen(id, ip).catch((e) => console.warn('[city] address:', why(e))); // also of whoever is kept out: that is how we know them again
-      const until = doors.get(came(ip)) || 0, pass = bought(paid, id), come = () => city.join(id, typeof ticket === 'string' ? ticket : undefined, pass, stands === true, early(first, id), top === true, mates === true);
+      const until = doors.get(came(ip)) || 0, pass = bought(paid, id), come = () => city.join(id, typeof ticket === 'string' ? ticket : undefined, pass, stands === true, early(first, id), top === true, mates === true, garage === true);
       if (until < Date.now() || pass || city.barred(id) || city.people.has(id)) return come();
       return void played(id).catch(() => true).then((yes) => {
         if (closing || here.get(id) !== l) return;
@@ -329,6 +329,7 @@ function connected(ws: WebSocket, id: string, ip: string) {
     else if (t === 'hit' && typeof car === 'number') traffic.hit(id, car);
     else if (t === 'bump' && typeof licence === 'number' && typeof force === 'number') city.bump(id, licence, way, force, Number.isFinite(saw) ? (saw as number) : undefined);
     else if (t === 'ride') city.ride(id, from, to, name);
+    else if (t === 'fit') city.fit(id, fit);
     else if (t === 'stars') city.stars(id, says(n, mean));
     else if (t === 'walk') traffic.walk(id, at);
     else if (t === 'dial') adverts.dial(id, on === true);

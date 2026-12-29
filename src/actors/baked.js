@@ -8,6 +8,7 @@ export const BAKED = {
   astrak: '362ef9 a91999 3aaf28 91d8d2',
   astral: 'f3aa32 3a3242 275d61 f6fc49',
   'bmw-r1200gs': '77d162 50985a c873b5 7841fe',
+  bmw5g30: '6c8f37 626971 199e84 d8b0bf',
   c3a: 'ee21c6 99b83d 23a9fe 8b8d73',
   c3b: '6f8116 c8f590 2668af 0d84d4',
   c3c: 'e7a439 b88d62 2ea4f4 a5b3ab',

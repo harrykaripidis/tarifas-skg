@@ -1,5 +1,6 @@
 // Arcade-real driving: a bicycle model with grip limits, plus body movement and collisions.
 import * as THREE from 'three';
+import { CARS } from '../game/cars.js';
 import { apart, liftAt, onStreet, ROOM } from '../game/decks.js';
 import { HELD as DEAD, automatic, clutched, geared, grips, loose as outOfGear, revved } from './gears.js';
 import { HALF, Springs } from './springs.js';
@@ -28,7 +29,7 @@ const { smoothstep } = THREE.MathUtils;
 /** What a cab can do: how hard it pulls, how much the air holds it back, how it brakes and holds the road, where it stops pulling (metres a second), how fast its engine turns and how loud it is.
     fine: the one that comes with the finer pass, about a tenth better at everything, and quieter. */
 export const TUNES = {
-  plain: { pull: 1, drag: 1, brake: 1, grip: 1, most: 41, revs: 1, noise: 1 },
+  plain: CARS[0].tune,
   fine: { pull: 1.14, drag: 0.8, brake: 1.12, grip: 1.1, most: 46, revs: 0.88, noise: 0.72 },
 };
 
@@ -52,6 +53,7 @@ export class Car {
     this.city = city;
     this.nav = nav;
     this.tune = TUNES.plain;
+    this.thirst = 1; // how much petrol it needs next to the first of game/cars.js
     this.brakes = this.tyres = false; // from the workshop
     this.finer = this.dry = false; // what is in the tank: something better, or nothing (game/petrol.js)
     this.x = this.z = 0;

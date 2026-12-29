@@ -12,6 +12,7 @@ import { trams } from './tram.js';
 import { CARS, unpack } from './wire.js';
 
 const EVERY = 95; // milliseconds: how often the city hears where the cab is
+const LOOKS = 1000; // whether the cab looks any different: it seldom does
 const ALIVE = 10_000; // and that somebody is at the wheel
 const PATIENCE = 4000; // before we admit that nobody answers
 const AWAY = 170_000; // without touching anything: a little sooner than the city's own three minutes
@@ -30,7 +31,7 @@ export class Licence {
   constructor(game, door, { move, on, off, buy }) {
     Object.assign(this, { g: game, door, move, on, off, buy });
     this.state = 'out'; // calling, wait, offer, drive
-    this.said = this.alive = this.struck = 0;
+    this.said = this.alive = this.struck = this.looked = 0;
     this.ears = null; // how many others would hear us on the wireless, if the city has said so
     this.channel = undefined; // on which of its channels we are, while there is more than one
     this.third = false; // whether we have the one for those who have driven for long (lib/veterans.ts)
@@ -207,7 +208,7 @@ export class Licence {
     if (m.t === 'ad') return g.onair.hear(m);
     if (m.t === 'new') return g.updates.hear(m.list), this.queued();
     if (m.t === 'seat' || m.t === 'back') {
-      (this.dial = false), (this.goal = this.rated = null); // whoever has just let us in knows nothing of our radio, nor of our passenger and our stars
+      (this.dial = false), (this.goal = this.rated = null), (this.looks = undefined); // whoever has just let us in knows nothing of our radio, nor of our passenger and our stars
       if (m.t === 'seat') g.top?.begin();
       g.mates?.begin(m.t === 'seat');
       if (g.fares.talk.can.paid) g.fares.talk.changed(); // or what they have
@@ -224,6 +225,7 @@ export class Licence {
     if (m.t === 'tail') return g.street.wheels.hear(m);
     if (m.t === 'stands') return g.street.piatsa.hear(m);
     if (m.t === 'top') return g.top.hear(m);
+    if (m.t === 'fits') return g.others.dress(m);
     if (m.t === 'mates') return g.mates.hear(m);
     if (m.t === 'bump') return this.bumped(m);
     if (m.t === 'fault') return g.fares.blamed(m);
@@ -363,9 +365,16 @@ export class Licence {
     this.said = now;
     const n = Math.min(30, fares.stars.length), mean = +fares.rating.toFixed(2), rated = `${n} ${mean}`;
     if (rated !== this.rated) (this.rated = rated), this.line.say({ t: 'stars', n, mean }); // for the leaderboard: the books know only what passengers left who paid
+    if (now - this.looked > LOOKS) this.look(now);
     const turn = this.g.flash.side || (Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0); // who does not touch the stalk still shows where they turn
     this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | ((turn < 0 || turn === BOTH) && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn) | (this.palm && FLAG.palm), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
     this.horn = this.palm = false;
+  }
+  /** What our cab looks like, if that is new to the city. */
+  look(now) {
+    this.looked = now;
+    const looks = this.g.looks?.() ?? 'null';
+    if (looks !== this.looks) (this.looks = looks), this.line.say({ t: 'fit', fit: JSON.parse(looks) });
   }
   get away() {
     const { clock, record } = this.g;

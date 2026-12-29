@@ -552,7 +552,7 @@ export class Talk {
   board(R, was) {
     this.leave();
     if (this.can.soon && performance.now() - this.looked > this.can.soon * 1000) void this.look(true); // by the end of this ride they may have driven long enough for it
-    const who = R.p.guest ? this.f.rare.person(R) : pick(({ gps: TALK.dealers, brakes: OWNERS, tyres: OWNERS }[R.repair?.part] || TALK.people).filter((p) => p.is === R.p.voice));
+    const who = R.p.guest ? this.f.rare.person(R) : pick(({ gps: TALK.dealers, brakes: OWNERS }[R.repair?.part] || TALK.people).filter((p) => p.is === R.p.voice));
     R.person = { ...who, woman: R.p.woman, facts: [...who.facts].sort(() => Math.random() - 0.5).slice(0, 2) };
     Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: this.tales.length ? 14 + Math.random() * 7 : 11, still: 0, run: 0, shy: 0 });
     this.taste();

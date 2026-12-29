@@ -22,7 +22,7 @@ export const KIND = { plain: 0, sign: 3, glass: 7, tail: 8, head: 9, day: 10, bo
 export const REAL = [
   // saloons and liftbacks
   ...Object.entries({ octavia: 3, octavia2: 3, octavia4: 2, prius3: 1, e210: 0.5, e211: 0.7, e212: 1, e213: 1, e214: 0.3 }).map(([id, often]) => ({ id, often, as: 0, body: 0 })),
-  ...Object.entries({ corolla8: 1, corolla9: 2, corolla10: 2, corolla11: 1, corolla12: 1.5, accent1: 0.7, accent2: 1 }).map(([id, often]) => ({ id, often, as: 0, body: 0 })),
+  ...Object.entries({ corolla8: 1, corolla9: 2, corolla10: 2, corolla11: 1, corolla12: 1.5, accent1: 0.7, accent2: 1, bmw5g30: 1 }).map(([id, often]) => ({ id, often, as: 0, body: 0 })),
   // longer than a small car
   ...Object.entries({
     golf4: 2, golf5: 2, golf6: 2, golf7: 2, golf8: 1, astrag: 2, astrah: 3, astraj: 2, astrak: 1.5, astral: 0.7, focus1: 1.5, focus2: 2, focus3: 1.5, focus4: 1, p307: 1.5, xsara: 1,
@@ -41,7 +41,9 @@ export const PLAIN = 3;
 const CABS = { plain: /^octavia/, fine: /^e2/ };
 /** Which of these drives in place of this shape, by its place among them, the common ones more often. -1: none.
     It follows from the number alone and never from the day, the device or what has been downloaded: players who meet must see the same cab, and the same cars parked. */
-export function realOf(all, kind, no, { taxi, fine } = {}) {
+export function realOf(all, kind, no, { taxi, fine, fit } = {}) {
+  const own = taxi && fit ? all.findIndex((m) => m.id === fit.car) : -1; // somebody has chosen it (game/garage.js)
+  if (own >= 0) return own;
   const fits = (m) => (taxi ? (fine ? CABS.fine : CABS.plain).test(m.id) : m.as === kind);
   let sum = 0;
   for (const m of all) if (fits(m)) sum += m.often;
@@ -75,7 +77,9 @@ export const MORE = [
 const BIKES = [
   'GS', 'R 1200', 'MT', 'CFMOTO', 'CARGO 125', 'ECO', 'DAYTONA', 'DY125RS', 'RS', 'ADV', '350', 'HONDA', 'ASTREA', 'GRAND', 'CB500X', 'INNOVA', 'PCX', 'SH MODE', 'ESP', 'SH', '150I', 'ESP+', 'SH300I', 'PGM-FI', 'TRANSALP', 'RALLYTOURING', 'VISION', 'P', 'BEVERLY', 'S', 'LIBERTY', 'PIAGGIO', 'MEDLEY', 'V-STROM', 'CITYCOM.300I', 'SYM', 'JET 14 EVO', 'SYMPHONY SR', 'SYMPHONY ST', '125', 'VESPA', 'GTS SUPER', 'CRYPTON', 'YAMAHA', 'CRYPTON X', '135', 'MT-07', 'NMAX', 'TMAX', '530', 'XMAX', 'ZONTES', '368G',
 ];
-export const WORDS = [...new Set([...MAKES, ...MODELS.flat().map((m) => m.model), ...MORE, ...BIKES])];
+/** The files of the cars and of the motorbikes count the names, so what comes after both can only go here, to the end. */
+const LATER = ['520d'];
+export const WORDS = [...new Set([...MAKES, ...MODELS.flat().map((m) => m.model), ...MORE, ...BIKES, ...LATER])];
 /** The names as the files of the cars count them. Those were made (tools/cars.mjs) before there were motorbikes, whose four makes have stood in the way since: from `from` on a name is `by` places further back in WORDS. */
 export const SHIFT = { from: MAKES.indexOf('HONDA'), by: 4 };
 export const CAR_WORDS = WORDS.filter((_, i) => i < SHIFT.from || i >= SHIFT.from + SHIFT.by);

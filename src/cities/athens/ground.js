@@ -36,6 +36,7 @@ import { GROVES, LINES, SCHOOLS, TAUGHT } from './yards-map.js';
 import { STREETS } from './lines-map.js';
 import { STANDS } from './stands-map.js';
 import { FUEL } from './fuel-map.js';
+import { GARAGES } from './garages-map.js';
 
 export default {
   tunnels: TUNNELS,
@@ -45,6 +46,8 @@ export default {
   stands: STANDS,
   /** Petrol stations (tools/fuel.mjs, src/world/station.js). */
   fuel: FUEL,
+  /** Garages (tools/garages.mjs, src/world/mechanic.js). */
+  garages: GARAGES,
   /** By piece of the map: houses that a famous building stands in for (tools/more.mjs), houses whose sort the map does not have right (tools/known.mjs), houses at its rim that it was made without (tools/rim.mjs), and what photographs say of a house (src/world/seen.js). */
   gone: GONE, known: KNOWN, rim: RIM, seen: SEEN, portraits: portraitsOf,
   /** Shops that photographs show along the great roads (src/world/keepers.js). */

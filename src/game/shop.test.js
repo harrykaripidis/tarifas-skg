@@ -82,3 +82,13 @@ test('whoever has paid hears the street again, and that the passenger hears them
   await shop.hears();
   assert.deepEqual(done, ['sound', 'Ο πελάτης σάς ακούει. Πείτε του κάτι.']);
 });
+test('from the garage one gets to the page about the pass, and the street rests only while the cab is on its stage', async () => {
+  const notes = [], shop = new Shop({ hud: { card: {} }, fares: { talk: { price: '1,20 €' } }, record: { note: (...n) => notes.push(n) } }, { children: [] });
+  assert.equal(shop.stage, null);
+  shop.room = { stage: { on: false } }, assert.equal(shop.stage, null);
+  shop.room.stage.on = true, assert.equal(shop.stage, shop.room.stage);
+  shop.sheets.kind = 'garage', void shop.open([{}, 'garage'], 'fine');
+  assert.deepEqual(notes, [['shop', { at: 'garage', ride: false }]]);
+  shop.g.hud.card = {}; // they have closed it before the page has come
+  shop.sheets.kind = 'news', void shop.open([{}, 'news']), assert.equal(notes.length, 1);
+});

@@ -3,6 +3,7 @@ import { ROADS } from '#here';
 import { TALK } from '#talk';
 import { Answers } from './answers.js';
 import { bought } from './bought.js';
+import { garage } from './garage.js';
 import { deeds } from './deeds.js';
 import { called } from './driver.js';
 import { walk } from '../actors/gait.js';
@@ -175,6 +176,7 @@ export class Fares {
     this.talk.forget();
     this.rare.forget();
     bought.clear();
+    garage.clear();
     deeds.forget();
     this.save();
   }
