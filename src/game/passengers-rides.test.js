@@ -172,3 +172,61 @@ test('ThessTarifas announces its passenger, puts them on the pickup street and t
   assert.ok(!r.f.hail.some((p) => p.thess === req.id));
   assert.ok(r.said.some((t) => t.startsWith('ThessTarifas:')));
 });
+
+test('ThessTarifas: pulling away while boarding drops the app passenger and never leaves a ghost', () => {
+  const r = cab(), req = { id: 'thess-1', name: 'Γιώργος Παπαδόπουλος', woman: false, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0, remaining: 80, total: 90 };
+  r.f.addHailer = () => null;
+  const app = { request: req, picks: 0, update() {}, picked() { this.picks++; this.request = null; return req; } };
+  r.f.thess = app;
+  r.f.state = 'free';
+  r.f.update(0.1);
+  r.car.x = req.x - 12;
+  r.car.z = req.z;
+  r.f.update(0.1);
+  assert.equal(r.f.state, 'boarding');
+  r.car.v = 8;
+  r.f.update(0.1);
+  assert.equal(r.f.state, 'free');
+  assert.equal(r.f.p, null);
+  assert.equal(r.f.thessHail, null);
+  assert.ok(!r.f.hail.some((p) => p.thess === req.id));
+  assert.ok(!r.f.g.people.actors.some((p) => p.thess === req.id), 'no actor is left standing for a consumed request');
+  // the next request brings its own passenger and cannot be consumed by an old one
+  app.request = { ...req, id: 'thess-2', x: 160 };
+  r.f.update(0.1);
+  assert.equal(r.f.thessHail?.thess, 'thess-2');
+  assert.deepEqual(r.f.hail.filter((p) => p.thess).map((p) => p.thess), ['thess-2']);
+});
+
+test('switching to a lawful tariff or night cancels a pending double-fare catch', () => {
+  const savedRandom = Math.random;
+  tariff.setMode('double');
+  Math.random = () => 0;
+  try {
+    const r = cab().with({ street: 7 });
+    r.f.g.clock.hour = 12;
+    r.f.ride.dest.x = r.f.ride.dest.px = 1e5;
+    r.go(1, 8);
+    assert.ok(r.f.ride.catch > 0);
+    tariff.setMode('single');
+    r.go(15, 8);
+    assert.ok(r.f.ride && !r.f.ride.quits);
+    assert.equal(r.f.ride.catch, null);
+    assert.deepEqual(r.f.stars, []);
+
+    tariff.setMode('double');
+    const n = cab().with({ street: 7 });
+    n.f.g.clock.hour = 12;
+    n.f.ride.dest.x = n.f.ride.dest.px = 1e5;
+    n.go(1, 8);
+    assert.ok(n.f.ride.catch > 0);
+    n.f.g.clock.hour = 2; // double fare is lawful at night
+    n.go(1, 8);
+    assert.equal(n.f.ride.catch, null);
+    assert.ok(!n.f.ride.quits);
+    assert.deepEqual(n.f.stars, []);
+  } finally {
+    Math.random = savedRandom;
+    tariff.reset();
+  }
+});

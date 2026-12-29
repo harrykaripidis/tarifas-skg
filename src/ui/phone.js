@@ -17,7 +17,7 @@ export const APP_TITLES = Object.freeze({ home: 'Κινητό', history: HISTORY
 export const TARIFF_LABELS = Object.freeze({ auto: 'Αυτόματη', single: 'Μονή', double: 'Διπλή' });
 
 export const TARIFF_HELP = 'Αυτόματη: διπλή ταρίφα 00:00–05:00, μονή την υπόλοιπη μέρα.';
-export const TARIFF_WARN = 'Παράνομη διπλή ταρίφα! Ο επιβάτης μπορεί να το καταλάβει, να κατέβει και να σου βάλει 1 αστέρι.';
+export const TARIFF_WARN = 'Παράνομη διπλή ταρίφα! Ο επιβάτης μπορεί να το καταλάβει, να κατέβει και να σας βάλει 1 αστέρι.';
 export const TARIFF_DOUBLE_LEGAL = 'Διπλή ταρίφα — νόμιμη αυτή την ώρα.';
 export const TARIFF_SINGLE = 'Μονή ταρίφα';
 
@@ -33,8 +33,17 @@ const DAYS = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη'
 const MONTHS = ['Ιανουαρίου', 'Φεβρουαρίου', 'Μαρτίου', 'Απριλίου', 'Μαΐου', 'Ιουνίου', 'Ιουλίου', 'Αυγούστου', 'Σεπτεμβρίου', 'Οκτωβρίου', 'Νοεμβρίου', 'Δεκεμβρίου'];
 const pad2 = (n) => String(n).padStart(2, '0');
 
-const realHour = () => new Date().getHours();
+const realHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 const realNow = () => new Date();
+
+/** HH:MM for a city clock hour (may have a fraction for minutes), as on the dashboard. Bad numbers become --:--. */
+export function hourText(hour = 0) {
+  const n = Number(hour);
+  if (!Number.isFinite(n)) return '--:--';
+  const h = ((Math.floor(n) % 24) + 24) % 24;
+  const m = Math.floor((((n % 1) + 1) % 1) * 60 + 1e-6);
+  return `${pad2(h)}:${pad2(Math.min(59, m))}`;
+}
 
 /** HH:MM for the status bar. Bad dates become --:--. */
 export function clockText(date = new Date()) {
@@ -71,7 +80,7 @@ export function homeHtml(view = {}) {
   const rate = Number(v.rate) === 2 ? 2 : 1;
   const rateText = rate === 2 ? 'Διπλή' : 'Μονή';
   const rateClass = v.unlawful ? 'alert' : rate === 2 ? 'double' : 'single';
-  return `<section class="phone-home" aria-label="Αρχική οθόνη">
+  return `<section class="phone-home-screen" aria-label="Αρχική οθόνη">
   <header class="phone-hero">
     <p class="phone-hero-city">Θεσσαλονίκη</p>
     <h2 class="phone-hero-hello">${esc(greetingText(hour))}</h2>
@@ -164,13 +173,14 @@ const removeNode = (node) => {
  * The game calls update(dt) every frame; nothing here sets timers of its own.
  */
 export class Phone {
-  constructor(root, { thess: service = defaultThess, tariff: meter = defaultTariff, history = defaultHistory, hour = realHour, now = realNow, onUse, onOpen, onClose } = {}) {
+  constructor(root, { thess: service = defaultThess, tariff: meter = defaultTariff, history = defaultHistory, hour = realHour, now = realNow, canOpen, onUse, onOpen, onClose } = {}) {
     this.root = root;
     this.service = service;
     this.tariff = meter;
     this.history = history;
     this.hour = typeof hour === 'function' ? hour : realHour;
     this.now = typeof now === 'function' ? now : realNow;
+    this.canOpen = typeof canOpen === 'function' ? canOpen : null;
     this.onUse = onUse;
     this.onOpen = onOpen;
     this.onClose = onClose;
@@ -288,6 +298,7 @@ export class Phone {
       this.focusScreen();
     });
     this.listen(this.screenEl, 'click', (event) => this.handleScreenClick(event));
+    this.listen(this.phone, 'keydown', (event) => this.trapFocus(event));
   }
 
   listen(target, type, fn) {
@@ -302,7 +313,7 @@ export class Phone {
 
   /** Shows the overlay on the home screen and puts focus on the close button. */
   open() {
-    if (this.dead || this.open_) return;
+    if (this.dead || this.open_ || (this.canOpen && !this.canOpen())) return;
     this.open_ = true;
     this.syncBadge();
     this.tickClock();
@@ -324,6 +335,7 @@ export class Phone {
     this.setOpenUi();
     this.homeSig = '';
     this.syncHome(true);
+    this.launcher.focus?.({ preventScroll: true });
     invoke(this.onClose);
   }
 
@@ -373,17 +385,21 @@ export class Phone {
 
   // ---- internals
 
-  readHour() {
+  readHourValue() {
     let v;
     try {
       v = typeof this.hour === 'function' ? this.hour() : this.hour;
     } catch {
       v = undefined;
     }
-    if (v && typeof v.getHours === 'function') return v.getHours();
+    if (v && typeof v.getHours === 'function') return v.getHours() + v.getMinutes() / 60;
     const n = Number(v);
     if (!Number.isFinite(n)) return new Date().getHours();
-    return ((Math.floor(n) % 24) + 24) % 24;
+    return ((n % 24) + 24) % 24;
+  }
+
+  readHour() {
+    return Math.floor(this.readHourValue());
   }
 
   readNow() {
@@ -408,6 +424,23 @@ export class Phone {
     this.layer.hidden = !open;
     this.launcher.setAttribute('aria-expanded', open ? 'true' : 'false');
     this.launcher.setAttribute('aria-pressed', open ? 'true' : 'false');
+    // Everything else behind the phone is inert while it is open: no clicks or tab stops escape the dialog.
+    for (const child of this.root?.children || []) {
+      const inert = open && child !== this.layer;
+      if ('inert' in child) child.inert = inert;
+      else if (inert) child.setAttribute?.('inert', '');
+      else child.removeAttribute?.('inert');
+    }
+  }
+
+  /** Keeps Tab inside the open phone dialog. */
+  trapFocus(event) {
+    if (this.dead || !this.open_ || event?.key !== 'Tab' || !this.phone?.querySelectorAll) return;
+    const items = [...this.phone.querySelectorAll('button:not([hidden]):not([disabled]), [href], [tabindex]:not([tabindex="-1"])')].filter((node) => !node.hidden);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1], active = globalThis.document?.activeElement;
+    if (event.shiftKey && active === first) event.preventDefault?.(), last.focus?.();
+    else if (!event.shiftKey && active === last) event.preventDefault?.(), first.focus?.();
   }
 
   paintChrome() {
@@ -421,7 +454,7 @@ export class Phone {
   }
 
   tickClock() {
-    const text = clockText(this.readNow());
+    const text = hourText(this.readHourValue());
     if (text === this.clockValue) return;
     this.clockValue = text;
     this.clockEl.textContent = text;

@@ -23,8 +23,8 @@ test('every action has a name and a group, and the keys it comes with are valid 
   assert.deepEqual(every.filter((k, i) => every.indexOf(k) !== i), [], 'no key does two things as it comes');
   const ids = ACTIONS.map((a) => a.id);
   assert.deepEqual(new Set(ids).size, ids.length);
-  for (const id of ['gas', 'brake', 'left', 'right', 'handbrake', 'horn', 'lookLeft', 'lookRight', 'lookBack', 'indicatorLeft', 'indicatorRight', 'map', 'arrow', 'repeat', 'answer1', 'answer2', 'radioNext', 'radioOff', 'gps', 'window', 'smoke', 'coffee', 'moutza', 'kick', 'gearDown', 'gearUp', 'send', 'visit', 'voices', 'airTalk', 'airToggle', 'fullscreen', 'talk']) assert.ok(DEFAULTS[id], id);
-  assert.deepEqual([DEFAULTS.gas, DEFAULTS.handbrake, DEFAULTS.airTalk, DEFAULTS.airToggle, DEFAULTS.answer1, DEFAULTS.radioOff], [['KeyW', 'ArrowUp'], ['ShiftLeft', 'ShiftRight'], ['KeyC'], ['KeyL'], ['Digit1', 'Numpad1'], ['Digit0', 'Numpad0']]);
+  for (const id of ['gas', 'brake', 'left', 'right', 'handbrake', 'horn', 'lookLeft', 'lookRight', 'lookBack', 'indicatorLeft', 'indicatorRight', 'map', 'arrow', 'repeat', 'answer1', 'answer2', 'radioNext', 'radioOff', 'gps', 'window', 'smoke', 'coffee', 'moutza', 'kick', 'gearDown', 'gearUp', 'send', 'visit', 'voices', 'airTalk', 'airToggle', 'fullscreen', 'talk', 'phone', 'way', 'lights', 'gears', 'clutch', 'radioToggle', 'autoSmoke']) assert.ok(DEFAULTS[id], id);
+  assert.deepEqual([DEFAULTS.gas, DEFAULTS.handbrake, DEFAULTS.airTalk, DEFAULTS.airToggle, DEFAULTS.answer1, DEFAULTS.radioOff, DEFAULTS.way], [['KeyW', 'ArrowUp'], ['ShiftLeft', 'ShiftRight'], ['KeyC'], ['KeyL'], ['Digit1', 'Numpad1'], ['Digit0', 'Numpad0'], ['Digit4', 'Numpad4']]);
 });
 
 test('keys have names, and an action says what is printed on them, all or the main one', () => {

@@ -15,7 +15,7 @@ test('on a canvas the euro sign is drawn upright, and the line stays where it wa
   }
 });
 test('the pages with money of the game have the font for it', () => {
-  for (const s of ['.stats b', '.toast', '.choices button', '.note i', '.atlas', '.atlas u', '.old, .sheet:is(.career, .top, .move)']) assert.match(rule(s), /var\(--game\)/, s);
+  for (const s of ['.stats b', '.toast', '.choices button', '.note i', '.atlas', '.atlas u', '.old, .sheet:is(.career, .top, .move)', '.phone .history-app']) assert.match(rule(s), /var\(--game\)/, s);
   assert.match(rule('.receipt'), /'Game euro'/);
 });
 test('and those with a price in real money do not', () => {

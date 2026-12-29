@@ -23,7 +23,8 @@ const AGAIN = 30_000; // the same between two questions how many drive
 /** Something that is on or off. key: does the same; act: the action of hotkeys.js that does, as it is now. now(): whether it is on. */
 function toggle({ name, key, act, now, turn }, tell) {
   const text = act ? keyLabel(act, { primary: true }) : key;
-  const b = el('button', 'switch', `<span>${name}${text ? ` <kbd class="for-keys">${text}</kbd>` : ''}</span><i></i>`);
+  const label = act ? (text && text !== '—' ? text : '') : key;
+  const b = el('button', 'switch', `<span>${name}${act || label ? ` <kbd class="for-keys"${act && !label ? ' hidden' : ''}>${label}</kbd>` : ''}</span><i></i>`);
   if (act) b.dataset.act = act;
   b.setAttribute('role', 'switch');
   b.tell = () => b.setAttribute('aria-checked', !!now());
@@ -65,8 +66,8 @@ function who(hud) {
 
 /** Whether they change gears by hand (cab/gears.js), with a line that says how, as soon as it is on. */
 function gears(hud, tell) {
-  const e = el('div', 'gears-part'), b = toggle({ name: 'Χειροκίνητες ταχύτητες', now: () => hand.on, turn: () => hud.onGears?.((hand.on = !hand.on)) }, tell), how = el('div', '', HOW()), was = b.tell;
-  const c = toggle({ name: 'Με συμπλέκτη', now: () => hand.clutch, turn: () => ((hand.clutch = !hand.clutch), hud.onGears?.(hand.on)) }, tell), says = el('p', 'gearing'), { pad } = hud, tells = c.tell;
+  const e = el('div', 'gears-part'), b = toggle({ name: 'Χειροκίνητες ταχύτητες', act: 'gears', now: () => hand.on, turn: () => hud.onGears?.((hand.on = !hand.on)) }, tell), how = el('div', '', HOW()), was = b.tell;
+  const c = toggle({ name: 'Με συμπλέκτη', act: 'clutch', now: () => hand.clutch, turn: () => ((hand.clutch = !hand.clutch), hud.onGears?.(hand.on)) }, tell), says = el('p', 'gearing'), { pad } = hud, tells = c.tell;
   b.tell = () => {
     was(), tells();
     how.hidden = !hand.on;
@@ -91,7 +92,7 @@ export class Options {
   groups(sheets, street, keys = (b) => this.keys(sheets, b, street)) {
     const { hud } = this, made = (list, tell) => list.filter(Boolean).map((s) => (s.set ? loudness : toggle)(s, tell));
     const full = CAN && { name: 'Πλήρης οθόνη', act: 'fullscreen', now: whole, turn: () => (hud.onUse?.('full screen'), void turn()) };
-    const smoking = { name: 'Αυτόματο άναμμα τσιγάρου', now: () => habit.on, turn: () => (habit.on = !habit.on) };
+    const smoking = { name: 'Αυτόματο άναμμα τσιγάρου', act: 'autoSmoke', now: () => habit.on, turn: () => (habit.on = !habit.on) };
     return {
       sound: { name: 'Ήχος', says: 'Φωνές, ραδιόφωνο, ασύρματος', parts: (tell) => made(this.switches(), tell) },
       picture: { name: 'Εικόνα', says: CAN ? 'Γραφικά, πλήρης οθόνη' : 'Γραφικά', parts: (tell) => {
@@ -112,7 +113,14 @@ export class Options {
     const e = sheets.show('options', from, '<div class="page"></div>'), page = e.querySelector('.page'), back = e.querySelector('.back').lastChild;
     let all = [], cleanup = null, current = null;
     const relabel = () => {
-      page.querySelectorAll('.switch[data-act]').forEach((b) => { const k = b.querySelector('kbd'); if (k) k.textContent = keyLabel(b.dataset.act, { primary: true }); });
+      page.querySelectorAll('.switch[data-act]').forEach((b) => {
+        const k = b.querySelector('kbd');
+        if (!k) return;
+        const label = keyLabel(b.dataset.act, { primary: true });
+        const none = !label || label === '—';
+        k.hidden = none;
+        k.textContent = none ? '' : label;
+      });
       page.querySelectorAll('kbd[data-key]').forEach((k) => (k.textContent = keyLabel(k.dataset.key, { primary: true })));
     };
     const tell = () => (relabel(), all.forEach((b) => b.tell?.()));
@@ -202,7 +210,7 @@ export class Options {
     const link = (name, open) => { const b = el('button', 'home', name); b.onclick = () => open(b); ends.append(b); };
     link('Συνέχεια σε άλλη συσκευή', move);
     link('Αρχική σελίδα', home);
-    const to = (group) => leads(`${group.name}<small>${group.says}</small>`, () => within(group)), parts = [tiles, leads(`Τα νέα${unread ? ' <b>Νέο</b>' : ''}`, news), ...(history ? [leads('Ιστορικό πελατών', history)] : []), to({ name: 'Πώς παίζεται', says: 'Κουμπιά, ραδιόφωνο, χάρτης, GPS, βενζίνη', parts: () => this.how(can) }), el('h3', 'over', 'Ρυθμίσεις'), ...Object.values(groups).map(to)];
+    const to = (group) => leads(`${group.name}<small>${group.says}</small>`, () => within(group)), parts = [tiles, leads(`Τα νέα${unread ? ' <b>Νέο</b>' : ''}`, news), ...(history ? [leads('Ιστορικό πελατών', history)] : []), to({ name: 'Πώς παίζεται', says: 'Κουμπιά, κινητό, ραδιόφωνο, χάρτης, GPS, βενζίνη', parts: () => this.how(can) }), el('h3', 'over', 'Ρυθμίσεις'), ...Object.values(groups).map(to)];
     if (can) {
       const offer = el('div', 'tickets one', ticket(plainOne(can)));
       offer.firstChild.onclick = () => shop(offer.firstChild);
@@ -224,6 +232,6 @@ export class Options {
       <h3>Χάρτης</h3><p>Ανοίγει από το μενού<span class="for-keys"> ή με το <kbd data-key="map">${keyLabel('map', { primary: true })}</kbd></span><span class="for-pad"> ή με το ${cap('view')}</span><span class="for-touch"> ή από το κουμπί του</span>. Χωρίς GPS δείχνει μόνο περίπου πού είστε.</p>
       <h3>GPS</h3><p>Το πουλάνε τα γκαράζ, και πότε πότε κάποιος επιβάτης, ${PRICES.gps} €. Το αγοράζετε μία φορά και μένει στο ταξί, όχι μόνο για μία κούρσα. <span class="for-keys">Με το <kbd data-key="gps">${keyLabel('gps', { primary: true })}</kbd> σβήνει και ανοίγει.</span><span class="for-pad">Κρατήστε το ${cap('r3')} και σβήνει ή ανοίγει.</span><span class="for-touch">Πατήστε το και σβήνει ή ανοίγει.</span></p>
       <h3>Βενζίνη</h3><p>Είναι η μπάρα δίπλα στη μικρή αντλία, στο καντράν. Όταν πέσει χαμηλά γίνεται πορτοκαλί και σας λέμε πού είναι το πιο κοντινό βενζινάδικο. Σταματήστε δίπλα στις αντλίες και έρχεται ο βενζινάς.</p>
-      <h3>Κινητό</h3><p>Ανοίγει με το <kbd data-key="phone">${keyLabel('phone', { primary: true })}</kbd> ή από το κουμπί του. Μέσα έχει το «Ταξιλόγιο» με το ιστορικό πελατών, το «ThessTarifas» με ειδοποιήσεις για επιβάτες κοντά σας, και το «Ταρίφα» για μονή ή διπλή ταρίφα. Προσοχή: αν βάλετε διπλή ταρίφα μέρα, ο επιβάτης μπορεί να το καταλάβει, να κατέβει και να σας βάλει ένα αστέρι.</p>`)];
+      <h3>Κινητό</h3><p><span class="for-keys">Ανοίγει με το <kbd data-key="phone">${keyLabel('phone', { primary: true })}</kbd> ή από το κουμπί του.</span><span class="for-touch">Ανοίγει από το κουμπί του.</span><span class="for-pad">Ανοίγει από το κουμπί του στην οθόνη.</span> Μέσα έχει το «Ταξιλόγιο» με το ιστορικό πελατών, το «ThessTarifas» με ειδοποιήσεις για επιβάτες κοντά σας, και το «Ταρίφα» για μονή ή διπλή ταρίφα. Προσοχή: αν βάλετε διπλή ταρίφα μέρα, ο επιβάτης μπορεί να το καταλάβει, να κατέβει και να σας βάλει ένα αστέρι.</p>`)];
   }
 }

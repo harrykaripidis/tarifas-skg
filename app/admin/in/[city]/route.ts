@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { me } from '@/lib/admin';
 import { built, cityOf } from '@/lib/city';
 import { letIn } from '@/lib/cities';
-import { COOKIE, SIGNS, mapOf } from '@/src/cities/signs.js';
+import { COOKIE, FIRST, SIGNS, mapOf } from '@/src/cities/signs.js';
 
 /** Into the game in a city, also before it opens for everybody. */
 export async function GET(_: Request, { params }: { params: Promise<{ city: string }> }) {

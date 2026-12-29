@@ -15,6 +15,8 @@ export const ACTIONS = [
   { id: 'horn', group: 'Οδήγηση', name: 'Κόρνα', keys: ['KeyH'] },
   { id: 'gearDown', group: 'Οδήγηση', name: 'Ταχύτητα κάτω', keys: ['Comma'] },
   { id: 'gearUp', group: 'Οδήγηση', name: 'Ταχύτητα πάνω', keys: ['Period'] },
+  { id: 'gears', group: 'Οδήγηση', name: 'Χειροκίνητες ταχύτητες', keys: [] },
+  { id: 'clutch', group: 'Οδήγηση', name: 'Συμπλέκτης', keys: [] },
   { id: 'lookLeft', group: 'Ματιές', name: 'Ματιά αριστερά', keys: ['KeyQ'] },
   { id: 'lookRight', group: 'Ματιές', name: 'Ματιά δεξιά', keys: ['KeyE'] },
   { id: 'lookBack', group: 'Ματιές', name: 'Ματιά πίσω', keys: ['KeyB'] },
@@ -25,6 +27,7 @@ export const ACTIONS = [
   { id: 'radioOff', group: 'Ραδιόφωνο', name: 'Κλείσιμο ραδιοφώνου', keys: ['Digit0', 'Numpad0'] },
   { id: 'airTalk', group: 'Ραδιόφωνο', name: 'Ασύρματος: μιλάτε', keys: ['KeyC'] },
   { id: 'airToggle', group: 'Ραδιόφωνο', name: 'Ασύρματος: ανοίγει και κλείνει', keys: ['KeyL'] },
+  { id: 'radioToggle', group: 'Ραδιόφωνο', name: 'Ραδιόφωνο: ανοίγει και κλείνει', keys: [] },
   { id: 'talk', group: 'Ταξί', name: 'Μιλάτε στον πελάτη', keys: ['Space'] },
   { id: 'repeat', group: 'Ταξί', name: 'Ξανά η διεύθυνση', keys: ['KeyR'] },
   { id: 'arrow', group: 'Ταξί', name: 'Βέλος προς τα εκεί', keys: ['KeyT'] },
@@ -33,6 +36,7 @@ export const ACTIONS = [
   { id: 'kick', group: 'Ταξί', name: 'Κατεβάζετε τον πελάτη', keys: ['KeyY'] },
   { id: 'send', group: 'Ταξί', name: 'Στέλνετε την απόδειξη', keys: ['KeyP'] },
   { id: 'visit', group: 'Ταξί', name: 'Αγγελία ή νέα', keys: ['KeyO'] },
+  { id: 'way', group: 'Ταξί', name: 'Πού είναι γκαράζ', keys: ['Digit4', 'Numpad4'] },
   { id: 'voices', group: 'Ταξί', name: 'Φωνές πελατών', keys: ['KeyK'] },
   { id: 'window', group: 'Άλλα', name: 'Παράθυρο', keys: ['KeyV'] },
   { id: 'smoke', group: 'Άλλα', name: 'Τσιγάρο', keys: ['KeyF'] },
@@ -40,6 +44,8 @@ export const ACTIONS = [
   { id: 'moutza', group: 'Άλλα', name: 'Μούντζα', keys: ['Digit5', 'Numpad5'] },
   { id: 'gps', group: 'Άλλα', name: 'GPS', keys: ['KeyG'] },
   { id: 'phone', group: 'Άλλα', name: 'Κινητό', keys: ['KeyI'] },
+  { id: 'lights', group: 'Άλλα', name: 'Φωτάκια: ανοίγουν και κλείνουν', keys: [] },
+  { id: 'autoSmoke', group: 'Άλλα', name: 'Αυτόματο άναμμα τσιγάρου', keys: [] },
   { id: 'fullscreen', group: 'Άλλα', name: 'Πλήρης οθόνη', keys: ['KeyU'] },
 ];
 

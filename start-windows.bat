@@ -14,9 +14,9 @@ if errorlevel 1 goto :nonode
 node -e "process.exit(parseInt(process.versions.node, 10) >= 24 ? 0 : 1)" >nul 2>nul
 if errorlevel 1 goto :oldnode
 
-if not exist "node_modules" (
+if not exist "node_modules\next\package.json" (
     echo Installing dependencies with npm ci...
-    call npm ci
+    call npm ci --no-audit --no-fund
     if errorlevel 1 goto :npmfail
 )
 
@@ -71,6 +71,14 @@ node tools\pieces.mjs all
 if errorlevel 1 goto :piecesfail
 
 :piecesok
+set "NEXT_TELEMETRY_DISABLED=1"
+node tools\build-check.mjs >nul 2>nul
+if not errorlevel 1 goto :buildok
+echo Building the web app for production. First run or after an update, this can take a few minutes...
+call npm run build
+if errorlevel 1 goto :buildfail
+
+:buildok
 if defined SOLO (
     echo No Postgres DATABASE_URL in .env.keys: starting in solo mode, without the city server.
 ) else (
@@ -79,7 +87,7 @@ if defined SOLO (
 )
 
 echo Starting web app on port 5180...
-start "Tarifas Web App" /D "%~dp0" cmd /k "npx next dev -H localhost -p 5180"
+start "Tarifas Web App" /D "%~dp0" cmd /k "node node_modules\next\dist\bin\next start -H localhost -p 5180"
 
 echo Waiting for the web app to listen on port 5180 ...
 node -e "const net=require('net');const trys=()=>new Promise(r=>{const s=net.connect(5180,'localhost');s.setTimeout(1500,()=>{s.destroy();r(false)});s.on('connect',()=>{s.destroy();r(true)});s.on('error',()=>r(false))});(async()=>{for(let i=0;i<90;i++){if(await trys())process.exit(0);await new Promise(r=>setTimeout(r,1000))}process.exit(1)})()"
@@ -126,5 +134,10 @@ exit /b 1
 
 :piecesfail
 echo Failed to generate map pieces. Check the error above.
+pause
+exit /b 1
+
+:buildfail
+echo Failed to build the web app. Check the error above.
 pause
 exit /b 1

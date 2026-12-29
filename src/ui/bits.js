@@ -39,6 +39,7 @@ const ROWS = [
   { ids: ['moutza'], text: 'Μούντζα', rest: true },
   { ids: ['radioOff'], before: '+ −', text: 'Ένταση του ραδιοφώνου, και κλείνει', rest: true },
   { ids: ['gps'], text: 'Σβήνει και ανοίγει το GPS', rest: true, gps: true },
+  { ids: ['way'], text: 'Πού είναι γκαράζ', rest: true },
   { ids: ['gearDown', 'gearUp'], text: 'Ταχύτητα κάτω, πάνω', rest: true, gears: true },
   { ids: ['airTalk'], text: 'Ασύρματος: μιλάτε στους άλλους', rest: true },
   { ids: ['airToggle'], text: 'Ασύρματος: ανοίγει και κλείνει', rest: true },
@@ -46,6 +47,7 @@ const ROWS = [
   { ids: ['voices'], text: 'Φωνές πελατών, ανοίγουν και κλείνουν', rest: true },
   { ids: ['send'], text: 'Στέλνετε την απόδειξη', rest: true },
   { ids: ['visit'], text: 'Αγγελία ή νέα', rest: true },
+  { ids: ['phone'], text: 'Κινητό', rest: true },
   { ids: ['fullscreen'], text: 'Πλήρης οθόνη', rest: true },
 ];
 const rowKeys = (row) => row.fixed ?? [row.before, ...row.ids.map((id) => keyLabel(id, { primary: true })), row.after].filter(Boolean).join(' ');

@@ -50,6 +50,12 @@ if [ ! -f public/pieces/first.json ] || [ ! -f public/thessaloniki/pieces/first.
   node tools/pieces.mjs all
 fi
 
+export NEXT_TELEMETRY_DISABLED=1
+if ! node tools/build-check.mjs; then
+  echo "Building the web app for production. First run or after an update, this can take a few minutes..."
+  npm run build
+fi
+
 if [ -z "$SOLO" ]; then
   echo "Starting Thessaloniki city server (port 5191)..."
   CITY_ID=thessaloniki npm run city &
@@ -71,4 +77,4 @@ fi
 ) &
 
 echo "Starting web app at $GAME_URL ..."
-npx next dev -H localhost -p 5180
+node node_modules/next/dist/bin/next start -H localhost -p 5180

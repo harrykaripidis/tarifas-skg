@@ -5,7 +5,7 @@ import { bind, resetAll } from '../game/hotkeys.js';
 import { Tariff } from '../game/tariff.js';
 import {
   APP_TITLES, PHONE_APPS, Phone, TARIFF_DOUBLE_LEGAL, TARIFF_HELP, TARIFF_SINGLE, TARIFF_WARN,
-  clockText, dateText, homeHtml, tariffHtml,
+  clockText, dateText, homeHtml, hourText, tariffHtml,
 } from './phone.js';
 
 /** A small DOM good enough for the phone and the two apps it mounts. */
@@ -154,7 +154,7 @@ const setup = (opts = {}) => {
   const service = opts.service ?? fakeService();
   const meter = opts.meter ?? fakeMeter('auto');
   const history = opts.history ?? fakeHistory(ENTRIES);
-  let hour = opts.hour ?? 14;
+  let hour = opts.hour ?? 14 + 5 / 60;
   let now = opts.now ?? new Date(2026, 11, 29, 14, 5);
   const events = { use: [], open: 0, close: 0 };
   const phone = new Phone(root, {
@@ -184,6 +184,10 @@ test('pure screen helpers show Greek status, tariff notes and the warning', () =
   assert.equal(APP_TITLES.tariff, 'Ταρίφα');
   assert.equal(clockText(new Date(2026, 0, 2, 9, 5)), '09:05');
   assert.equal(clockText('not a date'), '--:--');
+  assert.equal(hourText(14 + 5 / 60), '14:05');
+  assert.equal(hourText(2.5), '02:30');
+  assert.equal(hourText(-1), '23:00');
+  assert.equal(hourText('nope'), '--:--');
   assert.equal(dateText(new Date(2026, 11, 29, 14, 5)), 'Τρίτη 29 Δεκεμβρίου');
 
   const home = homeHtml({ hour: 14, date: 'Τρίτη 29 Δεκεμβρίου', serviceOn: true, request: null, mode: 'auto', rate: 1, unlawful: false });
@@ -235,7 +239,7 @@ test('constructor builds the launcher and hidden overlay with the home screen', 
   assert.equal(phone.backBtn.hidden, true);
   assert.equal(phone.closeBtn.getAttribute('aria-label'), 'Κλείσιμο κινητού');
   assert.equal(phone.homeBtn.getAttribute('aria-label'), 'Αρχική οθόνη');
-  assert.match(phone.screenEl.innerHTML, /class="phone-home"/);
+  assert.match(phone.screenEl.innerHTML, /class="phone-home-screen"/);
   for (const text of ['Ταξιλόγιο', 'Ιστορικό πελατών', 'ThessTarifas', 'Ειδοποιήσεις επιβατών', 'Ταρίφα', 'Μονή / Διπλή', 'Κλειστή']) {
     assert.ok(phone.screenEl.innerHTML.includes(text), text);
   }
@@ -344,16 +348,21 @@ test('home screen follows service, request and tariff state without rebuilding e
   phone.update();
   assert.match(phone.screenEl.innerHTML, /phone-app-status alert">Διπλή</);
 
-  // the status bar clock follows now() while open, at most when the minute changes
-  s.setNow(new Date(2026, 11, 29, 14, 6));
+  // the status bar clock follows the city hour while open, at most when the minute changes
+  s.setHour(14 + 6 / 60);
   phone.update();
   assert.equal(phone.clockEl.textContent, '14:06');
   phone.close();
-  s.setNow(new Date(2026, 11, 29, 14, 7));
+  s.setHour(14 + 7 / 60);
   phone.update();
   assert.equal(phone.clockEl.textContent, '14:06', 'a closed phone leaves the clock alone');
   phone.open();
   assert.equal(phone.clockEl.textContent, '14:07');
+  s.setNow(new Date(2026, 11, 29, 16, 10));
+  s.setHour(4 + 15 / 60);
+  phone.update();
+  assert.equal(phone.clockEl.textContent, '04:15', 'city time, not real wall time');
+  assert.ok(phone.screenEl.innerHTML.includes('Καληνύχτα'));
 });
 
 test('navigation: home to history, rows shown, live refresh, clear, back and cleanup', () => {
@@ -406,7 +415,7 @@ test('navigation: home to history, rows shown, live refresh, clear, back and cle
   assert.equal(phone.backBtn.hidden, true);
   assert.equal(phone.phone.getAttribute('data-screen'), 'home');
   assert.ok(!phone.screenEl.classList.contains('phone-history'));
-  assert.match(phone.screenEl.innerHTML, /class="phone-home"/);
+  assert.match(phone.screenEl.innerHTML, /class="phone-home-screen"/);
   assert.equal(phone.screenEl.listenerCount('click'), 1, 'history listener removed');
   assert.equal(phone.screenEl.listenerCount('focusout'), 0);
 

@@ -97,7 +97,7 @@ const SEATED = 15; // seconds with a passenger after which whoever stands at a t
 const SHORT = 60, HINT = 260; // metres past the circle round the destination where they still get out; metres from it at which they say how far it is
 const REST = 9, WALLET = 5; // seconds: the longest that a passenger goes on talking in a cab that has arrived, and that they wait for the verdict on a story
 const UNPAID = 'Ο πελάτης κατέβηκε χωρίς να πληρώσει', STARRED = ' και σας έβαλε ένα αστέρι';
-const CAUGHT_TARIFF = ['Διπλή ταρίφα μέρα μεσημέρι; Σταματήστε, κατεβαίνω!', 'Double fare in the middle of the day? Stop, I am getting out!'];
+const CAUGHT_TARIFF = ['Διπλή ταρίφα τέτοια ώρα; Σταματήστε, κατεβαίνω!', 'Double fare at this hour? Stop, I am getting out!'];
 const CAUGHT_TOAST = 'Σας έπιασε με παράνομη διπλή ταρίφα: κατεβαίνει χωρίς να πληρώσει και σας βάζει ένα αστέρι';
 const CLOSE = 150, ORDER = 60, AGAIN = 12; // metres from the destination within which whoever is told to get out pays; seconds until such a word is forgotten, and until a passenger who wants to get out says so again
 const PAPER = 8; // seconds that a receipt stays for whoever goes on standing there, once the next passenger may come
@@ -183,6 +183,13 @@ export class Fares {
     this.money = this.done = this.good = 0;
     this.stars = [];
     this.bound = null; // it was meant for a driver who knows more
+    if (this.thessHail) {
+      if (this.hail.includes(this.thessHail)) this.drop(this.thessHail);
+      this.thessHail = null;
+    }
+    this.thessSeen = null;
+    this.p = null;
+    this.thess?.cancel?.();
     this.talk.forget();
     this.rare.forget();
     bought.clear();
@@ -696,12 +703,15 @@ export class Fares {
     }
     if (!req) {
       this.thessSeen = null;
-      if (this.thessHail && this.thessHail !== this.p) {
+      if (this.thessHail) {
         if (this.hail.includes(this.thessHail)) this.drop(this.thessHail);
         this.thessHail = null;
       }
     } else if (!this.ride && this.state === 'free') {
-      if (this.thessHail && !this.hail.includes(this.thessHail)) this.thessHail = null;
+      if (this.thessHail && (this.thessHail.thess !== req.id || !this.hail.includes(this.thessHail))) {
+        this.drop(this.thessHail);
+        this.thessHail = null;
+      }
       if (!this.thessHail && Math.hypot(req.x - car.x, req.z - car.z) <= 260) {
         const p = (this.thessHail = this.thessPassenger(req));
         this.hail.push(p);
@@ -758,12 +768,16 @@ export class Fares {
       const [tx, tz] = [car.x - c * 0.75 - s * 1.35, car.z - s * 0.75 + c * 1.35];
       const p = this.p, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       void this.expect(p);
-      if (p.rank && rank?.fare !== p) return void (this.state = 'free'); // took too long, and now it is the next cab's turn
+      if (p.rank && rank?.fare !== p) return void ((this.state = 'free'), (this.p = null)); // took too long, and now it is the next cab's turn
       if (speed > 2.5) {
         p.stride = 0;
         if (this.nears(p)) return; // only wants to stop closer to them: they stand still until it has
-        // drove off: they stay on the pavement
-        if (!p.rank) this.hail.push(p); // or by the sign of the rank
+        // drove off: they stay on the pavement, unless their app request was already consumed
+        if (p.thess) {
+          if (this.thessHail === p) this.thessHail = null;
+          this.drop(p);
+        } else if (!p.rank) this.hail.push(p); // or by the sign of the rank
+        this.p = null;
         this.state = 'free';
         this.g.record.note('drove off', { metres: Math.round(d) });
         return;
@@ -870,6 +884,7 @@ export class Fares {
   /** was: the same ride, before the page was closed. */
   board(p, was) {
     const { car, sound, hud, people, weather } = this.g;
+    this.p = p;
     if (p.special) Object.assign(p, { name: SPECIAL.name, woman: false, old: false, tourist: false, voice: p.voice || 'stavros' });
     voiceFor(p, this.fresh);
     if (!p.name) p.name = p.guest ? GUESTS[p.guest]?.person?.name || randomName(p.woman, Math.random) : randomName(p.woman, Math.random);
@@ -997,9 +1012,12 @@ export class Fares {
       R.tariffRolled = true;
       if (meterTariff.caught(clock.hour)) R.catch = 5 + Math.random() * 9;
     }
-    if (R.catch != null && (R.catch -= dt) <= 0) {
-      R.catch = null;
-      if (!R.quits && R.left > R.dest.radius) this.quit(CAUGHT_TARIFF, 'put out', CAUGHT_TOAST, CAUGHT_TARIFF, true);
+    if (R.catch != null) {
+      if (!meterTariff.unlawful(clock.hour)) R.catch = null; // the driver switched back, or the night made it lawful
+      else if ((R.catch -= dt) <= 0) {
+        R.catch = null;
+        if (!R.quits && R.left > R.dest.radius) this.quit(CAUGHT_TARIFF, 'put out', CAUGHT_TOAST, CAUGHT_TARIFF, true);
+      }
     }
     // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
     if (!R.p.guest && !R.host && R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning && !this.refusal.step && !R.quits && !this.g.onair?.soon && !this.workshop.waits(R, d)) {
@@ -1428,6 +1446,7 @@ export class Fares {
     hud.stats(this);
     this.talk.leave();
     this.ride = null;
+    this.p = null;
     this.state = 'leaving';
   }
 }

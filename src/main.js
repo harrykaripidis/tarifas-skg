@@ -57,6 +57,7 @@ import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
 import * as hotkeys from './game/hotkeys.js';
 import { HINT } from './game/coffee.js';
+import { habit } from './game/habit.js';
 import { Garages, WAY } from './game/garages.js';
 import { Petrol } from './game/petrol.js';
 import { Licence } from './game/licence.js';
@@ -697,7 +698,7 @@ hud.options.switches = () => {
   const { extra } = licence;
   return [
     { name: 'Φωνές πελατών', act: 'voices', now: () => !sound.mute, turn: voices },
-    { name: 'Ραδιόφωνο', now: () => !!station?.st, turn: radioSwitch },
+    { name: 'Ραδιόφωνο', act: 'radioToggle', now: () => !!station?.st, turn: radioSwitch },
     { name: 'Ένταση ραδιοφώνου', key: '− +', least: 0, most: LOUDEST, there: () => !sound.fixedVolume, now: () => sound.volume, set: (v) => volume(0, v) },
     extra && (extra.on || fares.done) && { name: 'Ασύρματος', act: 'airToggle', now: () => extra.on, turn: () => (extra.turn(!extra.on), door.open && hud.card?.close(true)) }, // whoever has never had it on reads first who hears them, on the black screen
     extra?.knob,
@@ -714,7 +715,17 @@ hud.onVisit = () => onair.opened();
 hud.note.onclick = () => (tips.used('address'), fares.repeat());
 hud.onKick = () => fares.kick('button');
 const input = { gas: 0, brake: 0, steer: 0, hand: false }, handbrake = new Handbrake(), foot = new Pedal();
-const phone = (game.phone = new Phone(root, { hour: () => clock.hour, now: () => new Date(clock.now), onUse: (what) => record.use(what), onOpen: () => letGo() }));
+const phone = (game.phone = new Phone(root, {
+  hour: () => clock.hour,
+  now: () => new Date(clock.now),
+  canOpen: () => playing && !hud.card && !teleport?.open && !door.open && !shop.garaged,
+  onUse: (what) => record.use(what),
+  onOpen: () => {
+    letGo();
+    if (map.open) map.toggle(false);
+    if (gaze.free) setLook(false);
+  },
+}));
 let taught = false; // whether they have been told how one goes backwards with a steering wheel
 /** Pulls the handbrake or lets it go. It says so when it stays on, or whoever has only touched it would wonder why the brake does not go backwards. */
 const pull = () => handbrake.press(car.v, input.gas) && hud.toast('Χειρόφρενο. Λύνεται με το γκάζι', 3);
@@ -758,15 +769,15 @@ addEventListener('keydown', (e) => {
   if (hotkeys.capturing || typing(e)) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (teleport?.open) return; // the password field and the map have the keys
+  const act = hotkeys.actionOf(e.code, e.isTrusted === false); // a controller's own keys are always those that the game comes with
+  if (phone.isOpen) {
+    if (!e.repeat && (act === 'phone' || e.code === 'Escape')) e.preventDefault(), phone.close();
+    return;
+  }
   if (/^(Arrow|Space)/.test(e.code) && playing && !hud.card) e.preventDefault();
   const louder = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key]; // what is printed on it: these keys are not in the same place everywhere
   if (louder && playing) return volume(louder);
   if (e.repeat) return;
-  const act = hotkeys.actionOf(e.code, e.isTrusted === false); // a controller's own keys are always those that the game comes with
-  if (phone.isOpen) {
-    if (act === 'phone' || e.code === 'Escape') e.preventDefault(), phone.close();
-    return;
-  }
   press(act);
   if (e.code === 'Backquote' || e.key === '`') return void technical();
   if (e.key === '?' || e.code === 'Slash') return e.preventDefault(), hud.help(); // in Firefox this key opens the search in the page, and every key after it is written there
@@ -806,10 +817,15 @@ addEventListener('keydown', (e) => {
   }
   if (act === 'radioNext') nextStation();
   if (act === 'radioOff') silence(); // beside the minus
+  if (act === 'radioToggle') radioSwitch();
   if (act === 'window') toggleWindow();
   if (act === 'smoke') light();
   if (act === 'coffee') sip();
-  if (/^(Digit|Numpad)4$/.test(e.code)) hud.toast(WAY, 6);
+  if (act === 'way') hud.toast(WAY, 6);
+  if (act === 'lights') own.dim();
+  if (act === 'gears') hud.onGears?.((gears.hand.on = !gears.hand.on));
+  if (act === 'clutch') (gears.hand.clutch = !gears.hand.clutch), hud.onGears?.(gears.hand.on);
+  if (act === 'autoSmoke') (habit.on = !habit.on), hud.options.tell?.();
   if (act === 'moutza') moutza?.ask(); // one for each finger
   if (act === 'gps') pressGps();
   if (act === 'indicatorLeft' || act === 'indicatorRight') flash.press(act === 'indicatorLeft' ? -1 : 1, keys.has('indicatorLeft') && keys.has('indicatorRight')), flash.side === BOTH && record.use('hazard');
