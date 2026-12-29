@@ -4,6 +4,9 @@ import { ImageResponse } from 'next/og';
 import { CITIES } from '../src/cities/all.js';
 import { SIGNS } from '../src/cities/signs.js';
 import type { Slip } from './share';
+import { SITE } from './site';
+
+const HOST = new URL(SITE).host.replace(/^www\./, '');
 
 const font = (file: string) => readFileSync(`${process.cwd()}/lib/fonts/${file}.ttf`);
 let fonts: { name: string; data: Buffer; weight: 600 | 900 }[] | undefined;
@@ -69,13 +72,13 @@ export function picture(s: Slip, tall: boolean) {
       <Name s={s} size={128} />
       <Paper s={s} size={40} />
       <div style={{ display: 'flex', width: '100%' }}><Says s={s} size={84} /></div>
-      <div style={{ display: 'flex', width: '100%', fontWeight: 600, fontSize: 40, color: ink }}>www.tarifas.cab</div>
+      <div style={{ display: 'flex', width: '100%', fontWeight: 600, fontSize: 40, color: ink }}>{HOST}</div>
     </div>
   ) : (
     <div style={{ display: 'flex', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'space-between', padding: '0 58px 0 56px', background: `linear-gradient(100deg, ${cab} 69%, ${INK} 69.1%)`, fontFamily: TEXT, fontWeight: 600 }}>
       <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', width: 600, height: 520 }}>
         <Says s={s} size={62} />
-        <div style={{ display: 'flex', flexDirection: 'column' }}><Name s={s} size={80} /><div style={{ display: 'flex', fontSize: 27, color: ink, marginTop: 14 }}>www.tarifas.cab</div></div>
+        <div style={{ display: 'flex', flexDirection: 'column' }}><Name s={s} size={80} /><div style={{ display: 'flex', fontSize: 27, color: ink, marginTop: 14 }}>{HOST}</div></div>
       </div>
       <Paper s={s} size={27} />
     </div>

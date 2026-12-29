@@ -7,7 +7,7 @@ const PATHS = {
 export const signs = (...names) => names.map((n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`).join('');
 
 /** title: what the passenger called the story, if they called it anything. */
-export const caption = (title) => `${title ? `Σήμερα στο ταξί: «${title}».` : 'Σήμερα στο ταξί, με πελάτη.'}\ntarifas.cab @tarifas.cab #ταρίφας #αθήνα`;
+export const caption = (title) => `${title ? `Σήμερα στο ταξί: «${title}».` : 'Σήμερα στο ταξί, με πελάτη.'}\n${(globalThis.location?.host || 'tarifas-skg.vercel.app').replace(/^www\./, '')} #ταρίφας #θεσσαλονίκη`;
 
 /** Where a computer takes a film to. Instagram has no address for it: there one presses the plus on its first page. */
 export const UPLOAD = { tiktok: 'https://www.tiktok.com/upload', instagram: 'https://www.instagram.com/' };

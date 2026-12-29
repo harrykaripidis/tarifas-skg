@@ -15,13 +15,14 @@ async function theirs(asked: unknown) {
   const player = signed((await cookies()).get(PLAYER)?.value, 'player'), [all, been, likes] = await Promise.all([shown(undefined, IDS), player ? drove([player], IDS) : null, liked(player)]);
   return all.filter((u) => isFor({ ...u, at: +u.at! }, been?.get(player!), asked)).map((u) => ({ likes: 0, mine: false, ...likes.get(u.id), ...u }));
 }
-export default async function Page({ searchParams }: { searchParams: Promise<{ city?: string | string[] }> }) {
-  const { city } = await searchParams, all = (await maybeDb()) ? await theirs(city) : []; // at every visit
+export default async function Page({ searchParams }: { searchParams: Promise<{ city?: string | string[]; alone?: string | string[] }> }) {
+  const { city, alone } = await searchParams, all = (await maybeDb()) ? await theirs(city) : [], q = new URLSearchParams({ via: 'nea' }); // at every visit
+  if (alone !== undefined) q.set('alone', Array.isArray(alone) ? alone[0] : alone);
   return (
     <main>
       <h1>Τα νέα του παιχνιδιού</h1>
       <p>Τι άλλαξε στην πιάτσα, το πιο πρόσφατο πρώτο.</p>
-      <p><a className="go" href="/?via=nea">Παίξτε</a></p>
+      <p><a className="go" href={`/thessaloniki?${q}`}>Παίξτε</a></p>
       {all.map((u) => (
         <article key={u.id} id={u.id} className={u.pinned ? 'pinned' : undefined}>
           {u.pinned && <b>Καρφιτσωμένο</b>}

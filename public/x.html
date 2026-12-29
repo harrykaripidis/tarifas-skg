@@ -18,7 +18,7 @@
 <button id="six">6</button>
 <script>
   // app: which one they come from, so that the game counts them as out (src/ui/where.js)
-  const to = 'https://www.tarifas.cab/?app=Twitter', by = (id) => document.getElementById(id);
+  const to = location.origin + '/?app=Twitter', by = (id) => document.getElementById(id);
   by('one').href = 'x-safari-' + to;
   by('two').href = to;
   by('three').onclick = () => window.open('x-safari-' + to);

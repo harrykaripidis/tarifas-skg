@@ -4,25 +4,36 @@ import { Fragment } from 'react';
 import { opened } from '@/lib/cities';
 import { PLAIN } from '@/lib/passes';
 import { sells } from '@/lib/pay';
-import { shared } from '@/app/shared';
+import { SITE } from '@/lib/site';
+import { PICTURES, shared } from '@/app/shared';
 import { SIGNS } from '@/src/cities/signs.js';
 import { KEYS, MORE } from '@/src/ui/bits.js';
 import cabs from './cabs.avif';
 import rain from './rain.avif';
 
-export const metadata: Metadata = shared('Παιχνίδι με ταξί στη Θεσσαλονίκη: πώς παίζεται το Ταρίφας', 'Παίζεται και στο κινητό, σε iPhone και σε Android, στον browser και χωρίς εφαρμογή. Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Τι είναι και με ποια πλήκτρα.', '/odigos');
+export const metadata: Metadata = shared('Παιχνίδι με ταξί στη Θεσσαλονίκη: πώς παίζεται το Ταρίφας', 'Παίζεται και στο κινητό, σε iPhone και σε Android, στον browser και χωρίς εφαρμογή. Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Τι είναι και με ποια πλήκτρα.', '/odigos', PICTURES.thessaloniki);
 
 const FROM = (Math.min(...PLAIN.map((p) => p.cents)) / 100).toFixed(2).replace('.', ',');
+const HOST = SITE.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+/** A link of the fork, with ?via= for the counts and ?alone kept from this page. */
+const link = (path: string, alone: string | string[] | undefined, via?: string) => {
+  const q = new URLSearchParams();
+  if (via) q.set('via', via);
+  if (alone !== undefined) q.set('alone', Array.isArray(alone) ? alone[0] : alone);
+  const said = q.toString();
+  return path + (said ? `?${said}` : '');
+};
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ alone?: string | string[] }> }) {
   await connection(); // the keys may have come after the last build
-  const pay = sells(), more = await opened();
+  const { alone } = await searchParams, pay = sells(), play = link('/thessaloniki', alone, 'odigos');
+  const more = ['athens' as const, ...(await opened()).filter((id) => id !== 'thessaloniki')];
   return (
     <main>
       <h1>Παιχνίδι με ταξί, στην αληθινή Θεσσαλονίκη</h1>
       <p>Το Ταρίφας είναι ελληνικό παιχνίδι οδήγησης. Για την ακρίβεια, προσομοιωτής ταξί με πελάτες που μιλάνε. Ανοίγει στον browser, σε υπολογιστή και σε κινητό. Οδηγείτε στη Θεσσαλονίκη. Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Δεν κατεβάζετε τίποτα και δεν φτιάχνετε λογαριασμό.</p>
-      <p><a className="go" href="/?via=odigos">Παίξτε</a></p>
-      <img src={cabs.src} width={cabs.width} height={cabs.height} alt="Μέσα από ένα ταξί στο Ταρίφας: μπροστά τρία ακόμη κίτρινα ταξί, με τον αριθμό της άδειας στην οροφή" />
+      <p><a className="go" href={play}>Παίξτε</a></p>
+      <img src={cabs.src} width={cabs.width} height={cabs.height} alt="Μέσα από ένα ταξί στο Ταρίφας: μπροστά τρία ακόμη ταξί, με τον αριθμό της άδειας στην οροφή" />
       <h2>Μια κούρσα</h2>
       <ol>
         <li>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο. Σταματάτε κοντά του και μπαίνει.</li>
@@ -31,16 +42,16 @@ export default async function Page() {
         <li>Αν χαθείτε, ζητάτε βέλος και παίρνετε μισή κούρσα. Στην πρώτη είναι δωρεάν.</li>
       </ol>
       <h2>Η πόλη</h2>
-      <p>Είναι δέκα επί δέκα χιλιόμετρα γύρω από το Σύνταγμα, και τα νότια προάστια ως τη θάλασσα, από τον χάρτη του OpenStreetMap. Οι δρόμοι έχουν τα ονόματα, τους μονόδρομους και τα φανάρια τους. Έχει λεωφορεία, τρόλεϊ και τραμ, και λαϊκές και πορείες που κλείνουν τον δρόμο. Η μέρα κρατάει δέκα λεπτά και η νύχτα άλλα δέκα. Όταν βρέχει, βρέχει για όλους.</p>
-      <p>Τα άλλα κίτρινα ταξί τα οδηγούν παίκτες, την ίδια στιγμή με εσάς. Αν δείτε τρία στη σειρά στο ίδιο φανάρι, είναι όντως τρεις άνθρωποι που ψάχνουν την ίδια οδό.</p>
+      <p>Είναι η Θεσσαλονίκη από το Κορδελιό και τον Εύοσμο ως το Πανόραμα, ως το αεροδρόμιο, τη Νέα Ραιδεστό και τη Φιλοθέη, και νοτιοδυτικά ως την Περαία, τη Νέα Μηχανιώνα και το Καλοχώρι, από τον χάρτη του OpenStreetMap. Οι δρόμοι έχουν τα ονόματα, τους μονόδρομους και τα φανάρια τους. Έχει λεωφορεία και μετρό, και λαϊκές και πορείες που κλείνουν τον δρόμο. Η μέρα κρατάει δέκα λεπτά και η νύχτα άλλα δέκα. Όταν βρέχει, βρέχει για όλους.</p>
+      <p>Τα άλλα ταξί τα οδηγούν παίκτες, την ίδια στιγμή με εσάς. Αν δείτε τρία στη σειρά στο ίδιο φανάρι, είναι όντως τρεις άνθρωποι που ψάχνουν την ίδια οδό.</p>
       <p>Ό,τι αλλάζει στην πόλη το γράφουμε στα <a href="/nea">νέα του παιχνιδιού</a>.</p>
-      <img src={rain.src} width={rain.width} height={rain.height} loading="lazy" alt="Βράδυ με βροχή στο Κολωνάκι, μέσα από το παρμπρίζ του ταξί" />
-      <h2>Πάει και Πειραιά;</h2>
-      <p>Πάει. Και Φάληρο, και Ελληνικό, και Γλυφάδα. Ως τη Γλυφάδα είναι δεκαπέντε χιλιόμετρα από το Σύνταγμα, και GPS δεν έχει ούτε στην παραλία.</p>
+      <img src={rain.src} width={rain.width} height={rain.height} loading="lazy" alt="Βράδυ με βροχή στη Θεσσαλονίκη, μέσα από το παρμπρίζ του ταξί" />
+      <h2>Πάει και αεροδρόμιο;</h2>
+      <p>Πάει. Και αεροδρόμιο, και Νέα Ραιδεστός, και Καλοχώρι, και Περαία, και Νέα Μηχανιώνα. Ως τη Νέα Μηχανιώνα είναι πάνω από τριάντα χιλιόμετρα από το κέντρο, και GPS δεν έχει ούτε στην παραλία.</p>
       {more.map((id) => (
         <Fragment key={id}>
           <h2>Έχει και {SIGNS[id].is};</h2>
-          <p>Έχει. Στην αρχική σελίδα ακολουθείτε την πινακίδα, ή πάτε κατευθείαν στο <a href={SIGNS[id].path}>tarifas-skg.vercel.app{SIGNS[id].path}</a>. Τα λεφτά, τα αστέρια και το πάσο σας είναι ίδια σε όλες τις πόλεις. Τους δρόμους τους μαθαίνετε από την αρχή.</p>
+          <p>Έχει. Στην αρχική σελίδα ακολουθείτε την πινακίδα, ή πάτε κατευθείαν στο <a href={link(SIGNS[id].path, alone)}>{HOST}{SIGNS[id].path === '/' ? '' : SIGNS[id].path}</a>. Τα λεφτά, τα αστέρια και το πάσο σας είναι ίδια σε όλες τις πόλεις. Τους δρόμους τους μαθαίνετε από την αρχή.</p>
         </Fragment>
       ))}
       <h2>Η κουβέντα</h2>
@@ -52,7 +63,7 @@ export default async function Page() {
       <h2>Πρέπει να ξέρω τη Θεσσαλονίκη;</h2>
       <p>Όχι. Στην πρώτη κούρσα ένα βέλος σάς δείχνει προς τα πού, και τους δρόμους τους μαθαίνετε χαμένοι.</p>
       <h2>Πώς το ξαναβρίσκω;</h2>
-      <p>Γράφετε tarifas-skg.vercel.app, με λατινικά. Στο κινητό μπαίνει και στην αρχική οθόνη, από το μενού του browser.</p>
+      <p>Γράφετε {HOST}, με λατινικά. Στο κινητό μπαίνει και στην αρχική οθόνη, από το μενού του browser.</p>
       <h2>Με ποια πλήκτρα παίζεται;</h2>
       <p>Στο κινητό με τα κουμπιά της οθόνης. Στον υπολογιστή με αυτά:</p>
       <ul className="keys">{[...KEYS, ...MORE, ['Esc', 'Μενού: γραφικά, πλήρης οθόνη, φωνές']].map(([key, does]) => <li key={key}><kbd>{key}</kbd> {does}</li>)}</ul>
@@ -60,7 +71,7 @@ export default async function Page() {
       <p>Ναι, με αυτά του Xbox και του PlayStation και με όσα δουλεύουν όπως εκείνα, σε υπολογιστή και σε κινητό. Το συνδέετε και πατάτε ένα κουμπί του. Γκάζι και φρένο είναι οι δύο σκανδάλες, τιμόνι ο αριστερός μοχλός, και ο δεξιός για να κοιτάτε γύρω. Τα υπόλοιπα τα δείχνει στο παιχνίδι το κουμπί Menu, στο PlayStation το Options.</p>
       <h2>Τι θα πει «ταρίφας»;</h2>
       <p>Ο ταξιτζής, στην αργκό. Από την ταρίφα, που είναι η τιμή που γράφει το ταξίμετρο. Πόσο είναι σήμερα το λέμε εδώ: <a href="/tarifes">ταρίφες ταξί στη Θεσσαλονίκη</a>.</p>
-      <p><a className="go" href="/?via=odigos">Ξεκινήστε τη βάρδια</a></p>
+      <p><a className="go" href={play}>Ξεκινήστε τη βάρδια</a></p>
     </main>
   );
 }

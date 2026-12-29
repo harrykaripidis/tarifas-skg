@@ -6,6 +6,8 @@ import { PAPER, Route } from './route.js';
 
 const TEXT = 'Commissioner, "Helvetica Neue", Arial, sans-serif', PRINT = GAME + 'ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace';
 const INK = '#1b1a17', CAB = '#f2b008', BLUE = '#123f94', SHADE = 'rgba(18,18,22,.78)';
+/** The address shown on the film: wherever the game is played, or the fork's own home when there is no location. */
+const host = () => (globalThis.location?.host || 'tarifas-skg.vercel.app').replace(/^www\./, '');
 
 /** The letters of the game have to be there before anything is written with them. */
 export const letters = () => Promise.all([['400 126px Oi', 'Ταρίφας'], ['900 62px Commissioner', 'Ωa'], ['700 42px Commissioner', 'Ωa'], ['500 32px Commissioner', 'Ωa'], ['400 31px "Game euro"', '€']].map(([font, of]) => document.fonts.load(font, of).catch(() => {})));
@@ -21,8 +23,8 @@ function wrap(g, text, most) {
 
 export class Paint {
   constructor([w, h], paper) {
-    Object.assign(this, { w, h, k: w / 1080, words: new Map() });
-    this.plate = this.sheet(500, 110, (g) => this.sign(g, 'tarifas.cab', 250, 0, 42, [28, 34], 7));
+    Object.assign(this, { w, h, k: w / 1080, host: host(), words: new Map() });
+    this.plate = this.sheet(500, 110, (g) => this.sign(g, this.host, 250, 0, 42, [28, 34], 7, 500));
     this.paper = this.receipt(paper);
     this.card = this.sheet(1080, 1920, (g) => this.last(g));
   }
@@ -44,9 +46,12 @@ export class Paint {
   put(g, sheet, x, y) {
     g.drawImage(sheet, Math.round(x * this.k), Math.round(y * this.k));
   }
-  /** A blue street sign, its middle at x. */
-  sign(g, text, x, y, size, [px, py], rim) {
-    g.font = `700 ${size}px ${TEXT}`;
+  /** A blue street sign, its middle at x. most: how wide it may be before its letters are made smaller. */
+  sign(g, text, x, y, size, [px, py], rim, most = Infinity) {
+    const set = () => (g.font = `700 ${size}px ${TEXT}`);
+    set();
+    const wide = g.measureText(text).width;
+    if (wide + 2 * px > most) (size *= (most - 2 * px) / wide), set();
     const w = g.measureText(text).width + 2 * px, h = size * 0.74 + 2 * py - size * 0.3;
     g.fillStyle = BLUE;
     g.beginPath(), g.roundRect(x - w / 2, y, w, h, 6), g.fill();
@@ -117,7 +122,7 @@ export class Paint {
     g.fillRect(0, 0, 1080, 1920);
     g.fillStyle = INK, (g.textAlign = 'center'), (g.font = '400 126px Oi');
     g.fillText('Ταρίφας', 540, 845);
-    this.sign(g, 'tarifas.cab', 540, 945, 74, [64, 58], 12);
+    this.sign(g, this.host, 540, 945, 74, [64, 58], 12, 940);
     g.fillStyle = INK, (g.font = `600 44px ${TEXT}`);
     g.fillText('Παίζεται στον browser.', 540, 1225), g.fillText('Μιλάτε με το μικρόφωνό σας.', 540, 1284);
   }
