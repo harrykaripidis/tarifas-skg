@@ -8,7 +8,7 @@ globalThis.localStorage = {
   setItem: (k, v) => void initial.set(k, String(v)),
   removeItem: (k) => void initial.delete(k),
 };
-const { STORE, FIRST_WAIT, WAIT, EXPIRE, RANGE, ThessTarifas, thess } = await import('./thess.js');
+const { STORE, FIRST_WAIT, WAIT, EXPIRE, RANGE, MAX_REQUESTS, ThessTarifas, thess } = await import('./thess.js');
 const { randomName } = await import('./passengers.js');
 
 /** An in-memory localStorage. */
@@ -60,9 +60,12 @@ test('exports the contract and starts off', () => {
   assert.deepEqual(WAIT, [22, 38]);
   assert.equal(EXPIRE, 90);
   assert.deepEqual(RANGE, [220, 650]);
+  assert.equal(MAX_REQUESTS, 3);
   const t = make();
   assert.equal(t.on, false);
   assert.equal(t.request, null);
+  assert.equal(t.active, null);
+  assert.deepEqual(t.offers, []);
   assert.equal(t.wait, FIRST_WAIT);
   assert.equal(t.revision, 0);
   assert.ok(thess instanceof ThessTarifas);
@@ -102,6 +105,7 @@ test('toggle and set persist; a new instance loads the switch', () => {
   assert.equal(busy.set(false), false);
   assert.equal(busy.on, false);
   assert.equal(busy.request, null);
+  assert.deepEqual(busy.offers, []);
   assert.equal(busy.revision, rev + 1);
   assert.equal(store2.data.get(STORE), '0');
   assert.equal(busy.update(1000, world()), null);
@@ -194,10 +198,12 @@ test('after FIRST_WAIT a valid pickup request arrives once', () => {
   assert.equal(t.wait, 0.5);
   const req = t.update(0.5, world(nav));
   assert.ok(req);
-  assert.equal(t.request, req);
+  assert.deepEqual(t.offers, [req]);
+  assert.equal(t.active, null);
+  assert.equal(t.request, null);
   assert.equal(t.on, true);
   assert.equal(t.revision, 2);
-  assert.equal(t.wait, 0);
+  assert.ok(t.wait >= WAIT[0] && t.wait <= WAIT[1]);
   assert.equal(req.id, 'thess-1');
   assert.equal(req.street, 'Εγνατία');
   assert.equal(req.streetId, 'egnatia');
@@ -211,10 +217,11 @@ test('after FIRST_WAIT a valid pickup request arrives once', () => {
   assert.ok(d >= RANGE[0] && d <= RANGE[1], `distance ${d}`);
   assert.deepEqual(queries[0], [CAR.x + RANGE[0], CAR.z, 80]);
 
-  // no second request while one is active
+  // pending requests count down, and the wait after the first is not eaten by the same step
   const same = t.update(1, world(nav));
   assert.equal(same, req);
   assert.equal(same.remaining, EXPIRE - 1);
+  assert.equal(t.offers.length, 1);
   assert.equal(t.revision, 2);
 });
 
@@ -351,14 +358,16 @@ test('when no pickup is found update retries later without crashing', () => {
   assert.equal(b.wait, 5);
 });
 
-test('a request expires after EXPIRE and the next one comes after WAIT', () => {
+test('a request expires after EXPIRE, frees its slot, and the next one comes after WAIT', () => {
   const t = make(() => 0);
   const req = arrive(t);
   assert.ok(req);
+  t.wait = 1000; // no new offer while this one counts down
   assert.equal(t.update(EXPIRE - 0.5, world()), req);
   assert.equal(req.remaining, 0.5);
   assert.equal(t.update(0.5, world()), null);
   assert.equal(t.request, null);
+  assert.deepEqual(t.offers, []);
   assert.equal(t.wait, WAIT[0]);
   assert.equal(t.revision, 3);
 
@@ -369,17 +378,60 @@ test('a request expires after EXPIRE and the next one comes after WAIT', () => {
   assert.equal(t.revision, 4);
 });
 
-test('picked and cancel clear the request and reschedule in WAIT', () => {
+test('accept and reject: one active request, pending list up to MAX_REQUESTS, cancel keeps the others', () => {
+  const t = make(() => 0);
+  t.set(true);
+  const first = t.update(FIRST_WAIT, world());
+  assert.deepEqual(t.offers, [first]);
+  assert.equal(t.active, null);
+  assert.equal(t.request, null);
+  assert.equal(t.revision, 2);
+  assert.equal(t.accept('nope'), null);
+  assert.equal(t.reject('nope'), null);
+
+  t.update(t.wait, world());
+  assert.equal(t.offers.length, 2);
+  assert.equal(t.offers[1].id, 'thess-2');
+  t.update(t.wait, world());
+  assert.equal(t.offers.length, MAX_REQUESTS);
+  assert.equal(t.offers[2].id, 'thess-3');
+  t.update(WAIT[0] + 5, world());
+  assert.equal(t.offers.length, MAX_REQUESTS, 'the list never grows past its limit');
+
+  const chosen = t.offers[1], rev = t.revision;
+  assert.equal(t.accept(chosen.id), chosen);
+  assert.equal(t.active, chosen);
+  assert.equal(t.request, chosen);
+  assert.equal(chosen.remaining, null);
+  assert.equal(t.offers.length, 2);
+  assert.equal(t.revision, rev + 1);
+  assert.equal(t.accept(t.offers[0].id), null, 'only one active request at a time');
+  const dropped = t.offers[0];
+  assert.equal(t.reject(dropped.id), dropped);
+  assert.equal(t.offers.length, 1);
+  assert.equal(t.revision, rev + 2);
+  assert.equal(t.reject(dropped.id), null);
+  assert.equal(t.cancel(), chosen);
+  assert.equal(t.active, null);
+  assert.equal(t.offers.length, 1, 'a pending request stays after cancelling the active one');
+  assert.ok(t.wait >= WAIT[0] && t.wait <= WAIT[1]);
+  assert.equal(t.cancel(), null);
+  assert.equal(t.picked(), null);
+});
+
+test('picked and cancel clear the active request and reschedule in WAIT', () => {
   const waits = new Set();
   for (let seed = 1; seed <= 20; seed++) {
     const t = make(seeded(seed));
     const req = arrive(t);
     assert.ok(req);
+    assert.equal(t.accept(req.id), req);
     const rev = t.revision;
 
     const old = t.picked();
     assert.equal(old, req);
     assert.equal(t.request, null);
+    assert.equal(t.active, null);
     assert.equal(t.on, true);
     assert.equal(t.revision, rev + 1);
     assert.ok(t.wait >= WAIT[0] && t.wait <= WAIT[1], `wait ${t.wait}`);
@@ -397,6 +449,7 @@ test('picked and cancel clear the request and reschedule in WAIT', () => {
     assert.ok(next);
     assert.equal(next.id, 'thess-2');
     assert.equal(t.revision, rev + 2);
+    assert.equal(t.accept(next.id), next);
 
     const before = t.revision;
     assert.equal(t.cancel(), next);
@@ -433,6 +486,7 @@ test('riding clears an active request and restarts FIRST_WAIT after the ride', (
   assert.equal(next.id, 'thess-2');
 
   // riding during a wait also resets it to FIRST_WAIT, without a revision bump
+  t.accept(next.id);
   t.picked();
   t.update(10, world());
   assert.equal(t.wait, WAIT[0] - 10);
@@ -452,11 +506,13 @@ test('large dt never stacks requests or eats timers', () => {
   assert.equal(first.id, 'thess-1');
   assert.equal(first.remaining, EXPIRE);
   assert.equal(t.revision, 2);
-  assert.equal(t.request, first);
+  assert.deepEqual(t.offers, [first]);
+  assert.equal(t.request, null);
 
   // the next huge step expires it and does not also produce a new one
   assert.equal(t.update(10000, world()), null);
   assert.equal(t.request, null);
+  assert.deepEqual(t.offers, []);
   assert.equal(t.wait, WAIT[0]);
   assert.equal(t.revision, 3);
 
@@ -518,12 +574,14 @@ test('rng drives pickup position, gender, name, side and ids deterministically',
   try {
     const z = make(() => 0);
     assert.equal(arrive(z)?.id, 'thess-1');
+    z.accept('thess-1');
     z.picked();
     z.update(z.wait, world());
-    assert.equal(z.request?.id, 'thess-2');
+    assert.equal(z.update(FIRST_WAIT, world())?.id, 'thess-2');
+    z.accept('thess-2');
     z.cancel();
     z.update(z.wait, world());
-    assert.equal(z.request?.id, 'thess-3');
+    assert.equal(z.update(FIRST_WAIT, world())?.id, 'thess-3');
   } finally {
     Math.random = real;
   }

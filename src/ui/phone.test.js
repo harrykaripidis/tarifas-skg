@@ -515,6 +515,67 @@ test('ThessTarifas app: toggle, request countdown refresh, cancel and request ar
   assert.match(phone.screenEl.innerHTML, /<b>20<\/b> δευτ\./);
 });
 
+test('ThessTarifas offers list: accepts or rejects a request, shows the active pickup, and the badge counts pending offers', () => {
+  const service = {
+    on: true,
+    active: null,
+    offers: [
+      { id: 'thess-1', name: 'Μαρία', street: 'Εγνατία 12', remaining: 30, dest: { el: 'στη Βουλή', px: 1, pz: 2 } },
+      { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή 4', remaining: 40 },
+    ],
+    set(next) { this.on = !!next; return this.on; },
+    accept(id) {
+      if (this.active) return null;
+      const i = this.offers.findIndex((r) => r.id === id);
+      if (i < 0) return null;
+      this.active = this.offers.splice(i, 1)[0];
+      return this.active;
+    },
+    reject(id) {
+      const i = this.offers.findIndex((r) => r.id === id);
+      return i < 0 ? null : this.offers.splice(i, 1)[0];
+    },
+    cancel() { const old = this.active; this.active = null; return old; },
+    update() {},
+  };
+  const root = new FakeElement('div'), uses = [];
+  const phone = new Phone(root, { thess: service, tariff: fakeMeter('auto'), history: fakeHistory([]), hour: () => 14, now: () => new Date(2026, 11, 29, 14, 5), onUse: (what) => uses.push(what) });
+  phone.open();
+  clickApp(phone, 'thess');
+  assert.ok(phone.screenEl.innerHTML.includes('Αιτήματα πελατών'));
+  assert.ok(phone.screenEl.innerHTML.includes('Μαρία') && phone.screenEl.innerHTML.includes('Νίκος'));
+  assert.match(phone.screenEl.innerHTML, /data-id="thess-1"/);
+  assert.equal(phone.launchBadge.hidden, false);
+
+  phone.screenEl.fire('click', { target: { className: 'accept', dataset: { id: 'thess-1' } } });
+  assert.equal(service.active?.id, 'thess-1');
+  assert.deepEqual(service.offers.map((r) => r.id), ['thess-2']);
+  assert.ok(uses.includes('phone thess accept'));
+  assert.match(phone.screenEl.innerHTML, /<article class="request on" data-id="thess-1"/);
+  assert.match(phone.screenEl.innerHTML, /data-id="thess-2" disabled/);
+
+  phone.screenEl.fire('click', { target: { className: 'reject', dataset: { id: 'thess-2' } } });
+  assert.deepEqual(service.offers, []);
+  assert.ok(uses.includes('phone thess reject'));
+  assert.ok(!phone.screenEl.innerHTML.includes('Νίκος'));
+
+  phone.screenEl.fire('click', { target: { className: 'cancel' } });
+  assert.equal(service.active, null);
+  assert.ok(uses.includes('phone thess cancel'));
+  assert.ok(phone.screenEl.innerHTML.includes('Αναμονή για νέο επιβάτη'));
+  assert.equal(phone.launchBadge.hidden, true);
+
+  // a pending offer while closed puts the badge up and the home tile says how many
+  service.offers = [{ id: 'thess-3', name: 'Άννα', street: 'Εγνατία', remaining: 12 }];
+  phone.close();
+  phone.update();
+  assert.equal(phone.launchBadge.hidden, false);
+  assert.match(phone.launchLive.textContent, /αιτήματα/);
+  phone.open();
+  assert.ok(phone.screenEl.innerHTML.includes('1 αίτημα'));
+  phone.destroy();
+});
+
 test('tariff app: current rate, mode buttons, warnings, legal night note and hour changes', () => {
   const s = setup();
   const { phone, meter, events } = s;

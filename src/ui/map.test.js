@@ -118,6 +118,30 @@ test('the map opens with the side streets of the part on it, and a whole village
   assert.ok(strokes <= 4, `150 side streets go in 3 paths (got ${strokes} strokes with the boundary)`);
   assert.ok(!side(draw(SMALL)).length, 'below the threshold the paper keeps only the avenues and the main streets');
 });
+test('pending ThessTarifas pickup pins are printed on the paper map, and the map fits them with the cab', () => {
+  const { under, over } = map({ car: { x: 140, z: 70, h: 0 }, thessOffers: [{ x: 160, z: 80, el: 'Μαρία' }, { x: 120, z: 60, el: 'Νίκος' }] });
+  assert.ok(said(under, 'Μαρία'));
+  assert.ok(said(under, 'Νίκος'));
+  assert.ok(under.some(([k, x, y, r]) => k === 'arc' && x === 430 && y === 289 && r === 7.5), 'a pickup pin stands at the customer',);
+  assert.ok(!said(over, 'Μαρία'));
+  const m = map({ car: { x: 140, z: 70, h: 0 } }).m;
+  m.open = false;
+  m.thess(null, [{ x: 160, z: 80, el: 'Μαρία' }]);
+  assert.deepEqual(m.thessOffers, [{ x: 160, z: 80, el: 'Μαρία' }]);
+  assert.equal(m.thessTo, null);
+  assert.equal(m.view, null);
+  m.view = { x: 1, z: 2, k: 0.5 };
+  m.thess(null, [{ x: 160, z: 80, el: 'Μαρία' }]);
+  assert.deepEqual(m.view, { x: 1, z: 2, k: 0.5 }, 'the same pins do not reset the view');
+  m.thess({ x: 200, z: 100, el: 'Προορισμός' }, [{ x: 160, z: 80, el: 'Μαρία' }]);
+  assert.equal(m.thessTo.x, 200);
+  assert.equal(m.thessOffers.length, 1);
+  const view = m.both();
+  assert.ok(Number.isFinite(view.k) && view.k > 0 && view.k <= 0.7);
+  m.ride(null, { x: 300, z: 100 });
+  assert.deepEqual(m.thessOffers, []);
+  assert.equal(m.thessTo, null);
+});
 test('a ThessTarifas request pin is printed on the paper map, and cleared when cancelled or a ride starts', () => {
   const { m, under, over } = map({ car: { x: 140, z: 70, h: 0 }, thessTo: { x: 200, z: 100, el: 'Προορισμός' } });
   assert.ok(said(under, 'Προορισμός'), 'the pin label is baked into the paper');

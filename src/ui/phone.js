@@ -35,6 +35,11 @@ const pad2 = (n) => String(n).padStart(2, '0');
 
 const realHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 const realNow = () => new Date();
+const offersOf = (service) => {
+  const value = typeof service?.offers === 'function' ? service.offers() : service?.offers;
+  return Array.isArray(value) ? value.filter((r) => r && typeof r === 'object') : [];
+};
+const activeOf = (service) => (service?.active !== undefined ? service.active : service?.request ?? null);
 
 /** HH:MM for a city clock hour (may have a fraction for minutes), as on the dashboard. Bad numbers become --:--. */
 export function hourText(hour = 0) {
@@ -75,8 +80,9 @@ export function homeHtml(view = {}) {
   const date = typeof v.date === 'string' ? v.date : '';
   const serviceOn = !!v.serviceOn;
   const request = v.request && typeof v.request === 'object' ? v.request : null;
-  const thessText = request ? 'Ενεργό αίτημα' : serviceOn ? 'Ενεργή' : 'Κλειστή';
-  const thessClass = request ? 'alert' : serviceOn ? 'on' : 'off';
+  const offers = Number.isFinite(Number(v.offerCount)) ? Math.max(0, Math.floor(Number(v.offerCount))) : 0;
+  const thessText = request ? 'Ενεργό αίτημα' : offers > 0 ? (offers === 1 ? '1 αίτημα' : `${offers} αιτήματα`) : serviceOn ? 'Ενεργή' : 'Κλειστή';
+  const thessClass = request || offers > 0 ? 'alert' : serviceOn ? 'on' : 'off';
   const rate = Number(v.rate) === 2 ? 2 : 1;
   const rateText = rate === 2 ? 'Διπλή' : 'Μονή';
   const rateClass = v.unlawful ? 'alert' : rate === 2 ? 'double' : 'single';
@@ -461,16 +467,15 @@ export class Phone {
   }
 
   syncBadge() {
-    const raw = this.service?.request;
-    const request = raw && typeof raw === 'object' ? raw : null;
-    const active = !!request;
-    const id = active ? String(request.id ?? '') : '';
+    const activeReq = activeOf(this.service), offers = offersOf(this.service);
+    const active = !!activeReq || offers.length > 0;
+    const id = activeReq ? `a:${activeReq.id ?? ''}` : `o:${offers.map((r) => r.id ?? '').join(',')}`;
     if (active === this.badgeActive && id === this.badgeId) return;
     this.badgeActive = active;
     this.badgeId = id;
     this.launchBadge.hidden = !active;
     this.launcher.classList?.toggle?.('has-request', active);
-    this.launchLive.textContent = active ? 'Νέο αίτημα επιβάτη' : '';
+    this.launchLive.textContent = active ? (activeReq ? 'Νέο αίτημα επιβάτη' : 'Νέα αιτήματα επιβατών') : '';
   }
 
   homeSnapshot() {
@@ -480,11 +485,12 @@ export class Phone {
     const rate = this.tariff.rate(hour) === 2 ? 2 : 1;
     const unlawful = !!this.tariff.unlawful(hour);
     const serviceOn = !!this.service.on;
-    const raw = this.service.request;
+    const raw = activeOf(this.service);
     const request = raw && typeof raw === 'object' ? raw : null;
-    const reqKey = request ? `${request.id ?? ''}~${request.name ?? ''}` : '';
+    const offers = offersOf(this.service);
+    const reqKey = request ? `${request.id ?? ''}~${request.name ?? ''}` : `offers:${offers.map((r) => r.id ?? '').join(',')}`;
     const sig = `${hour}|${date}|${mode}|${rate}|${unlawful ? 1 : 0}|${serviceOn ? 1 : 0}|${reqKey}`;
-    return { sig, view: { hour, date, serviceOn, request, mode, rate, unlawful } };
+    return { sig, view: { hour, date, serviceOn, request, offerCount: offers.length, mode, rate, unlawful } };
   }
 
   syncHome(force = false) {
@@ -512,13 +518,18 @@ export class Phone {
 
   thessSignature() {
     const on = !!this.service?.on;
-    const raw = this.service?.request;
-    const req = raw && typeof raw === 'object' ? raw : null;
-    if (!on || !req) return `${on ? 1 : 0}|`;
-    const remaining = Number(req.remaining);
-    const left = Number.isFinite(remaining) && remaining > 0 ? Math.floor(remaining) : 0;
-    const dest = req.dest && typeof req.dest === 'object' ? req.dest : null;
-    return `1|${req.id ?? ''}|${req.name ?? ''}|${req.street ?? ''}|${left}|${dest?.el ?? ''}|${dest?.px ?? ''}|${dest?.pz ?? ''}`;
+    if (!on) return '0|';
+    const active = activeOf(this.service), offers = offersOf(this.service);
+    const left = (r) => {
+      const n = Number(r?.remaining);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    };
+    const dest = (r) => {
+      const d = r?.dest && typeof r.dest === 'object' ? r.dest : null;
+      return `${d?.el ?? ''}~${d?.px ?? ''}~${d?.pz ?? ''}`;
+    };
+    const one = (r) => `${r?.id ?? ''}|${r?.name ?? ''}|${r?.street ?? ''}|${left(r)}|${dest(r)}`;
+    return `1|${active ? `A:${one(active)}` : 'A:'}|${offers.map((r) => `O:${one(r)}`).join(';')}`;
   }
 
   syncThess() {
@@ -585,18 +596,34 @@ export class Phone {
     this.screenEl.innerHTML = '';
     this.thessSig = this.thessSignature();
     this.thessView = thessApp(this.screenEl, {
-      state: () => ({ enabled: !!this.service?.on, request: this.service?.request ?? null }),
+      state: () => ({ enabled: !!this.service?.on, active: activeOf(this.service), offers: offersOf(this.service) }),
       onToggle: (next) => {
         const value = next ?? !this.service?.on;
         this.service?.set?.(value);
         invoke(this.onUse, 'phone thess');
         this.thessSig = this.thessSignature();
+        this.homeSig = '';
+        this.syncBadge();
+      },
+      onAccept: (id) => {
+        this.service?.accept?.(id);
+        invoke(this.onUse, 'phone thess accept');
+        this.thessSig = this.thessSignature();
+        this.homeSig = '';
+        this.syncBadge();
+      },
+      onReject: (id) => {
+        this.service?.reject?.(id);
+        invoke(this.onUse, 'phone thess reject');
+        this.thessSig = this.thessSignature();
+        this.homeSig = '';
         this.syncBadge();
       },
       onDismiss: () => {
         this.service?.cancel?.();
         invoke(this.onUse, 'phone thess cancel');
         this.thessSig = this.thessSignature();
+        this.homeSig = '';
         this.syncBadge();
       },
     });

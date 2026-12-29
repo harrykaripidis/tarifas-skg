@@ -22,7 +22,7 @@ function cab({ done = 5, met = [] } = {}) {
     t: 100, state: 'free', stopFor: 0, freeAt: 90, hush: 0, queue: [], heard: [], stars: [], money: 10, done, good: 0, shift: 1, empty: 0, signFor: 0, outside: 0, lately: [], asking: null, hail: [], known: [['στο Σύνταγμα', 'Syntagma', 0, 0]], stuck: () => false,
     ways: { plan: () => null }, detour: { update: none }, tape: new Tape(), save: none, guide: none, startTalk: () => said.push('small talk'),
     g: {
-      car, nav, people: { setRider: none, send: none, enter: none, path: () => null, walkers: [], actors: [] }, touch: false, first: { on: false }, map: { ride: none, pins: [], thess(mark) { this.pins.push(mark); } }, clock: { hour: 12, now: 0 }, weather: { rain: 0 }, cabin: { drawMeter: none },
+      car, nav, people: { setRider: none, send: none, enter: none, path: () => null, walkers: [], actors: [] }, touch: false, first: { on: false }, map: { ride: none, pins: [], offers: [], thess(mark, offers) { this.pins.push(mark); this.offers = offers; } }, clock: { hour: 12, now: 0 }, weather: { rain: 0 }, cabin: { drawMeter: none },
       sound: { cash: () => said.push('cash'), meter: none, door: none, hushNow: none, preload: none, left: 0, recorded: () => true, say(text) { said.push(text); return 2; } },
       hud: { prompt: (s) => s && said.push(s), toast: (s) => toasts.push(s), receipt: (r) => r && (f.paper = r), job: none, stats: none, choices: none, runs: none, subtitle: none, promise: none, thirst: none, rider: (name, special) => riders.push([name, !!special]) },
       record: { note: (n, m) => notes.push([n, m]), board: (R) => { R.from = { t: 0, km: 0, lines: 0 }; }, end: (R, how, paid, last, then) => ends.push([how, paid, then]) },
@@ -151,6 +151,32 @@ test('a double tariff at night is lawful and the passenger stays', () => {
   }
 });
 
+test('ThessTarifas list: pending offers put pickup pins on the map, and only an accepted one puts a passenger in the street', () => {
+  const r = cab(), reqA = { id: 'thess-1', name: 'Μαρία', woman: true, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0, remaining: 80, total: 90 };
+  const reqB = { id: 'thess-2', name: 'Νίκος', woman: false, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: -1, x: -200, z: 50, remaining: 80, total: 90 };
+  r.f.addHailer = () => null;
+  const app = { active: null, offers: [reqA, reqB], update() {}, picked() { this.active = null; return reqB; } };
+  r.f.thess = app;
+  r.f.state = 'free';
+  r.f.update(0.1);
+  assert.equal(r.f.thessHail, null, 'nobody stands in the street until a request is accepted');
+  assert.ok(!r.f.hail.some((p) => p.thess));
+  assert.ok(reqA.dest && reqB.dest, 'both requests have their destination chosen for the list');
+  assert.deepEqual(r.f.g.map.offers.map((p) => p.el), ['Μαρία', 'Νίκος'], 'the pickup places of the list are on the map');
+  assert.equal(r.f.g.map.pins.at(-1), null, 'no destination pin before one is accepted');
+
+  app.active = reqB;
+  app.offers = [reqA];
+  r.f.update(0.1);
+  assert.equal(r.f.thessHail?.thess, 'thess-2');
+  assert.deepEqual(r.f.g.map.pins.at(-1), { x: reqB.dest.px, z: reqB.dest.pz, el: 'Προορισμός' });
+  assert.deepEqual(r.f.g.map.offers.map((p) => p.el).sort(), ['Μαρία', 'Νίκος'], 'the accepted pickup stays on the map with the pending ones');
+
+  app.offers = [];
+  r.f.update(0.1);
+  assert.deepEqual(r.f.g.map.offers.map((p) => p.el), ['Νίκος'], 'a rejected request leaves the map');
+});
+
 test('ThessTarifas announces its passenger, puts them on the pickup street and they board when the cab stops', () => {
   const r = cab(), req = { id: 'thess-1', name: 'Γιώργος Παπαδόπουλος', woman: false, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0, remaining: 80, total: 90 };
   r.f.addHailer = () => null;
@@ -194,7 +220,7 @@ test('ThessTarifas: pulling away while boarding drops the app passenger and neve
   assert.equal(r.f.state, 'free');
   assert.equal(r.f.p, null);
   assert.equal(r.f.thessHail, null);
-  assert.equal(r.f.thessDest, null, 'the chosen destination is forgotten too');
+  assert.equal(r.f.thessDests.size, 0, 'the chosen destination is forgotten too');
   assert.equal(r.f.g.map.pins.at(-1), null, 'and its pin goes');
   assert.ok(!r.f.hail.some((p) => p.thess === req.id));
   assert.ok(!r.f.g.people.actors.some((p) => p.thess === req.id), 'no actor is left standing for a consumed request');
@@ -212,9 +238,10 @@ test('ThessTarifas chooses the destination before pickup, and the same destinati
   r.f.thess = app;
   r.f.state = 'free';
   r.f.update(0.1);
-  const dest = req.dest, chosen = r.f.thessDest.to;
+  const dest = req.dest, chosen = r.f.thessDests.get(req.id);
   assert.ok(dest.el && Number.isFinite(dest.px) && Number.isFinite(dest.pz));
   assert.deepEqual(r.f.g.map.pins.at(-1), { x: dest.px, z: dest.pz, el: 'Προορισμός' });
+  assert.deepEqual(r.f.g.map.offers, [{ x: req.x, z: req.z, el: req.name }], 'the pickup place is on the map too');
   r.car.x = req.x - 12;
   r.car.z = req.z;
   r.f.update(0.1);
@@ -223,7 +250,7 @@ test('ThessTarifas chooses the destination before pickup, and the same destinati
   r.f.board(r.f.p);
   assert.equal(r.f.ride.dest.el, dest.el);
   assert.equal(r.f.ride.dest.px, dest.px);
-  assert.equal(r.f.thessDest, null);
+  assert.equal(r.f.thessDests.size, 0);
   assert.equal(chosen.el, dest.el);
   assert.equal(r.f.g.map.pins.at(-1), null);
 });
@@ -240,7 +267,7 @@ test('ThessTarifas destination waits for map pieces, is cleared on cancel, and s
     along: (dest, legs) => ({ dest, legs }),
     hold(name, spots) {
       holds.push([name, spots]);
-      if (name !== 'thess' || spots === null) return Promise.resolve();
+      if (name !== 'thess:thess-1' || spots === null) return Promise.resolve();
       return new Promise((resolve, reject) => pending.push({ resolve, reject }));
     },
     doors: async () => [],
@@ -255,7 +282,7 @@ test('ThessTarifas destination waits for map pieces, is cleared on cancel, and s
   assert.equal(req.dest, undefined, 'not yet, while the streets are coming');
   assert.equal(r.f.g.map.pins.at(-1), null);
   assert.equal(pending.length, 1);
-  assert.equal(holds.at(-1)[0], 'thess');
+  assert.equal(holds.at(-1)[0], 'thess:thess-1');
   pending[0].resolve();
   await wait();
   assert.equal(pending.length, 2, 'the final streets are held too');
@@ -278,7 +305,7 @@ test('ThessTarifas destination waits for map pieces, is cleared on cancel, and s
     along: (dest, legs) => ({ dest, legs }),
     hold(name, spots) {
       holds2.push([name, spots]);
-      if (name !== 'thess' || spots === null) return Promise.resolve();
+      if (name !== 'thess:thess-2' || spots === null) return Promise.resolve();
       return new Promise((resolve) => pending2.push(resolve));
     },
     doors: async () => [],
@@ -287,13 +314,13 @@ test('ThessTarifas destination waits for map pieces, is cleared on cancel, and s
   r2.f.update(0.1);
   app2.request = null;
   r2.f.update(0.1);
-  assert.equal(r2.f.thessPlan, null);
-  assert.ok(holds2.some(([name, spots]) => name === 'thess' && spots === null), 'the piece hold is released');
+  assert.equal(r2.f.thessPlans.size, 0);
+  assert.ok(holds2.some(([name, spots]) => name === 'thess:thess-2' && spots === null), 'the piece hold is released');
   assert.equal(r2.f.g.map.pins.at(-1), null);
   pending2[0]();
   await wait();
   assert.equal(req2.dest, undefined, 'the late choice does not land on a cancelled request');
-  assert.equal(r2.f.thessDest, null);
+  assert.equal(r2.f.thessDests.size, 0);
 });
 
 test('ThessTarifas destination failure releases the hold and retries later', async () => {
@@ -308,8 +335,7 @@ test('ThessTarifas destination failure releases the hold and retries later', asy
     along: (dest, legs) => ({ dest, legs }),
     hold(name, spots) {
       holds.push([name, spots]);
-      if (name !== 'thess') return Promise.resolve();
-      if (spots === null) return Promise.resolve();
+      if (name !== 'thess:thess-1' || spots === null) return Promise.resolve();
       return Promise.reject(new Error('bad piece'));
     },
     doors: async () => [],
@@ -317,9 +343,9 @@ test('ThessTarifas destination failure releases the hold and retries later', asy
   r.f.choosing = function* () { yield [{ x: 1500, z: 0 }]; return { el: 'στη Βουλή', en: 'Parliament', x: 150, z: 0, px: 152, pz: 4 }; };
   r.f.update(0.1);
   await wait();
-  assert.equal(r.f.thessPlan, null);
-  assert.ok(r.f.thessRetry > r.f.t);
-  assert.ok(holds.some(([name, spots]) => name === 'thess' && spots === null));
+  assert.equal(r.f.thessPlans.size, 0);
+  assert.ok(r.f.thessRetries.get('thess-1') > r.f.t);
+  assert.ok(holds.some(([name, spots]) => name === 'thess:thess-1' && spots === null));
   assert.equal(req.dest, undefined);
 });
 

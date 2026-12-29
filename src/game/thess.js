@@ -5,8 +5,9 @@ import { randomName } from './passengers.js';
 export const STORE = 'tarifas-thesstarifas';
 export const FIRST_WAIT = 8; // seconds after switching on before the first request
 export const WAIT = [22, 38]; // seconds between requests while free
-export const EXPIRE = 90; // seconds an active request waits before it lapses
+export const EXPIRE = 90; // seconds a pending request waits before it lapses
 export const RANGE = [220, 650]; // metres from the cab to look for a pickup street
+export const MAX_REQUESTS = 3; // pending customer requests in the app list at once
 
 const TRIES = 40; // candidate points around the cab for one request
 const REACH = 80; // metres from a candidate point to the nearest street
@@ -33,7 +34,8 @@ export class ThessTarifas {
     } catch {
       this.enabled = false;
     }
-    this.request_ = null;
+    this.offers_ = []; // pending requests shown in the list, each with its own countdown
+    this.active_ = null; // the one the driver accepted: the passenger to pick up
     this.wait = FIRST_WAIT;
     this.revision = 0;
     this.seq = 0;
@@ -43,91 +45,138 @@ export class ThessTarifas {
     return this.enabled;
   }
 
+  /** Pending requests waiting for accept or reject. */
+  get offers() {
+    return this.offers_.slice();
+  }
+
+  /** The accepted request, or null. */
+  get active() {
+    return this.active_;
+  }
+
+  /** Kept for callers that ask for the current accepted request. */
   get request() {
-    return this.request_;
+    return this.active_;
   }
 
   toggle() {
     return this.set(!this.enabled);
   }
 
-  /** Switches the app on or off, saves the choice, and returns the new state. Switching off drops any request. */
+  /** Switches the app on or off, saves the choice, and returns the new state. Switching off drops every request. */
   set(on) {
     const next = !!on;
     if (next === this.enabled) {
-      if (!next && this.request_) {
-        this.request_ = null;
+      if (!next && (this.active_ || this.offers_.length)) {
+        this.active_ = null;
+        this.offers_ = [];
         this.bump();
       }
       this.save();
       return this.enabled;
     }
     this.enabled = next;
-    this.request_ = null;
+    this.active_ = null;
+    this.offers_ = [];
     if (next) this.wait = FIRST_WAIT;
     this.save();
     this.bump();
     return this.enabled;
   }
 
-  /** Called every frame. Returns the active request, if any. */
+  /** Called every frame. Pending requests count down; new ones arrive while there is room and no active trip. */
   update(dt, { car, nav, riding = false, playing = true } = {}) {
-    if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) return this.request_;
+    const current = () => this.active_ || this.offers_[0] || null;
+    if (typeof dt !== 'number' || !Number.isFinite(dt) || dt <= 0) return current();
     if (!this.enabled) {
-      if (this.request_) {
-        this.request_ = null;
+      if (this.active_ || this.offers_.length) {
+        this.active_ = null;
+        this.offers_ = [];
         this.bump();
       }
       return null;
     }
-    if (playing === false) return this.request_;
+    if (playing === false) return current();
     if (riding) {
-      if (this.request_) {
-        this.request_ = null;
-        this.bump();
-      }
+      const had = !!this.active_ || this.offers_.length > 0;
+      this.active_ = null;
+      this.offers_ = [];
       this.wait = FIRST_WAIT;
+      if (had) this.bump();
       return null;
     }
-    if (this.request_) {
-      const req = this.request_;
-      req.remaining -= dt;
-      if (req.remaining <= 0) {
-        req.remaining = 0;
-        this.request_ = null;
-        this.wait = this.nextWait();
-        this.bump();
+    let expired = false;
+    if (this.offers_.length) {
+      const keep = [];
+      for (const req of this.offers_) {
+        req.remaining -= dt;
+        if (req.remaining <= 0) {
+          req.remaining = 0;
+          expired = true;
+        } else keep.push(req);
       }
-      return this.request_;
-    }
-    this.wait -= dt;
-    if (this.wait <= 0) {
-      const req = this.find(nav, car);
-      if (req) {
-        this.request_ = req;
-        this.wait = 0;
+      if (expired) {
+        this.offers_ = keep;
+        if (!this.offers_.length && !this.active_) this.wait = this.nextWait();
         this.bump();
-      } else {
-        this.wait = RETRY;
+        return current(); // do not also make a new one in the same huge step
       }
     }
-    return this.request_;
+    if (!this.active_ && this.offers_.length < MAX_REQUESTS) {
+      this.wait -= dt;
+      if (this.wait <= 0) {
+        const req = this.find(nav, car);
+        if (req) {
+          this.offers_.push(req);
+          this.wait = this.nextWait();
+          this.bump();
+        } else {
+          this.wait = RETRY;
+        }
+      }
+    }
+    return current();
   }
 
-  /** The passenger got in: clear the request and wait for the next one. Returns the old request. */
+  /** Accepts a pending request, making it the active passenger to collect. Null if none or one is already active. */
+  accept(id) {
+    if (!id || this.active_) return null;
+    const i = this.offers_.findIndex((r) => r.id === id);
+    if (i < 0) return null;
+    const [req] = this.offers_.splice(i, 1);
+    req.remaining = null; // accepted jobs do not expire
+    this.active_ = req;
+    this.bump();
+    return req;
+  }
+
+  /** Rejects a pending request (or cancels the active one if its id is given). */
+  reject(id) {
+    if (!id) return null;
+    if (this.active_?.id === id) return this.clear();
+    const i = this.offers_.findIndex((r) => r.id === id);
+    if (i < 0) return null;
+    const [req] = this.offers_.splice(i, 1);
+    this.wait = this.nextWait();
+    this.bump();
+    return req;
+  }
+
+  /** The passenger got in: clear the active request and wait for the next one. Returns the old request. */
   picked() {
     return this.clear();
   }
 
-  /** Dismiss the request, keeping the app on. Returns the old request. */
+  /** Dismiss the active request, keeping the app on. Returns the old request. */
   cancel() {
     return this.clear();
   }
 
   clear() {
-    const old = this.request_;
+    const old = this.active_;
     if (!old) return null;
-    this.request_ = null;
+    this.active_ = null;
     this.wait = this.nextWait();
     this.bump();
     return old;

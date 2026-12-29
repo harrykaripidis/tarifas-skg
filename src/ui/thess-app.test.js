@@ -87,6 +87,62 @@ test('a destination with markup stays text, and missing destination pieces never
   assert.match(text, /<p class="to">Άγνωστος προορισμός<\/p>/);
 });
 
+test('on with pending offers: a list with name, pickup, destination and accept/reject buttons', () => {
+  const html = thessHtml({ enabled: true, offers: [
+    { id: 'thess-1', name: 'Μαρία', street: 'Εγνατία 12', remaining: 42.9, dest: { el: 'στη Βουλή' } },
+    { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή 4', remaining: 30 },
+  ] });
+  assert.match(html, /<section class="thess-app on"/);
+  assert.match(html, /<section class="offers" aria-label="Αιτήματα πελατών"><h3 class="offers-title">Αιτήματα πελατών<\/h3>/);
+  assert.equal((html.match(/class="request offer"/g) || []).length, 2);
+  assert.match(html, /<p class="who">Μαρία<\/p>/);
+  assert.match(html, /<p class="who">Νίκος<\/p>/);
+  assert.match(html, /<p class="where">Εγνατία 12<\/p>/);
+  assert.match(html, /<p class="to">Βουλή<\/p>/);
+  assert.match(html, /<p class="remaining"><b>42<\/b> δευτ\.<\/p>/);
+  assert.match(html, /<button type="button" class="accept" data-id="thess-1">Αποδοχή<\/button>/);
+  assert.match(html, /<button type="button" class="reject" data-id="thess-1">Απόρριψη<\/button>/);
+  assert.ok(!html.includes('class="request on"'));
+  const locked = thessHtml({ enabled: true, active: { id: 'thess-9', name: 'Άννα', street: 'Εγνατία', remaining: null }, offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία', remaining: 10 }] });
+  assert.match(locked, /<article class="request on" data-id="thess-9"/);
+  assert.match(locked, /<button type="button" class="accept" data-id="thess-1" disabled>Αποδοχή<\/button>/);
+  assert.match(locked, /<p class="who">Άννα<\/p>/);
+  assert.ok(locked.includes('class="request offer"'));
+});
+
+test('accept and reject clicks reach the callbacks with the request id, and an active request hides its timer when accepted', () => {
+  for (const [id, safe] of [['<img src=x>', '&lt;img src=x&gt;'], ['a"b;c', 'a&quot;b;c']]) {
+    const html = thessHtml({ enabled: true, offers: [{ id, name: 'Α', street: 'Β', remaining: 5 }] });
+    assert.doesNotMatch(html, /<img src=x>/);
+    assert.ok(html.includes(`data-id="${safe}"`));
+  }
+  let current = { enabled: true, active: null, offers: [{ id: 'thess-1', name: 'Μαρία', street: 'Εγνατία', remaining: 20 }, { id: 'thess-2', name: 'Νίκος', street: 'Τσιμισκή', remaining: 10 }] };
+  const calls = [];
+  const page = new FakePage();
+  const app = thessApp(page, {
+    state: () => current,
+    onAccept: (id) => {
+      calls.push(['accept', id]);
+      const req = current.offers.find((r) => r.id === id);
+      current = { ...current, active: { ...req, remaining: null }, offers: current.offers.filter((r) => r.id !== id) };
+    },
+    onReject: (id) => {
+      calls.push(['reject', id]);
+      current = { ...current, offers: current.offers.filter((r) => r.id !== id) };
+    },
+  });
+  page.click({ className: 'accept', dataset: { id: 'thess-1' } });
+  assert.deepEqual(calls, [['accept', 'thess-1']]);
+  assert.match(page.innerHTML, /class="request on"/);
+  const activeCardHtml = page.innerHTML.match(/<article class="request on"[\s\S]*?<\/article>/)?.[0] || '';
+  assert.ok(!activeCardHtml.includes('class="remaining"'), 'an accepted request does not count down');
+  assert.match(page.innerHTML, /data-id="thess-2" disabled/, 'another offer cannot be accepted while one is active');
+  page.click({ className: 'reject', dataset: { id: 'thess-2' } });
+  assert.deepEqual(calls, [['accept', 'thess-1'], ['reject', 'thess-2']]);
+  assert.ok(!page.innerHTML.includes('Νίκος'));
+  app.destroy();
+});
+
 test('remaining is whole seconds, never below zero, and bad numbers are zero', () => {
   const left = (remaining) => {
     const html = thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining } });

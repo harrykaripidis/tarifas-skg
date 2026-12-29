@@ -1830,6 +1830,15 @@ body:not(.padded) .for-pad, .padded :is(.for-keys, .for-touch) { display: none !
   cursor: pointer;
 }
 .phone .request .cancel:hover { border-color: var(--phone-red); background: rgba(216, 48, 26, .85); color: #fff; }
+.phone .thess-app .offers { display: grid; gap: 10px; }
+.phone .thess-app .offers-title { margin: 2px 0 0; color: rgba(243, 238, 224, .72); font-size: 12px; line-height: 1.2; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.phone .request.offer { border-color: rgba(243, 238, 224, .22); background: rgba(243, 238, 224, .06); box-shadow: none; }
+.phone .offer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.phone .offer-actions button { min-height: 42px; padding: 9px 16px; border-radius: 999px; font-size: 13.5px; line-height: 1.1; font-weight: 800; cursor: pointer; }
+.phone .offer-actions .accept { border: 1.5px solid var(--phone-cab); background: var(--phone-cab); color: var(--phone-ink); }
+.phone .offer-actions .accept[disabled] { opacity: .45; cursor: default; }
+.phone .offer-actions .reject { border: 1.5px solid rgba(243, 238, 224, .38); background: transparent; color: var(--phone-paper); }
+.phone .offer-actions .reject:hover { border-color: var(--phone-red); background: rgba(216, 48, 26, .2); color: #ffb7ac; }
 
 /* Ταξιλόγιο (history-app.js) inside the phone */
 .phone .history-app { display: grid; gap: 12px; font-family: var(--game); }
