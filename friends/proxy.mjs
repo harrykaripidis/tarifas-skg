@@ -9,6 +9,8 @@
 // their Origin checks require. Bound to 127.0.0.1 only. No dependencies beyond Node's standard library.
 import http from 'node:http';
 import net from 'node:net';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const PORT = Number(process.env.PROXY_PORT || 8080);
 const WEB_PORT = Number(process.env.WEB_PORT || 5180);
@@ -19,6 +21,53 @@ const HOST = '127.0.0.1';
 const isCity = (url = '') => url === '/city' || url.startsWith('/city/') || url.startsWith('/city?');
 const first = (v) => (typeof v === 'string' ? v.split(',')[0].trim() : '');
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
+// Route prefixes that must never be reachable through friends mode (HTTP or WebSocket): admin, MCP, OAuth,
+// discovery and payments. The public tunnel ends at this proxy, so refuse them here as well as keeping their
+// keys blank in start-friends.ps1.
+const BLOCKED_PREFIXES = ['/admin', '/mcp', '/oauth', '/.well-known', '/pay'];
+
+/**
+ * True when a request target resolves to a blocked route. Fails closed on an unparseable/undecodable target.
+ * Handles origin-form and absolute-form URLs, repeated percent-encoding, backslashes, repeated slashes,
+ * dot segments, letter case and trailing slashes.
+ * @param {string} rawUrl
+ * @returns {boolean}
+ */
+export function blocked(rawUrl = '') {
+  const raw = String(rawUrl || '/');
+  let u;
+  try {
+    const absolute = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw);
+    // Prefix a base explicitly instead of passing a base to new URL(): "//admin" must stay a path, not a host.
+    u = absolute ? new URL(raw) : new URL(`http://friends.local${raw.startsWith('/') ? '' : '/'}${raw}`);
+  } catch {
+    return true;
+  }
+  let path = u.pathname;
+  for (let i = 0; i < 5; i++) {
+    let next;
+    try {
+      next = decodeURIComponent(path);
+    } catch {
+      return true;
+    }
+    if (next === path) break;
+    path = next;
+  }
+  path = path.replace(/\\/g, '/');
+  const segments = [];
+  for (const segment of path.split('/')) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..') {
+      segments.pop();
+      continue;
+    }
+    segments.push(segment);
+  }
+  const norm = ('/' + segments.join('/')).toLowerCase();
+  return BLOCKED_PREFIXES.some((prefix) => norm === prefix || norm.startsWith(prefix + '/'));
+}
 
 // Hop-by-hop headers (RFC 9110): never forwarded end to end.
 const HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
@@ -79,6 +128,11 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, service: 'friends-proxy', public: PUBLIC_HOST || null, webPort: WEB_PORT, cityPort: CITY_PORT }));
     return;
   }
+  if (blocked(url)) {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    res.end('Not found');
+    return;
+  }
   const city = isCity(url);
   const port = city ? CITY_PORT : WEB_PORT;
   let headers;
@@ -113,7 +167,7 @@ const server = http.createServer((req, res) => {
 server.on('upgrade', (req, socket, head) => {
   socket.on('error', () => socket.destroy());
   const url = req.url || '/';
-  if (!isCity(url)) {
+  if (blocked(url) || !isCity(url)) {
     socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     return;
   }
@@ -151,12 +205,22 @@ server.keepAliveTimeout = 65_000;
 server.headersTimeout = 70_000;
 server.requestTimeout = 0; // let long uploads/downloads and streams finish; the city server has its own limits
 
-server.on('error', (e) => {
-  if (e.code === 'EADDRINUSE') console.error(`[proxy] port ${PORT} is already in use`);
-  else console.error('[proxy] error:', e.message);
-  process.exit(1);
-});
-server.listen(PORT, HOST, () => {
-  log(`listening on http://${HOST}:${PORT} -> web :${WEB_PORT}, city :${CITY_PORT}, public host: ${PUBLIC_HOST || '(from Host header)'}`);
-});
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(0));
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+
+if (isMain) {
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') console.error(`[proxy] port ${PORT} is already in use`);
+    else console.error('[proxy] error:', e.message);
+    process.exit(1);
+  });
+  server.listen(PORT, HOST, () => {
+    log(`listening on http://${HOST}:${PORT} -> web :${WEB_PORT}, city :${CITY_PORT}, public host: ${PUBLIC_HOST || '(from Host header)'}`);
+  });
+  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(0));
+}

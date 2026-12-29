@@ -55,9 +55,31 @@ $CloudflaredExe = Join-Path $CacheDir 'cloudflared.exe'
 $CloudflaredUrl = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe'
 $Launcher = Join-Path $FriendsDir 'with-env.mjs'
 $Selftest = Join-Path $FriendsDir 'selftest.mjs'
+$NoKeysDir = Join-Path $Root '.data\friends-empty' # empty ANTHROPIC_CONFIG_DIR: no host Claude login in friends mode
 
 Set-Location -LiteralPath $Root
-New-Item -ItemType Directory -Force -Path $CacheDir, $LogDir | Out-Null
+New-Item -ItemType Directory -Force -Path $CacheDir, $LogDir, $NoKeysDir | Out-Null
+
+# Secret/personal environment variables that must be present but empty in friends-mode services. lib/keys.ts
+# treats a variable that is set but empty as authoritative, so .env.keys on this PC cannot leak into the public
+# tunnel: no paid AI, admin login, Stripe, email, Instagram or seller details. SESSION_SECRET is cleared too, so
+# web and city use only the generated .data\secret. ANTHROPIC_CONFIG_DIR points at an empty folder so the Anthropic
+# SDK cannot pick up a Claude login from the host either.
+$FriendsBlankEnv = @(
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_IDENTITY_TOKEN', 'ANTHROPIC_IDENTITY_TOKEN_FILE',
+  'ANTHROPIC_ORGANIZATION_ID', 'ANTHROPIC_PROFILE',
+  'ELEVENLABS_API_KEY', 'TYPESAFE_API_KEY',
+  'ADMIN_PASSWORD', 'SESSION_SECRET',
+  'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PUBLISHABLE_KEY',
+  'RESEND_API_KEY', 'INSTAGRAM_TOKEN', 'SELLER'
+)
+function Set-FriendsSafeEnv {
+  param([hashtable]$EnvVars)
+  foreach ($name in $FriendsBlankEnv) { $EnvVars[$name] = '' }
+  $EnvVars['ANTHROPIC_CONFIG_DIR'] = $NoKeysDir
+  return $EnvVars
+}
 
 $script:Children = New-Object System.Collections.Generic.List[hashtable]
 
@@ -555,7 +577,7 @@ try {
     } else {
       Step "Rebuilding the web app for production ($buildWhy, this can take a few minutes)..."
     }
-    $buildEnv = @{ DATABASE_URL = ''; VERCEL = ''; NEXT_TELEMETRY_DISABLED = '1' }
+    $buildEnv = Set-FriendsSafeEnv @{ DATABASE_URL = ''; VERCEL = ''; NEXT_TELEMETRY_DISABLED = '1' }
     $code = Invoke-WithEnv -Cmd 'npm' -CmdArgs @('run', 'build') -EnvVars $buildEnv -UseShell $true
     if ($code -ne 0 -or -not (Test-Path -LiteralPath $buildId)) { throw "The production build failed (npm run build exited with $code)." }
   }
@@ -661,14 +683,14 @@ try {
   if (-not (Wait-For -What 'the proxy' -TimeoutSec 20 -Condition { Test-ProxyReady })) { throw "The local proxy did not answer on port $ProxyPort. See friends\.logs\proxy.err.log." }
 
   Step "Starting web app on 127.0.0.1:$WebPort..."
-  $webEnv = @{
+  $webEnv = Set-FriendsSafeEnv @{
     SITE_URL = $publicUrl; DATABASE_URL = ''; LOCAL_DB = '.data/db'; VERCEL = ''; CITY_URL = ''
     NEXT_TELEMETRY_DISABLED = '1'
   }
   $null = Start-NodeService -Name 'web' -NodeArgs @('node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', "$WebPort") -EnvVars $webEnv
 
   Step "Starting Thessaloniki city server on 127.0.0.1:$CityPort (it loads the map and traffic, this can take a few seconds)..."
-  $cityEnv = @{
+  $cityEnv = Set-FriendsSafeEnv @{
     CITY_ID = 'thessaloniki'; CITY_PORT = "$CityPort"; CITY_HOST = '127.0.0.1'; LOCAL_DB = '.data/city-db'
     DATABASE_URL = ''; VERCEL = ''; CITY_URL = ''; CITY_FROM = ''
   }

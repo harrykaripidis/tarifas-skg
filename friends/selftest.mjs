@@ -43,6 +43,33 @@ try {
   check(r.status === 200 && /text\/html/.test(r.headers.get('content-type') || '') && html.length > 5000 && real, 'GET /thessaloniki returns 200 HTML', `${r.status}, ${html.length} bytes${real ? '' : ' (not the game page?)'}`);
 } catch (e) { check(false, 'GET /thessaloniki returns 200 HTML', e.message); }
 
+// 1b. Sensitive routes are blocked at the friends proxy (never reach the web app)
+const closedPaths = [
+  '/admin', '/admin/login', '/mcp', '/oauth/authorize', '/.well-known/openid-configuration',
+  '/pay', '/pay/start', '/pay/hook', '/ADMIN', '/%61dmin', '//admin', '/x/../pay',
+];
+for (const path of closedPaths) {
+  try {
+    const r = await get(path);
+    const text = await r.text();
+    const type = r.headers.get('content-type') || '';
+    const ok = (r.status === 403 || r.status === 404) && /text\/plain/i.test(type) && !/text\/html/i.test(type) && /^Not found$/i.test(text.trim());
+    check(ok, `blocked route stays closed: GET ${path}`, `status ${r.status}${type ? `, ${type}` : ''}`);
+  } catch (e) { check(false, `blocked route stays closed: GET ${path}`, e.message); }
+}
+
+// 1c. Routes friends still need stay open (talk, terms)
+try {
+  const r = await get('/talk/status');
+  const text = await r.text();
+  check(r.status === 200 && /application\/json/i.test(r.headers.get('content-type') || ''), 'GET /talk/status is allowed and answers JSON', `${r.status}, ${text.slice(0, 60)}`);
+} catch (e) { check(false, 'GET /talk/status is allowed and answers JSON', e.message); }
+try {
+  const r = await get('/oroi');
+  const html = await r.text();
+  check(r.status === 200 && /text\/html/i.test(r.headers.get('content-type') || ''), 'GET /oroi is allowed and returns 200 HTML', `${r.status}, ${html.length} bytes`);
+} catch (e) { check(false, 'GET /oroi is allowed and returns 200 HTML', e.message); }
+
 // 2. City server status (GET /city is the city's public endpoint; /city/drivers is internal to the web app and needs a signed stamp)
 let before = null;
 try {

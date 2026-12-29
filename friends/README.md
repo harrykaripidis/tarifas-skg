@@ -37,9 +37,10 @@ It will:
    - Thessaloniki city server (`127.0.0.1:5191`, `CITY_ID=thessaloniki`, `LOCAL_DB=.data/city-db`)
    - local reverse proxy (`127.0.0.1:8080`, `friends/proxy.mjs`): `/city` and `/city/*` (HTTP + WebSocket) go to the
      city server, everything else goes to the web app, so one HTTPS origin serves both.
-5. Check the public link end to end (`friends/selftest.mjs`: `/` -> 307 `/thessaloniki`, page 200, city open, two
-   simulated players get a cookie from `/talk/join`, join over `wss://<tunnel>/city/thessaloniki`, get a licence,
-   see the walkie-talkie radio advertised in the city's `set` message (unless `-NoRadio`), and leave again).
+5. Check the public link end to end (`friends/selftest.mjs`: `/` -> 307 `/thessaloniki`, page 200, city open,
+   `/admin`, `/mcp`, `/oauth`, `/.well-known` and `/pay` refused with 404, `/talk/status` and `/oroi` still allowed,
+   two simulated players get a cookie from `/talk/join`, join over `wss://<tunnel>/city/thessaloniki`, get a
+   licence, see the walkie-talkie radio advertised in the city's `set` message (unless `-NoRadio`), and leave again).
 6. Print the link to share, e.g. `https://<random>.trycloudflare.com/thessaloniki`, and open it in your browser.
 
 **Keep the window open while you play.** Press **Ctrl+C** to stop everything (web, city, proxy, tunnel).
@@ -91,6 +92,23 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
 - **Core multiplayer works**: shared city, seeing other cabs, traffic, licences/queue, taxi ranks, bump/fault,
   saved player progress in the local database. Extras that depend on the production Postgres or paid AI keys
   (paid passes/codes, leaderboard sync, admin settings) are off or limited in friends mode.
+- **Sensitive keys and routes are off in friends mode.** The launcher blanks `ANTHROPIC_API_KEY`,
+  `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`,
+  `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY`, `RESEND_API_KEY`, `INSTAGRAM_TOKEN` and `SELLER` (plus
+  `ANTHROPIC_AUTH_TOKEN` and other Anthropic credential variables, with `ANTHROPIC_CONFIG_DIR` pointed at the
+  empty `.data\friends-empty` folder) in the web app, city server and build, even when `.env.keys` on this PC
+  has them. `lib/keys.ts` treats an environment variable that is set to an empty string as authoritative, so
+  `.env.keys` is ignored for friends mode: paid AI passengers/voice/moderation, admin login, emails, Instagram,
+  payments and seller details stay disabled. `SESSION_SECRET` is blank too, so web and city use only the generated
+  `.data\secret` and production signing secrets/cookies are not reused. (Players may still use the game's own-key
+  option with their own keys, which live only in their browser's sealed cookie.)
+- **The friends proxy blocks `/admin`, `/mcp`, `/oauth`, `/.well-known` and `/pay` (and everything under them)
+  with 404, for both HTTP requests and WebSocket upgrades.** The check normalises letter case, duplicate slashes,
+  dot segments and percent-encoding, so mixed-case or encoded variants are refused too and never reach Next.js.
+  The routes friends need (`/thessaloniki`, `/talk/*` for join/status, `/filoi`, `/odigos`, `/aporrito`, `/oroi`,
+  `/city*`, map pieces and static files) stay open. `start-friends.bat -Tunnel none` still uses the same proxy,
+  so these routes are blocked there too. Local development with `npm run dev` does not use this proxy or the
+  blanked env, so `.env.keys` and `/admin` keep working normally for the developer.
 - **Walkie-talkie radio («ασύρματος») is ON by default** in friends mode: live push-to-talk voice between drivers
   in the same city. Hold **C** (or the touch button on phones) to talk, **L** switches the radio on/off, **Tab**
   (or the on-screen switch) cycles channels. The script starts the city with `CITY_RADIO=1`, `CITY_SECOND=on`
@@ -106,8 +124,8 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
   https link (and on `http://localhost` in Chromium-based browsers). If you use `-Tunnel none`, `SITE_URL` is
   `http://localhost:8080` and the cookie is a normal one.
 - Friends mode always forces `DATABASE_URL=""` for its processes, so a real Postgres in `.env.keys` is ignored and
-  the local PGlite folders are used. `SESSION_SECRET` from `.env.keys` (or the generated `.data\secret`) is shared by
-  web and city server, which is what makes player cookies valid in the city.
+  the local PGlite folders are used. `SESSION_SECRET` is blanked as well, so web and city server both use the
+  generated `.data\secret` (created on first start), which is what makes player cookies valid in the city.
 - First run of `cloudflared.exe` may trigger a Windows SmartScreen/antivirus prompt (it is Cloudflare's official
   binary). Nothing else is downloaded.
 
@@ -117,11 +135,12 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
 | --- | --- |
 | `start-friends.bat` | double-click launcher (calls `friends\start-friends.ps1`) |
 | `friends/start-friends.ps1` | the orchestrator: checks, tunnel, services, readiness checks, link, cleanup |
-| `friends/proxy.mjs` | local reverse proxy (HTTP + WebSocket upgrade) in front of web and city servers |
-| `friends/selftest.mjs` | end-to-end check through the local proxy or the public tunnel URL (including the radio advertisement when `EXPECT_RADIO=1`) |
+| `friends/proxy.mjs` | local reverse proxy (HTTP + WebSocket upgrade) in front of web and city servers; refuses `/admin`, `/mcp`, `/oauth`, `/.well-known` and `/pay` |
+| `friends/proxy.test.mjs` | tests for the proxy route denylist and forwarding (`node --test friends/proxy.test.mjs`) |
+| `friends/selftest.mjs` | end-to-end check through the local proxy or the public tunnel URL (blocked routes, allowed routes, radio advertisement when `EXPECT_RADIO=1`) |
 | `friends/seed-radio.mjs` | writes the `radio` setting (`on`/`off`) into the web database `.data\db` before the web app starts |
 | `friends/watch.mjs` | detached watchdog: if the friends window is closed by force, stops the children and turns the tunnel off |
-| `friends/with-env.mjs` | tiny launcher so empty env vars (like `DATABASE_URL=""`) reach the child processes |
+| `friends/with-env.mjs` | tiny launcher so empty env vars (like `DATABASE_URL=""` and the disabled keys) reach the child processes |
 | `friends/.cache/` | downloaded `cloudflared.exe`, SSH known_hosts files, `run.json` (ignored by git) |
 | `friends/.logs/` | logs of web, city, proxy and tunnel for the current/last run (ignored by git) |
 
