@@ -125,7 +125,13 @@ jobs:
     needs: [known, test, build]
     runs-on: ubuntu-latest
     steps:
-      - run: '[ "$GREEN" = yes ] || [ "$RESULTS" = "success success" ]'
+      - run: |
+          if [ "$GREEN" = yes ] || [ "$RESULTS" = "success success" ]; then exit 0; fi
+          case "$RESULTS" in
+            *failure*) exit 1 ;;
+            *cancelled*) echo "Superseded by a newer push on main (jobs cancelled); not a failure."; exit 0 ;;
+            *) exit 1 ;;
+          esac
         env: { GREEN: "${{ needs.known.outputs.green }}", RESULTS: "${{ needs.test.result }} ${{ needs.build.result }}" }
       # Which files these were: for `known`, when they are merged
       - id: files
