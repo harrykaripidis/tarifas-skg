@@ -83,7 +83,8 @@ jobs:
       - run: node tools/opens.mjs ${{ matrix.drives }} # in Chrome, in every city: does the cab drive?
   # The same image that the droplet would build. It fetches this one instead (deploy/up.sh), because building takes both its processors for minutes, and whoever is loading the game then waits.
   image:
-    if: github.event_name == 'push'
+    # This fork deploys with Vercel; it has no upstream GHCR package or droplet to push an image to.
+    if: github.event_name == 'push' && github.repository == 'christosporios/tarifas'
     runs-on: ubuntu-latest
     timeout-minutes: 17
     permissions: { contents: read, packages: write }
