@@ -14,4 +14,5 @@ export const CITIES = {
   thessaloniki: { ...thessaloniki, roads: thessalonikiRoads, talk: thessalonikiTalk },
   patra: { ...patra, roads: patraRoads, talk: patraTalk },
   athens2: { ...athens, roads: athensRoads, talk: athensTalk }, // the same city, see signs.js
+  thessaloniki2: { ...thessaloniki, roads: thessalonikiRoads, talk: thessalonikiTalk },
 };

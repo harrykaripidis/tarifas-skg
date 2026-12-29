@@ -43,7 +43,7 @@ for (let k = 0; k < SHIFTS; k++) {
       const t = w.turns[0], leg = w.legs[t.span[1]], [el, en] = ways.act(t), on = t.at > 550 && w.on && ways.now(w).find((l) => /^Όλο ευθεία στ/.test(l[0]));
       if (t.kind === 'under' || t.kind === 'bridge'); // said without a name
       else if (t.street) say(el, en);
-      else if (t.stay) say(el.split(', ')[1], en.split(', ')[1]);
+      else if (t.stay && t.kind !== 'back') say(el.split(', ')[1], en.split(', ')[1]);
       if (on) say(...on.map((s) => s.split(',')[0]), ',');
       if (leg.e === to.e) break;
       const [cx, cz, dx, dz] = nav.at(leg.e, Math.min(leg.e.len * 0.6, 12), leg.dir);

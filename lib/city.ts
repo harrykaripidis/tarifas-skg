@@ -67,6 +67,16 @@ export async function reserve(id: string, city: string = FIRST): Promise<boolean
     return null;
   }
 }
+/** What a player has in a city: a cab, or a place in its queue since then (`holds` in server/city.ts). Null for nothing, and when the city does not answer. Undefined when it is one from before 29 Dec 2026, 17:00, which cannot tell. */
+export async function holds(id: string, city: string): Promise<{ cab: boolean; since: number } | null | undefined> {
+  try {
+    const r = await ask(city, '/city/holds', { method: 'POST', body: JSON.stringify({ id }) });
+    if (r.status === 404) return;
+    return r.ok ? ((await r.json()).has ?? null) : null;
+  } catch {
+    return null;
+  }
+}
 /** Which driver of a city a player means by the number of a taxi, and which one they drive themselves (`whom` in server/city.ts). is: null if they do not drive there. Null when the city does not answer. */
 export async function whom(id: string, licence: number, ago: number, city: string = FIRST): Promise<{ is: { cab: number; mum?: boolean; whom: { id: string; licence: number; deaf: boolean } | null } | null } | null> {
   try {

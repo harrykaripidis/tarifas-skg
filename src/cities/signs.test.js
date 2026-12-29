@@ -25,6 +25,12 @@ test('the second Athens is Athens in everything but its server', () => {
   assert.equal(doorOf('athens2').path, '/city/athens2');
   assert.equal(new Set(ids.map((id) => doorOf(id).port)).size, ids.length);
 });
+test('the second Thessaloniki is Thessaloniki in everything but its server', () => {
+  assert.deepEqual([mapOf('thessaloniki2'), twins('thessaloniki2')], ['thessaloniki', ['thessaloniki', 'thessaloniki2']]);
+  assert.equal(where('thessaloniki2'), 'στη Δεύτερη Θεσσαλονίκη');
+  assert.equal(doorOf('thessaloniki2').path, '/city/thessaloniki2');
+  assert.deepEqual(['athens', 'thessaloniki', 'patra', 'athens2'].map((id) => doorOf(id).port), [5181, 5191, 5201, 5211], 'a new city moves no other to another port');
+});
 test('the road back passes the same towns the other way round', () => {
   const up = way('athens', 'thessaloniki'), down = way('thessaloniki', 'athens');
   assert.equal(up.km, down.km);

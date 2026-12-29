@@ -344,6 +344,12 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .thumbs li { display: flex; align-items: center; gap: 14px; min-height: 40px; }
 .thumbs svg { flex: none; width: 24px; height: 24px; fill: currentColor; }
 body:not(.touch) .thumbs { display: none; }
+.switch[disabled] { cursor: default; opacity: 1; }
+.switch[disabled] svg { display: none; }
+.over-there { margin-top: 22px; }
+.over-there p { margin: 6px 0 0; font: 500 16px/1.42 var(--game); text-wrap: pretty; }
+.over-there button { width: 100%; min-height: 54px; margin-top: 18px; padding: 10px 16px; border: 0; background: var(--cab); color: var(--ink); font-size: 18px; font-weight: 800; cursor: pointer; }
+.over-there button:disabled { opacity: .6; }
 /* how many drive in each city: its place is kept until that is known */
 .options .crowd { margin-top: 12px; min-height: 1.4em; font: 500 15px/1.4 var(--game); font-variant-numeric: tabular-nums; }
 .options .gist { margin: 10px 0 18px; font: 500 16px/1.42 var(--game); text-wrap: pretty; }

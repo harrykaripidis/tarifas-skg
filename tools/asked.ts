@@ -38,6 +38,18 @@ const ELSEWHERE: Record<string, { names: Record<string, string>; streets: Record
     kinds: { hotel: [/h[oô]tel|ξενοδοχείο|suites|palace|inn\b|apartments|stay|premier/i, 'Ξενοδοχείο'], theatre: [/θ[εέ]ατρ|μέγαρο|κρατικό/i, 'Θέατρο'], cinema: [/σινέ|κινηματογράφος|cine|odeon/i, 'Σινεμά'] },
     skip: ['Airbnb Thesaloniki', 'Welcome City Apartment PL', 'City Plaza Apartments & Rooms', 'Gatto Perso Luxury Studio Apartments', 'Maroon Bottle Luxury e Suites', 'Esther Suites Nilie', 'Blue bottle', 'Hipsters', 'colors', 'Stergios Delialis Designer', 'Amphitheater', 'Ανοιχτό θέατρο', 'Ανοιχτό θεατράκι', 'Κτίριο Μ2', 'Αμφιθέατρο Θέρμης', 'Τομέας Επιστήμης και Τεχνολογίας Τροφίμων', 'Ε.Κ.Α.Β.'],
   },
+  patra: {
+    names: {
+      'Λιθογραφείον': 'Θέατρο Λιθογραφείον', 'Θεατρο Όροφως': 'Θέατρο Όροφως', Act: 'Θέατρο Ακτ', Royal: 'Θέατρο Ρουαγιάλ', 'Δημοτικό Περιφερειακό θέατρο Πάτρας': 'Δημοτικό Περιφερειακό Θέατρο Πάτρας', 'CASA DI FARO': 'Casa di Faro',
+      'HOTEL APOLLON': 'Hotel Apollon', 'Achaia Blue Bay AE': 'Achaia Blue Bay', 'ΕΛΠΙΔΑ "Ογκολογικό Ίδρυμα"': 'Ογκολογικό Ίδρυμα Ελπίδα', ΤΖΑΚΙ: 'Ξενοδοχείο Τζάκι', '409 Γ.Σ. Νοσοκομείο': 'Τετρακόσια εννιά, Στρατιωτικό Νοσοκομείο',
+      'Καραμανδάνειο Νοσοκομείο παίδων': 'Καραμανδάνειο Νοσοκομείο Παίδων', 'Εστίες': 'Φοιτητικές Εστίες', 'Θρύλοι Της Ελληνικής Μυθολογίας': 'Θρύλοι της Ελληνικής Μυθολογίας',
+    },
+    streets: {},
+    kinds: { hotel: [/h[oô]tel|ξενοδοχείο|suites|palace|inn\b|apartments|pension|bay|beach|casa/i, 'Ξενοδοχείο'], theatre: [/θ[εέ]ατρ|ωδείο|πολυχώρος|γραμμές/i, 'Θέατρο'], cinema: [/θέατρο|σινέ|κινηματογράφος/i, 'Σινεμά'] },
+    // rooms and halls of the two universities, flats to let, the old museum that has moved, and the names of chains
+    skip: ['Μεγάλο Αμφιθέατρο Πα.Πελ.', 'Μικρό Αμφιθέατρο Πα.Πελ.', "Πτέρυγα Ζ'", 'Κεντρικό κτήριο Πολυτεχνικής Σχολής ΠΑ.ΠΕΛ.', 'Τμήμα Διοίκησης Τουρισμού', 'Τμήμα Διοικητικής Επιστήμης & Τεχνολογίας', 'Τμήμα Νοσηλευτικής', 'Τμήμα Θεατρικών Σπουδών', 'Πρυτανεία, Κτίριο Α', 'Τμήμα Φιλοσοφίας',
+      'Τμήμα Αρχιτεκτόνων Μηχανικών', 'Τμήμα Ιστορίας - Αρχαιολογίας', 'Hamlet Student Flats', 'Αρχ. Μουσείο Πατρών', 'Village', 'TrabaΛa', 'Νοσημάτων Θώρακος', 'Moxy Hotel (Patras Marina)', 'Airotel Patras Smart', 'Απόλλωνας'],
+  },
 };
 const OWN = ELSEWHERE[CITY.id], [NAMED, STREET] = OWN ? [OWN.names, OWN.streets] : [NAMES, STREETS];
 /** Who has said it already, words and voice: with a few more addresses on the map every one after them would fall to another voice, and all of them would have to be recorded again. */

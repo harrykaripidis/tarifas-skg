@@ -3,7 +3,7 @@
 import { sql } from 'drizzle-orm';
 import { twins } from '../src/cities/signs.js';
 import { cities, lets } from './cities';
-import { type Id, built, headcount, room } from './city';
+import { type Id, built, headcount, holds, room } from './city';
 import { rows } from './db';
 import { handy } from './handy';
 import { HERE } from './live';
@@ -40,6 +40,11 @@ export async function place(player: string, { at, was, paid, friend }: { at: Id;
   const may = await Promise.all(all.map((id) => lets(id, paid))), ids = all.filter((_, i) => may[i]);
   if (was && all.includes(was as Id) && !ids.includes(was as Id) && (await cities()).includes(was as Id)) return was as Id; // an admin looks at it before it opens
   if (ids.length < 2) return ids[0];
+  if (!was) { // their page does not know, because it was opened before there was a second one, or they have been away for long. Until 29 Dec 2026, 17:00, whoever loaded such a page again was last in the other queue, after two hours in this one
+    const said = await Promise.all(ids.map(async (id) => ({ id, has: await holds(player, id) }))), has = said.flatMap(({ id, has }) => (has ? [{ id, ...has }] : []));
+    if (has.length) return has.sort((a, b) => +b.cab - +a.cab || a.since - b.since)[0].id;
+    if (said.some((s) => s.has === undefined) && (await seats())[ids[0]]) return ids[0]; // for the minutes in which a release has changed the web and not yet every city: the first one is where such a page was. Whoever is new there and has to wait is moved by the queue itself
+  }
   const now = await seats();
   return choose(ids, now, { was, paid, friends: was && now[was as Id] ? {} : await company(player, ids, friend).catch(() => ({})) });
 }

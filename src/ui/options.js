@@ -2,7 +2,7 @@
 // Whatever one sets once and then forgets belongs here and not over the street: there stands only what one needs while driving.
 import { CITY } from '#here';
 import { hand } from '../cab/gears.js';
-import { where } from '../cities/signs.js';
+import { twins } from '../cities/signs.js';
 import { PRICES } from '../game/bought.js';
 import { driver } from '../game/driver.js';
 import { habit } from '../game/habit.js';
@@ -13,6 +13,7 @@ import { driving } from './driving.js';
 import { keysPage, keysView } from './hotkeys.js';
 import { padKeysPage } from './padkeys.js';
 import { knob } from './knob.js';
+import { other } from './other.js';
 import { plainOne, ticket } from './pay.js';
 import { DOES, TOUCH } from './touch.js';
 import { CLUTCH, HOW, wheel } from './wheel.js';
@@ -175,7 +176,10 @@ export class Options {
     this.tell = tell; // for a key that changes something meanwhile
     const offKeys = subscribe(() => (page.isConnected ? relabel() : offKeys()));
     const ask = async () => {
-      if (!document.hidden) this.crowd = (await fetch('/live/driving').then((r) => (r.ok ? r.json() : null)).catch(() => null)) ?? this.crowd;
+      if (document.hidden) return;
+      const get = (what) => fetch('/live/' + what).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const [crowd, free] = await Promise.all([get('driving'), twins(CITY.id).length > 1 ? get('free') : null]);
+      this.crowd = crowd ?? this.crowd, this.free = free ?? this.free;
     };
     if (street) ask();
     const beat = setInterval(tell, BEAT), again = street && setInterval(ask, AGAIN), stop = new AbortController();
@@ -204,7 +208,7 @@ export class Options {
     return leads(`Φίλοι${asks ? ` <b>${asks}</b>` : ''}`, open);
   }
   /** The menu itself: four large buttons for where one goes most, and a line for each of the others. within(group): opens a page within this one. */
-  front({ can, shop, home, map, career, rides, top, place, news, unread, history }, move, mates, groups, within) {
+  front({ can, shop, home, map, career, rides, top, place, news, unread, history, pass, over }, move, mates, groups, within) {
     const tiles = el('div', 'tiles'), ends = el('div', 'ends'), tile = (name, says, open, more = '') => {
       const b = el('button', 'tile', `<strong>${name}${more}</strong><small>${says}</small>`);
       b.onclick = () => open(b);
@@ -217,7 +221,7 @@ export class Options {
     const link = (name, open) => { const b = el('button', 'home', name); b.onclick = () => open(b); ends.append(b); };
     link('Συνέχεια σε άλλη συσκευή', move);
     link('Αρχική σελίδα', home);
-    const to = (group) => leads(`${group.name}<small>${group.says}</small>`, () => within(group)), parts = [tiles, leads(`Τα νέα${unread ? ' <b>Νέο</b>' : ''}`, news), ...(history ? [leads('Ιστορικό πελατών', history)] : []), to({ name: 'Πώς παίζεται', says: 'Κουμπιά, κινητό, ραδιόφωνο, χάρτης, GPS, βενζίνη', parts: () => this.how(can) }), el('h3', 'over', 'Ρυθμίσεις'), ...Object.values(groups).map(to)];
+    const to = (group) => leads(`${group.name}<small>${group.says}</small>`, () => within(group)), parts = [tiles, ...(over && twins(CITY.id).length > 1 ? [other({ here: here(), free: () => this.free, pass, go: over }, leads, within)] : []), leads(`Τα νέα${unread ? ' <b>Νέο</b>' : ''}`, news), ...(history ? [leads('Ιστορικό πελατών', history)] : []), to({ name: 'Πώς παίζεται', says: 'Κουμπιά, κινητό, ραδιόφωνο, χάρτης, GPS, βενζίνη', parts: () => this.how(can) }), el('h3', 'over', 'Ρυθμίσεις'), ...Object.values(groups).map(to)];
     if (can) {
       const offer = el('div', 'tickets one', ticket(plainOne(can)));
       offer.firstChild.onclick = () => shop(offer.firstChild);
@@ -227,7 +231,7 @@ export class Options {
     let said;
     crowd.tell = () => {
       const says = driving(this.crowd);
-      if (says !== said) crowd.innerHTML = (said = says) && `${here() === CITY.id ? '' : `Είστε ${where(here())}. `}Οδηγούν: ${says}`;
+      if (says !== said) crowd.innerHTML = (said = says) && `Οδηγούν: ${says}`;
     };
     return [...parts, ends, el('p', 'small', 'Στην αρχική σελίδα η βάρδια, τα λεφτά και τα αστέρια σας μένουν. Αν αργήσετε, ίσως βρείτε ουρά.'), crowd];
   }

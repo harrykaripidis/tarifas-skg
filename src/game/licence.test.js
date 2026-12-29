@@ -68,3 +68,16 @@ test('the city hears of our stars when they change, and once more when it has ju
   l.hear({ t: 'seat', licence: 7 }), beat(), l.hear({ t: 'top' });
   assert.deepEqual(said, ['begin', [30, 3], 'top']);
 });
+
+test('from the wheel to the other server of the city: the place here is given up, and there they need no other press', () => {
+  const said = [], noted = [], kept = new Map();
+  globalThis.sessionStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
+  went.length = 0;
+  const l = new Licence({ traffic: {}, hud: {}, record: { note: (...a) => noted.push(a) } }, {}, {});
+  l.line.say = (m) => said.push(m);
+  l.state = 'drive';
+  l.cross('athens2');
+  assert.deepEqual([went, said], [['/?room=athens2'], [{ t: 'leave' }]]);
+  assert.equal(kept.get('tarifas-going'), '1');
+  assert.equal(noted[0][1].to, 'athens2');
+});

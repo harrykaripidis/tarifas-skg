@@ -5,9 +5,13 @@ import { after, before, beforeEach, mock, test } from 'node:test';
 import { fresh } from './fresh';
 
 const now: Record<string, { licences: number; waiting: number; n: number } | null> = {};
+let old = false; // whether the city servers are from before they could say what somebody has
+const has: Record<string, { cab: boolean; since: number } | null> = {};
 const server = createServer((req, res) => {
   const c = now[req.url!.startsWith('/athens2/') ? 'athens2' : req.url!.startsWith('/city/') ? 'athens' : ''];
   if (!c) return void res.writeHead(502).end();
+  if (req.url!.endsWith('/city/holds') && old) return void res.writeHead(404).end();
+  if (req.url!.endsWith('/city/holds')) return void res.end(JSON.stringify({ has: has[req.url!.startsWith('/athens2/') ? 'athens2' : 'athens'] ?? null }));
   res.end(JSON.stringify({ licences: c.licences, offered: 0, waiting: c.waiting, drivers: Array.from({ length: c.n }, (_, i) => ({ id: String(i), licence: i, at: null, idle: false, away: false, paid: false, trip: null })) }));
 }).listen(0, '127.0.0.1');
 await new Promise((r) => server.once('listening', r));
@@ -58,6 +62,22 @@ test('a link from a friend leads to where that friend drives', async () => {
   await d.insert(t.mates).values({ from: id(2), to: id(3), state: 'friends', city: A, fromCab: 7, toCab: 9 });
   assert.equal(await place(id(3), { at: A, paid: false, friend: null }), A);
   assert.equal(await place(id(1), { at: A, paid: false, friend: null }), B, 'who has none goes where there is more room');
+});
+test('whoever still has a cab or a place on one goes back there, also if their page does not know it', async () => {
+  const me = { at: A, paid: false, friend: null } as const, set = (a: typeof has[string], b: typeof has[string]) => Object.assign(has, { athens: a, athens2: b });
+  assert.equal(await place(id(9), me), B, 'with nothing anywhere: where there is room');
+  set({ cab: false, since: 100 }, null);
+  assert.equal(await place(id(9), me), A, 'two hours in the queue are not lost');
+  set({ cab: false, since: 100 }, { cab: false, since: 900 });
+  assert.equal(await place(id(9), me), A, 'the place that is older');
+  set({ cab: false, since: 100 }, { cab: true, since: 900 });
+  assert.equal(await place(id(9), me), B, 'a cab before a place');
+  assert.equal(await place(id(9), { ...me, was: A }), A, 'unless they say where they want to go');
+  set(null, null);
+  old = true;
+  assert.equal(await place(id(9), me), A, 'a city that cannot tell yet: the first one, where pages from before there was a second are');
+  assert.equal(await place(id(9), { ...me, was: B }), B);
+  old = false;
 });
 test('news for Athens are for both of its servers', () => {
   const n = { city: A, at: Date.now() };

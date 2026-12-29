@@ -101,7 +101,7 @@ function pantokrator(S, [b]) {
   S.prism(sq(0, 0, 7.2), 10.5, 13.4, wall, { roof: LEAD });
   dome(S, circle(...c, 6.4, 20), 13.4, 4, 5.4, { wall, tiles: LEAD, side: 2, cross: 1.8 });
   for (const [u, v] of [[-12.6, -5.4], [-12.6, 5.4], [12.6, -5.4], [12.6, 5.4]]) dome(S, circle(...at(u, v), 3.1, 12), 10.7, 2.8, 2.8, { wall, tiles: LEAD, side: 1.62, round: 18 });
-  for (const v of [-8, 8]) { const p = sq(17.2, v, 1.7); S.prism(p, 0, 17, wall, { pat: [ARCHED, 3.4, 4.2], from: 4.4, lit: 0 }), S.prism(grow(p, 0.25), 17, 17.5, WHITE), S.prism(circle(...mid(p), 1.6, 12), 17.5, 19.8, LEAD, { shape: 5, rh: 2.3, roof: LEAD }), cross(S, mid(p), 19.6, 1.4, GOLD, 0.06); }
+  for (const v of [-8, 8]) { const p = sq(16.4, v, 1.7); S.prism(p, 0, 17, wall, { pat: [ARCHED, 3.4, 4.2], from: 4.4, lit: 0 }), S.prism(grow(p, 0.25), 17, 17.5, WHITE), S.prism(circle(...mid(p), 1.6, 12), 17.5, 19.8, LEAD, { shape: 5, rh: 2.3, roof: LEAD }), cross(S, mid(p), 19.6, 1.4, GOLD, 0.06); }
 }
 /** Παντάνασσα, 1859: its two bell towers, of four storeys, are seen from all over the lower town. */
 function pantanassa(S, [b]) {
@@ -219,11 +219,11 @@ function castle(S, [b]) {
   const R = b.rings[0].slice(0, 23);
   S.flood = 0.85;
   rampart(S, [...R, R[0]], { h: 8.4, ruin: 2.2, seed: 11 }), S.block(R);
-  for (const [k, r, h] of [[8, 6, 10], [15, 5, 10], [4, 4.6, 9.4], [0, 5.4, 11]]) { S.settle([R[k]], 0), S.prism(circle(...R[k], r, 14), -2, h, RUBBLE, rough), S.prism(circle(...R[k], r + 0.15, 14), h - 1.6, h - 1.1, STONE); }
+  for (const [k, r, h] of [[8, 6, 10], [15, 5, 10], [4, 4.6, 9.4], [0, 5.4, 11]]) { const m = mid(R), L = far(R[k], m), c = [0, 1].map((i) => lerp(R[k][i], m[i], 2.2 / L)); S.settle([c], 0), S.prism(circle(...c, r, 14), -2, h, RUBBLE, rough), S.prism(circle(...c, r + 0.15, 14), h - 1.6, h - 1.1, STONE); } // a little inwards: a street runs along the wall
   // the inner castle, with its towers and the high keep
-  const inner = [[742, 90], [690, 80], [676, 118], [712, 142], [742, 90]];
+  const inner = [[742, 90], [690, 80], [676, 118], [709.5, 139.5], [742, 90]];
   rampart(S, inner, { h: 12.5, ruin: 0.6, seed: 23, teeth: true });
-  for (const [x, z, r, h] of [[690, 80, 5, 15.5], [676, 118, 5.4, 15], [712, 142, 5, 14]]) { S.settle([[x, z]], 0), S.prism(circle(x, z, r, 8), -2, h, RUBBLE, rough); for (const F of S.around(circle(x, z, r, 8))) F.box(F.L * 0.15, F.L * 0.6, -0.9, 0.05, h, h + 1.1, RUBBLE, rough); }
+  for (const [x, z, r, h] of [[690, 80, 5, 15.5], [676, 118, 5.4, 15], [709.5, 139.5, 4.6, 14]]) { S.settle([[x, z]], 0), S.prism(circle(x, z, r, 8), -2, h, RUBBLE, rough); for (const F of S.around(circle(x, z, r, 8))) F.box(F.L * 0.15, F.L * 0.6, -0.9, 0.05, h, h + 1.1, RUBBLE, rough); }
   const keep = [[726, 88], [738, 95], [731, 107], [719, 100]];
   S.settle(keep, 0), S.prism(keep, -2, 20, 0xc2ae88, rough), S.prism(grow(keep, 0.2), 9.6, 10, STONE), S.prism(grow(keep, 0.35), 19.4, 20, STONE);
   for (const F of S.faces(keep)) { for (let u = 0.2; u + 1.4 < F.L; u += 2.5) F.box(u, u + 1.4, -0.9, 0.3, 20, 21.3, 0xc2ae88, rough); F.box(F.L / 2 - 0.4, F.L / 2 + 0.4, 0, 0.06, 13, 15, 0x2a2622); }
@@ -242,11 +242,11 @@ function rioCastle(S, all) {
 // ---------------------------------------------------------------- later than the war
 /** The new archaeological museum, 2009, by Bobotis: long walls of fair concrete, and a dome of titanium in a pool. */
 function museum(S, [b]) {
-  const R = b.rings[0], q = rect(R), glad = { pat: [SLABS, 3, 1.5] };
+  const R = b.rings[0], glad = { pat: [SLABS, 3, 1.5] };
   S.flood = 0.6, S.prism(R, 0, 8.4, 0xd3cfc4, { ...glad, roof: 0xb9b5aa }), S.prism(grow(R, 0.1), 0, 3.4, 0x2d3a42, { pat: [GLASS, 2.4, 3.4], lit: 0.7 });
   for (const F of S.around(R)) if (F.L > 18) F.box(1, F.L - 1, 0, 0.5, 3.8, 8, 0x9a5f3c, { pat: [SLABS, 0.4, 4] });
-  const F = towards(S, q, [1440, -1880]), p = F.at(F.L * 0.5, 16);
-  S.prism(circle(...p, 15, 28), 0, 0.3, 0x5f97a3), S.prism(circle(...p, 9.4, 28), 0.2, 10, 0xbfc7cc, { shape: 5, rh: 9.8, roof: 0xbfc7cc, flood: 0.8 }), S.block(circle(...p, 9.6, 10));
+  const p = [1478.7, -1889]; // in the round bay of the long wall, with the pool of the map before it. The road to Rio passes 40 m away
+  S.prism(circle(...p, 10.6, 28), 0, 10.4, 0xbfc7cc, { shape: 5, rh: 10.2, roof: 0xbfc7cc, flood: 0.8 }), S.block(circle(...p, 10.8, 10));
 }
 
 export const LANDMARKS = [

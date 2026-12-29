@@ -253,4 +253,4 @@ const sights = [];
 const towns = { 'Ναυπακτίας': ['Αντίρριο', 'στο Αντίρριο', 'Antirrio'] };
 const more = { dialect: {}, openers: [], openersEn: [], talks: [], tourist: [] };
 
-export default { draft: true, swap, dialect, prompt, people, dealers, openers, openersEn, talks, tourist, more, hers, remarks, ranks, shouts, wares, admired, causes, snack, police, walls, shops, posters, radio, places, sights, towns };
+export default { swap, dialect, prompt, people, dealers, openers, openersEn, talks, tourist, more, hers, remarks, ranks, shouts, wares, admired, causes, snack, police, walls, shops, posters, radio, places, sights, towns };

@@ -643,6 +643,12 @@ export class City {
       this.io.send(p.id, { t: 'mates', here, asks: mine.length, ...(mine.length && { last: mine[0].was }) });
     }
   }
+  /** What somebody has here, also while their page is away: a cab, or a place in the queue and since when. For the web, which sends them back to it (lib/rooms.ts). Asking changes nothing. */
+  holds(id: string): { cab: boolean; since: number } | null {
+    const p = this.people.get(id), missed = this.missed.get(id);
+    if (p) return { cab: p.state !== 'wait', since: p.since };
+    return missed && missed.until > this.io.now() ? { cab: false, since: missed.since } : null;
+  }
   /** Which driver somebody means who asks to be friends with a taxi. ago: milliseconds since they heard or saw it. If somebody else has sat down in it since then, it is nobody. deaf: that one has muted them, or blocked them. mum: they may not speak on the wireless themselves now. */
   whom(id: string, licence: number, ago = 0) {
     const p = this.people.get(id), o = this.all('drive').find((o) => o.licence === licence);

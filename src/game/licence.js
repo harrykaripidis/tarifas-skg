@@ -60,6 +60,13 @@ export class Licence {
     depart(CITY.id, to), this.g.hud.onUse?.('to ' + to);
     location.href = SIGNS[to].path;
   }
+  /** From the wheel to another server of this city, because they ask for it in the menu (ui/other.js). Their place here is free at once. The page loads anew, as there is another street full of cars, and goes on to the road or into the queue there. */
+  cross(to) {
+    this.g.record.note('other city', { from: here(), to, went: true, twin: true, asked: true });
+    this.line.leave();
+    goOn();
+    location.href = `${SIGNS[to].path}?room=${to}`;
+  }
   /** From the queue of one server of this city into that of another, if their turn comes sooner there. The page stays, and the street in it. Not while they pay or read: the city that they pay in keeps a seat for them. */
   over(free) {
     const to = !this.paying && !this.door.chosen && twin(free, here(), this.last.place);

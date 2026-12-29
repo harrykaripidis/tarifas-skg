@@ -43,13 +43,13 @@ export class Shop {
     });
     return card;
   }
-  /** The menu of the game (ui/options.js), out of the button for it. can: what the server says to whoever could have a pass, or nothing. home(): back to the first page. secs(): for how long they have driven, in all. */
-  menu(from, { can, home, secs }) {
+  /** The menu of the game (ui/options.js), out of the button for it. can: what the server says to whoever could have a pass, or nothing. home(): back to the first page. secs(): for how long they have driven, in all. over(id): to the other server of this city (ui/other.js). */
+  menu(from, { can, home, secs, over }) {
     this.hold();
     this.opened = null;
     const { hud, licence, mates, top, fares } = this.g;
     this.then = null;
-    this.quiet(hud.options.show(this.sheets, from, { can, home, map: () => this.map(), rides: fares.done, place: top.last?.euros?.me?.[0], shop: (b) => void this.open([b, 'menu']), news: (b) => this.news(b), unread: this.g.updates.unread, career: (b) => this.career(b, secs), top: top.last && ((b) => this.top(b)), history: (b) => this.passengers(b), mates: licence.state === 'drive' && { open: (b) => this.mates(b), asks: mates.asks, here: mates.here.size }, move: (b) => this.move(b) }));
+    this.quiet(hud.options.show(this.sheets, from, { can, home, over: licence.state === 'drive' && over, pass: !!licence.paid, map: () => this.map(), rides: fares.done, place: top.last?.euros?.me?.[0], shop: (b) => void this.open([b, 'menu']), news: (b) => this.news(b), unread: this.g.updates.unread, career: (b) => this.career(b, secs), top: top.last && ((b) => this.top(b)), history: (b) => this.passengers(b), mates: licence.state === 'drive' && { open: (b) => this.mates(b), asks: mates.asks, here: mates.here.size }, move: (b) => this.move(b) }));
   }
   /** The map, out of the menu: it opens once the menu is gone. */
   map() {

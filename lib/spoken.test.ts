@@ -108,7 +108,7 @@ test('where they want to go, and what they say when they are put out, is recorde
 });
 test('each city has its own questions, besides those that are heard in every one, and says some things in its own words', async () => {
   const d = await db(), now = start + 450 * HOUR, ids = async (city: 'athens' | 'thessaloniki') => (await playing(city)).greek.map((p) => p.id).filter((id) => id.startsWith('of-')).sort();
-  await d.insert(prompts).values(['athens', 'thessaloniki', null].map((city) => ({ id: `of-${city}`, el: `Εδώ, ${city};`, en: '', source: 'own' as const, city })));
+  await d.insert(prompts).values([...aloud(), null].map((city) => ({ id: `of-${city}`, el: `Εδώ, ${city};`, en: '', source: 'own' as const, city })));
   assert.deepEqual([await ids('athens'), await ids('thessaloniki')], [['of-athens', 'of-null'], ['of-null', 'of-thessaloniki']]);
   // nobody pays for a city that has no map yet, or whose words may still change
   assert.deepEqual((await paid(now)).filter((t) => t.includes('Εδώ')), [...aloud(), 'null'].flatMap((c) => ['anna', 'chrysa', 'miltiadis', 'stavros'].map((w) => `${w}: Εδώ, ${c};`)).sort());

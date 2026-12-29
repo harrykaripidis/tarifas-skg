@@ -25,6 +25,12 @@ test('the second Athens is no other city', () => {
   const free = { athens: 0, athens2: 90, queue: { athens: 300, athens2: 0 } };
   assert.deepEqual([roomiest(free, 'athens'), shortest(free, 'athens'), roomiest({ athens: 90, athens2: 0 }, 'athens2')], [null, null, null]);
 });
+test('from Thessaloniki one goes over to the second Thessaloniki, never to an Athens by itself', () => {
+  const free = { athens: 0, athens2: 90, thessaloniki: 0, thessaloniki2: 90, queue: { athens: 300, athens2: 0, thessaloniki: 140, thessaloniki2: 0 } };
+  assert.equal(twin(free, 'thessaloniki', 1), 'thessaloniki2');
+  assert.equal(twin({ ...free, thessaloniki2: 0, queue: { ...free.queue, thessaloniki2: 140 } }, 'thessaloniki', 1), null);
+  assert.deepEqual(roomiest(free, 'thessaloniki'), { id: 'athens2', free: 90 });
+});
 test('from the queue of one Athens into the other: as many as there are seats, and then until both are equally long', () => {
   const go = (free, mine, theirs, here = 'athens', to = 'athens2') => Array.from({ length: mine }, (_, i) => twin({ [here]: 0, [to]: free, queue: { [here]: mine, [to]: theirs } }, here, i + 1)).filter(Boolean).length;
   assert.equal(go(135, 100, 0), 100, 'room for all of them');

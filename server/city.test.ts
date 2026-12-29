@@ -92,6 +92,18 @@ test('whoever misses their turn has their place back for half an hour, and no li
     assert.equal(last('b', 'wait')?.place, 3);
   }
 });
+test('the web can ask what somebody still has here, also while their page is away', () => {
+  const c = open(1);
+  c.drive('a'), c.city.join('b'), c.city.join('d');
+  assert.deepEqual([c.city.holds('a')?.cab, c.city.holds('b')?.cab, c.city.holds('nobody')], [true, false, null]);
+  c.city.leave('b');
+  assert.equal(c.city.holds('b'), null);
+  c.city.join('e'), c.city.leave('a'), c.wait(46); // d does not take it, and e waits
+  assert.equal(c.last('d', 'out')?.why, 'late');
+  assert.equal(c.city.holds('d')?.cab, false, 'their place is kept, and so it is known');
+  c.wait(1801);
+  assert.equal(c.city.holds('d'), null);
+});
 test('half an hour later their place is gone', () => {
   const c = open(1);
   c.drive('a'), c.city.join('b'), c.city.join('d'), c.city.leave('a'), c.wait(46), c.city.take('d'), c.city.join('e');

@@ -5,6 +5,7 @@ export const SIGNS = {
   thessaloniki: { sign: 'ΘΕΣΣΑΛΟΝΙΚΗ', latin: 'THESSALONIKI', is: 'Θεσσαλονίκη', path: '/thessaloniki', short: 'skg' },
   patra: { sign: 'ΠΑΤΡΑ', latin: 'PATRA', is: 'Πάτρα', path: '/patra', short: 'gpa' }, // the airport at Άραξος
   athens2: { sign: 'ΔΕΥΤΕΡΗ ΑΘΗΝΑ', latin: 'DEFTERI ATHINA', is: 'Δεύτερη Αθήνα', path: '/', short: 'ath2', like: 'athens' }, // like: the same streets and the same page once more, with a city server, drivers, a queue and a wireless of its own (src/game/room.js)
+  thessaloniki2: { sign: 'ΔΕΥΤΕΡΗ ΘΕΣΣΑΛΟΝΙΚΗ', latin: 'DEFTERI THESSALONIKI', is: 'Δεύτερη Θεσσαλονίκη', path: '/thessaloniki', short: 'skg2', like: 'thessaloniki' }, // new ones go to the end: the ports go by the order
 };
 export const FIRST = 'athens'; // the one at the address of the game itself
 /** «στην Αθήνα», «στη Θεσσαλονίκη». */

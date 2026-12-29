@@ -222,12 +222,13 @@ const server = createServer(async (req, res) => {
   if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers, ranks: city.ranks, second: city.two, fill: city.fill, handover: city.handover, traffic: traffic.state });
   if (req.url === '/city/streets') return say(200, Object.fromEntries(city.drivers.flatMap((d) => (d.at ? [[d.licence, traffic.street(...d.at)]] : []))));
   if (req.url === '/city/radio') return say(200, { radios: adverts.dials.size, air: adverts.air, next: adverts.next } satisfies OnAir);
-  if (!['/city/out', '/city/till', '/city/ad', '/city/whom'].includes(req.url || '') || req.method !== 'POST') return say(404);
+  if (!['/city/out', '/city/till', '/city/ad', '/city/whom', '/city/holds'].includes(req.url || '') || req.method !== 'POST') return say(404);
   try {
     let text = '';
     for await (const some of req) if ((text += some).length > 1000) return say(413), void req.destroy();
     const { id: who, licence, ago } = JSON.parse(text), id = String(who);
     if (req.url === '/city/whom') return say(200, { is: city.whom(id, +licence, Math.max(0, +ago || 0)) });
+    if (req.url === '/city/holds') return say(200, { has: city.holds(id) });
     if (req.url === '/city/till') return say(200, { room: city.reserve(id) });
     if (req.url === '/city/ad') return await plan(), say(200, { out: adverts.play(id) }); // it may have been uploaded a second ago
     say(200, { out: city.out(id, 'admin') });
