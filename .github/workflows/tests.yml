@@ -63,13 +63,16 @@ jobs:
   build:
     needs: known
     if: ${{ !cancelled() && needs.known.outputs.green != 'yes' }}
-    name: types, build, a ${{ matrix.drives }} drives
+    name: types, build, a ${{ matrix.label }} drives
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    concurrency: { group: "${{ github.event_name == 'push' && 'main' || github.run_id }} build ${{ matrix.drives }}", cancel-in-progress: true }
+    concurrency: { group: "${{ github.event_name == 'push' && 'main' || github.run_id }} build ${{ matrix.label }}", cancel-in-progress: true }
     strategy:
       fail-fast: false
-      matrix: { drives: [phone, computer athens, computer thessaloniki] } # a phone does not run the same lines. One after the other they would hold up a release
+      matrix:
+        include: # this fork's front door is Thessaloniki; Athens is kept open at its code paths but / redirects to /thessaloniki
+          - { label: phone, drives: phone, city: thessaloniki }
+          - { label: computer, drives: computer, city: thessaloniki }
     steps:
       - *before
       - *code
@@ -80,7 +83,7 @@ jobs:
       - run: node tools/parts.mjs
       - run: npm run names
       - run: npm run build # with the types, and with the database from nothing to today
-      - run: node tools/opens.mjs ${{ matrix.drives }} # in Chrome, in every city: does the cab drive?
+      - run: node tools/opens.mjs ${{ matrix.drives }} ${{ matrix.city }} # in Chrome: does the cab drive?
   # The same image that the droplet would build. It fetches this one instead (deploy/up.sh), because building takes both its processors for minutes, and whoever is loading the game then waits.
   image:
     # This fork deploys with Vercel; it has no upstream GHCR package or droplet to push an image to.
