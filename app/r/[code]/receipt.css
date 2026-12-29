@@ -2,7 +2,7 @@
 @font-face { font-family: Commissioner; font-weight: 100 900; src: url(../../../src/ui/fonts/commissioner-latin.woff2) format('woff2'); font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC; }
 @font-face { font-family: Commissioner; font-weight: 100 900; src: url(../../../src/ui/fonts/commissioner-greek.woff2) format('woff2'); font-display: swap; unicode-range: U+0370-03FF; }
 @font-face { font-family: 'Game euro'; font-weight: 100 900; src: url(../../../src/ui/fonts/game-euro.woff2) format('woff2'); font-display: swap; unicode-range: U+20AC; }
-:root { color-scheme: light; --cab: #f2b008; --ink: #1b1a17; --red: #d8301a; }
+:root { color-scheme: only light; --cab: #f2b008; --ink: #1b1a17; --red: #d8301a; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--cab); color: var(--ink); font: 500 17px/1.4 Commissioner, "Helvetica Neue", Arial, sans-serif; }
 main { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: space-between; gap: 22px; max-width: 460px; min-height: min(100dvh, 820px); margin: 0 auto; padding: 20px 24px 0; overflow-x: clip; }

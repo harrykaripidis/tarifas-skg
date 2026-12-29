@@ -8,6 +8,7 @@ import { maybeDb, rows } from '@/lib/db';
 import { HOSTED, PLAYER, closed, cookie, count, crowded, dry, heard as answered, limited, ours, ranDry, seal, signed } from '@/lib/guard';
 import { bind, first, friendly, greeting, waiting } from '@/lib/friends';
 import { key, secret } from '@/lib/keys';
+import { mails } from '@/lib/letters';
 import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { link, shown } from '@/lib/codes';
@@ -87,7 +88,7 @@ export async function GET(req: Request, { params }: RouteContext<'/talk/[what]'>
     const jar = await cookies(), only = trying(req.headers), S = only === undefined ? own(jar) : null, player = only === undefined ? signed(jar.get(PLAYER)?.value, 'player') : null, paid = await held(player); // whoever only tries the first ride is nobody, whatever their cookie says
     const code = friendly(new URL(req.url).searchParams.get('f') || ''), friends = await Promise.all([greeting(player, code, req.headers), player ? waiting(player) : false]).then(([sent, pass]) => ({ ...(sent && { sent }), ...(pass && { pass }) }), (e) => (console.warn('[talk] friends:', (e as Error).message), {}));
     const { fine, radio, friends: brings } = await settled(), { plain, less, dear } = priced((await shop()).now), air = { ...(radio && { air: radio }), apart: true, ...(brings === 'on' && { brings: true }), ...(Object.keys(friends).length && { friends }) }; // no radio: not a word about it. brings: whether they can bring friends for a pass, and friends: what there is to say about that (lib/friends.ts). apart: only pages that were opened on 24 December 2026 or before still read it
-    const pass = paid && { until: paid.until, free: paid.free, ...(paid.talk !== undefined && { talk: paid.talk }), ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
+    const pass = paid && { until: paid.until, free: paid.free, ...(paid.talk !== undefined && { talk: paid.talk }), ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code), ...(!paid.free && mails() && { mail: true }) }) }; // mail: they can have it sent to another address
     const gift = !!paid && !!player && (await untold(player).catch((e) => (console.warn('[talk] gift:', (e as Error).message), false))); // an admin has put it into their cab, and they do not know yet
     const talks = answered(paid), wait = !talks && player ? await soon(player) : null; // until they get the month for less
     const drove = player && wait === 0 ? await driven(player) : 0; // and why they do, in hours

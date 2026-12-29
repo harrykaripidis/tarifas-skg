@@ -8,6 +8,9 @@ export const AGAIN = [0, 5e3, 60e3, 600e3]; // milliseconds before each time we 
 
 export const mails = () => !!key('RESEND_API_KEY');
 
+/** An address as somebody types it, or null: one alone, in small letters. */
+export const address = (text: string) => ((s) => (s.length <= 254 && /^[\w.!#$%&'*+/=?^`{|}~-]{1,64}@[a-z\d-]{1,63}(\.[a-z\d-]{1,63})+$/.test(s) ? s : null))(text.trim().toLowerCase());
+
 export type Letter = { subject: string; text: string; html: string };
 export const para = (text: string, more = '') => `<p style="margin:0 0 16px;font-size:16px;line-height:1.5;${more}">${text}</p>`;
 export const button = (to: string, text: string) => `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px"><tr><td style="background:#1b1a17"><a href="${to}" style="display:inline-block;padding:14px 22px;color:#f2b008;font-size:17px;font-weight:800;text-decoration:none">${text}</a></td></tr></table>`;

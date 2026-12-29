@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 const ball = new THREE.Sphere();
+let counts = new Int32Array(64), starts = new Int32Array(64); // for whichever of them is being drawn: the browser reads them before it returns
 export class Runs extends THREE.Mesh {
   static from = { x: 0, z: 0 }; // where the cab is
   /** parts: [first corner in the index, how many, x, y, z and radius of what holds it] for each, in the order they have in the index. And if it has the same with fewer triangles, a list of those: [first corner, how many, metres from the cab beyond which they will do], the coarsest last. reach(): metres from the cab up to which they are drawn, if not all of them are. */
@@ -33,10 +34,19 @@ export class Runs extends THREE.Mesh {
     return true;
   }
   onBeforeRender() { this.geometry.setDrawRange(this.runs[0], this.runs[1]); }
-  /** All is set for the first of them: the others need nothing else. */
+  /** All is set for the first of them: the others need nothing else. In one call where the browser can: there may be hundreds of them in a picture, and each on its own costs the page and the browser as much as a thing of its own. */
   onAfterRender(renderer) {
-    const { runs, bytes } = this, gl = renderer.getContext(), type = bytes === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-    for (let k = 2; k < runs.length; k += 2) gl.drawElements(gl.TRIANGLES, runs[k + 1], type, runs[k] * bytes), (renderer.info.render.triangles += runs[k + 1] / 3);
+    const { runs, bytes } = this, n = runs.length / 2 - 1;
+    if (!n) return;
+    const gl = renderer.getContext(), type = bytes === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, many = renderer.extensions.get('WEBGL_multi_draw'), { render } = renderer.info;
+    if (n > counts.length) (counts = new Int32Array(2 * n)), (starts = new Int32Array(2 * n));
+    for (let k = 0; k < n; k++) {
+      const from = runs[2 * k + 2] * bytes, of = runs[2 * k + 3];
+      if (many) (starts[k] = from), (counts[k] = of);
+      else gl.drawElements(gl.TRIANGLES, of, type, from);
+      render.triangles += of / 3;
+    }
+    many?.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, type, starts, 0, n);
   }
   onBeforeShadow() { this.onBeforeRender(); }
   onAfterShadow(renderer) {

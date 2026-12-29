@@ -14,12 +14,12 @@ const cross = (S, [x, z], y, h, col = GOLD, t = 0.12) => {
 
 // ---------------------------------------------------------------- the bridge
 /** Its ends in the middle of the two carriageways, and what `spans` in patra.mjs says of its height. */
-const SOUTH = [3929.9, -6885.4], NORTH = [2805.3, -9491.1], FROM = [3956, -6843], TO = [2806, -9493], HIGH = 48, BEND = 1.7;
+const SOUTH = [3929.9, -6885.4], NORTH = [2805.3, -9491.1], FROM = [3956, -6843], TO = [2806, -9493], HIGH = 40.4, BEND = 1.7, RISE = 15.2;
 /** Four pylons 560 m apart, 286 m from there to the ends of the cables, and viaducts of 392 and 239 m before and after: gefyra.gr. */
 const PYLONS = [632, 1192, 1752, 2312], EDGE = 12.6, CABLES = 23;
 function bridge(S) {
   S.settle([SOUTH]), (S.up = 0), (S.flood = 0.55);
-  const long = far(SOUTH, NORTH), d = [(NORTH[0] - SOUTH[0]) / long, (NORTH[1] - SOUTH[1]) / long], n = [-d[1], d[0]], all = far(FROM, TO), e = [(TO[0] - FROM[0]) / all, (TO[1] - FROM[1]) / all], ends = [S.H(...FROM), S.H(...TO)];
+  const long = far(SOUTH, NORTH), d = [(NORTH[0] - SOUTH[0]) / long, (NORTH[1] - SOUTH[1]) / long], n = [-d[1], d[0]], all = far(FROM, TO), e = [(TO[0] - FROM[0]) / all, (TO[1] - FROM[1]) / all], ends = [S.H(...FROM) + RISE, S.H(...TO)];
   const flat = (u, v) => [SOUTH[0] + d[0] * u + n[0] * v, SOUTH[1] + d[1] * u + n[1] * v];
   const deck = (u) => { // over the sea; the same sum as in build-map.mjs
     const p = flat(u, 0), s = Math.max(0, Math.min(all, (p[0] - FROM[0]) * e[0] + (p[1] - FROM[1]) * e[1])), k = Math.min(1, Math.min(s, all - s) / (all / 2));

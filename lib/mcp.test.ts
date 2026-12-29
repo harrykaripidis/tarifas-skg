@@ -299,6 +299,12 @@ test('codes', async () => {
   assert.equal((await good('list_codes', { kind: 'press' })).codes.find((c: Got) => c.id === mine.id).state, 'taken back');
   await good('delete_item', { what: 'code', id: mine.id });
   assert.equal((await good('give_codes', { for: 'Story', kind: 'prize', hours: 4 })).codes.length, 1); // as long as the cheapest pass
+  await good('give_codes', { for: 'Streamer', kind: 'gift', hours: 4, things: ['potato'] });
+  const its = async () => (await good('list_codes', { kind: 'gift' })).codes.find((c: { for: string }) => c.for === 'Streamer');
+  assert.deepEqual((await its()).things, ['potato']);
+  assert.match((await good('set_code_things', { ids: [(await its()).id], things: ['potato', 'patatoulis'] })).ok, /Πατατούλα, Αυτοκόλλητο/), assert.deepEqual((await its()).things, ['potato', 'patatoulis']);
+  await good('set_code_things', { ids: [(await its()).id], things: [] }), assert.equal((await its()).things, undefined);
+  await bad('set_code_things', { ids: ['c_none'], things: ['potato'] }, /Δεν υπάρχει/), await bad('give_codes', { for: 'x', things: ['yacht'] }, /nvalid/);
   for (const wrong of [{ kind: 'paid' }, { hours: 25 }, { count: 51 }, { for: '' }]) await bad('give_codes', { for: 'x', ...wrong }, /nvalid/);
 });
 test('the first day of new players', async () => {
@@ -320,8 +326,8 @@ test('prices: first what it costs, then with that amount, and it is written down
   await d.delete(s.rebates), await d.delete(s.prices), await d.delete(s.passes).where(eq(s.passes.id, 'cs_test_priced'));
 });
 test('the city', async () => {
-  const { now } = await good('change_settings', { licences: 9, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', wireless_third_channel: 'on', finer_pass_for_sale: false, minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, friends_in_the_game: 'off', gift_passes_a_day: 12, pass_holders_at_most: 600, refund_from_days: 7, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
-  assert.deepEqual(now, { licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', wireless_third_channel: 'on', minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, friends_in_the_game: 'off', gift_passes_a_day: 12, pass_holders_at_most: 600, refund_from_days: 7, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
+  const { now } = await good('change_settings', { licences: 9, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', wireless_third_channel: 'on', finer_pass_for_sale: false, minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, friends_in_the_game: 'off', gift_passes_a_day: 12, pass_holders_at_most: 600, refund_from_days: 7, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
+  assert.deepEqual(now, { licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', wireless_third_channel: 'on', minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, friends_in_the_game: 'off', gift_passes_a_day: 12, pass_holders_at_most: 600, refund_from_days: 7, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
   // a door of its own, for one city: the other cities' pages go on by the front
   assert.equal((await good('change_settings', { city: 'patra', own_door: true })).now.own_door, true);
   assert.deepEqual([(await settled()).direct, (await good('get_city')).settings.own_door, (await good('get_city', { city: 'patra' })).settings.own_door], [['patra'], undefined, true]);
@@ -675,7 +681,7 @@ test('no secret comes out, what was changed is written down without what was sen
   const all = heard.join('\n');
   for (const secret of [...Object.values(SECRETS), 'pi_payment', ME, process.env.CITY_URL!]) assert.ok(!all.includes(secret), secret);
   const mine = logged.filter((l) => l.startsWith('[mcp]'));
-  assert.ok(mine.some((l) => /^\[mcp\] \w{16} give_codes: for kind hours finer only_past_the_queue count$/.test(l)) && mine.some((l) => /^\[mcp\] \w{16} delete_item: what=story id=/.test(l)) && mine.some((l) => /\(refused\)/.test(l)), mine.join('\n'));
+  assert.ok(mine.some((l) => /^\[mcp\] \w{16} give_codes: for kind hours finer only_past_the_queue count things$/.test(l)) && mine.some((l) => /^\[mcp\] \w{16} delete_item: what=story id=/.test(l)) && mine.some((l) => /\(refused\)/.test(l)), mine.join('\n'));
   assert.ok(!mine.some((l) => /Εφημερίδα|Πού πάμε|Μυστική|justnow|get_|list_|read_/.test(l)));
   assert.deepEqual([...used].sort(), Object.keys(TOOLS).sort());
   await (await db()).execute(sql`drop table passes cascade`);

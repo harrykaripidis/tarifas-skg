@@ -185,7 +185,7 @@ export default {
   steady: true,
   laned: true,
   /** The bridge to Αντίρριο: from where to where it rises, so many metres above its ends in the middle, and how early it does: 1.7 is a slope of 5.7 % at the beginning. The real one leaves ships 52 m. */
-  spans: [{ name: 'Γέφυρα Χαρίλαος Τρικούπης', from: [3956, -6843], to: [2806, -9493], high: 48, bend: 1.7 }],
+  spans: [{ name: 'Γέφυρα Χαρίλαος Τρικούπης', from: [3956, -6843], to: [2806, -9493], high: 40.4, bend: 1.7, rise: 15.2, over: 360 }],
   metro: { lines: {}, line: [1], latin: {}, short: {}, old: new Set(), house: new Set(), posts: [], open: {}, doors: {} },
   signs: {
     places: {

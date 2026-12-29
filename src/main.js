@@ -146,7 +146,9 @@ hud.menu((again) => enter(again), was);
 if (goesOn) void hud.mn.press(true);
 let onWay = () => !!hud.mn?.going; // on the road or in the queue, or on the way there
 // what they have, of which our server keeps the copy that counts. If that is another one than here, the page has read the wrong one and starts over: hardly ever, and before anybody drives
-const save = new Save({ still: () => !!hud.mn, onTake: (why) => restart(why, onWay()), onMoved: () => restart('moved'), onGive: (ids) => { const fresh = bought.given(ids); garage.given(fresh); if (fresh.length) hud.toast(`Καινούργιο στο ταξί σας: ${fresh.map(called).join(', ')}`, 6); } });
+const save = new Save({ still: () => !!hud.mn, onTake: (why) => restart(why, onWay()), onMoved: () => restart('moved'), onGive: gives });
+/** Things for the cab, from us. */
+function gives(ids) { const fresh = bought.given(ids); garage.given(fresh); if (fresh.length) hud.toast(`Καινούργιο στο ταξί σας: ${fresh.map(called).join(', ')}`, 6); }
 void save.begin();
 hud.moves = new Moves(save);
 /** Somebody chooses the graphics, or leaves them to us again. What stands in the streets is made for one level: for another the page starts over, and they go on where they were. */
@@ -1030,6 +1032,7 @@ function begin(again) {
   const { done } = fares; // before that: what this browser knows of
   if (!again) fares.reset(), last.clear(), hud.stats(fares), freddo.fill();
   if (!again && was) known.forget();
+  if (fares.talk.things) gives(fares.talk.things), (fares.talk.things = null); // after that: a new game begins with an empty cab
   void record.start({ touch: !!TOUCH, fresh: !done, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car, again || !was, done); // with nothing to go back to there was nothing yet: they were still choosing their graphics, perhaps
   void record.ready.then(() => record.tutorial === 'on' && fares.talk.look(true)); // the answers of that passenger are counted apart
   if (touch && done < RIDES) {

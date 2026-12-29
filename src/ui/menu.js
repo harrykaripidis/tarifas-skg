@@ -8,6 +8,7 @@ import { tell, watch } from '../game/streams.js';
 import { fell, restarted } from '../level.js';
 import { sketch } from '../street/onward.js';
 import { anew } from './anew.js';
+import { another } from './another.js';
 import { CREST, bare, cap, el, esc, euro, keyList } from './bits.js';
 import { put } from './cabs.js';
 import { moving } from '../game/moves.js';
@@ -34,7 +35,7 @@ const HOW = () => `<div class="page"><h2>Πώς παίζεται</h2><ol>
   <li class="with-talk"><span class="for-keys">Κρατήστε το <kbd>${keyLabel('talk', { primary: true })}</kbd></span><span class="for-pad">Κρατήστε το ${cap('lb')}</span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</li>
   <li class="no-talk">Με πάσο του μιλάτε στο μικρόφωνο και σας απαντάει. Ο ασύρματος είναι για τους άλλους ταρίφες, δωρεάν.</li>
   <li>Τον πάτε εκεί που λέει, από τις ταμπέλες και από μνήμης. GPS δεν έχει.</li>
-  <li>Χαθήκατε; <span class="with-talk">Ρωτήστε τον, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>${keyLabel('arrow', { primary: true })}</kbd></span><span class="for-pad">${cap('up')}</span><span class="for-touch">«Βέλος προς τα εκεί»</span>, με μισή κούρσα. Το βέλος δείχνει πού είναι, όχι από ποιον δρόμο. Στην πρώτη είναι δωρεάν.</li></ol>
+  <li>Χαθήκατε; <span class="with-talk">Ρωτήστε τον, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>${keyLabel('arrow', { primary: true })}</kbd></span><span class="for-pad">${cap('up')}</span><span class="for-touch">«Πού στρίβω;»</span>, με μισή κούρσα, ως πέντε φορές τη μέρα. Από εκεί και πέρα βλέπετε κάθε στροφή. Στην πρώτη είναι δωρεάν.</li></ol>
   <p class="for-keys">Παίζεται και με χειριστήριο: το συνδέετε και πατάτε ένα κουμπί του.</p></div>`;
 const OWN = `<div class="page"><h2>Δικά σας κλειδιά</h2><form class="own" method="post" action="/talk/keys">
   <div class="enter"><p>Οι πελάτες σάς απαντούν με τα δικά σας credits. Θέλει λογαριασμό στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
@@ -314,15 +315,18 @@ export class Menu {
   }
   /** What they have paid for, or were given: until when, and the code that brings it to another device. */
   pass(paid, think) {
-    const e = this.at('.pass');
+    const e = this.at('.pass'), typing = this.elsewhere?.contains(document.activeElement) && document.activeElement;
     e.hidden = !paid;
-    if (!paid) return;
-    const { name, code, until, fine, talk = until } = paid; // talk: until when the passengers answer, or 0
+    const is = JSON.stringify([paid, think && 1]);
+    if (!paid || is === this.has) return; // it is told again when the city is there, and somebody may be typing in it
+    this.has = is;
+    const { name, code, mail, until, fine, talk = until } = paid; // talk: until when the passengers answer, or 0
     e.classList.toggle('fine', !!name);
     e.innerHTML = `<p><b>${name ? CREST + esc(name) : think && talk ? 'Παίζετε με κουβέντα' : 'Παίζετε χωρίς ουρά'}</b><span>ως ${till(name ? fine : talk || until)}</span></p>
       ${name && talk - fine > 60e3 ? `<p class="then">Μετά συνεχίζετε με το απλό πάσο, ως ${till(talk)}.</p>` : ''}
       ${!talk ? '<p class="then">Δεν έχει κουβέντα: οι πελάτες δεν σας απαντούν.</p>' : until - talk > 60e3 ? `<p class="then">Μετά μπαίνετε χωρίς ουρά, αλλά χωρίς κουβέντα, ως ${till(until)}.</p>` : ''}`;
-    if (code) e.append(secret(code, 'Πάσο για άλλη συσκευή'));
+    if (code) e.append(secret(code, 'Πάσο για άλλη συσκευή'), ...(mail ? [(this.elsewhere ??= another())] : []));
+    if (mail) typing?.focus?.({ preventScroll: true });
   }
   /** What one can buy from here, as tickets. Each grows into the page about it, which is fetched only now, with the one for paying behind it: whoever has nothing to buy never hears of them. */
   offer({ passes, fine, paid }) {

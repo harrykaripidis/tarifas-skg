@@ -167,10 +167,6 @@ export class Record {
     this.level = to;
     this.note('thin', { to, scale: Math.round(scale * 100) / 100 });
   }
-  /** They stand in the queue without a pass. True if they get the passes as a choice there (lib/pick.ts), and false also if nobody answers. */
-  async picks() {
-    return (await send('queue', {}).catch(() => ({}))).pick === 'on';
-  }
   /** A button or key, counted. */
   use(id) {
     deeds.use(id);

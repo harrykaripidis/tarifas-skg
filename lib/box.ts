@@ -135,8 +135,14 @@ export type Lately = Record<'cpu' | 'busy' | 'queue' | 'late' | 'city', number |
 /** The same of the city servers of the other cities, for those that are running. What the machine does is in the first one's alone. */
 export const elsewhere = () => rows<Pick<Lately, 'busy' | 'queue' | 'late' | 'city'> & { town: string }>(sql`
   select town, avg(busy)::float8 as busy, avg(queue)::float8 as queue, max(late)::int as late, max(city)::int as city from towns where at > now() - interval '15 minutes' and city is not null group by 1 order by 1`);
-/** The nightly copy of the database outside this machine, in the words of deploy/backup.sh, which makes it: when the last good one was sent and how big it is, and what went wrong since. */
-export type Copy = { at?: number; mb?: number; trouble?: string };
+/** The copies of the database outside this machine, in the words of deploy/backup.sh, which makes them: when the last one was sent, how big it is and how many seconds one of an hour took, when the last one of a night was (tried: put into an empty Postgres and counted), and what went wrong since with those of the night (trouble) and of the hour. */
+export type Copy = { at?: number; mb?: number; seconds?: number; tried?: number; trouble?: string; hour_trouble?: string };
+/** The time of the one that is overdue: one comes every hour, and one every night. From before there were any by the hour, `tried` is not there. Nothing: all is well. */
+function overdue({ at = 0, tried, trouble, hour_trouble }: Copy) {
+  const old = (t: number, hours: number) => Date.now() - t > hours * 3600e3;
+  if (old(at, tried ? 4 : 36)) return { at, which: 'the last copy', why: (tried && hour_trouble) || trouble };
+  return tried && old(tried, 36) ? { at: tried, which: 'the last copy that was tried', why: trouble } : undefined;
+}
 export const copied = async (): Promise<Copy> => (await rows<{ value: Copy }>(sql`select value from settings where key = 'backup'`))[0]?.value ?? {};
 /** What takes up the disk of the machine with the web and the database, as deploy/up.sh wrote it down after the last release, or an hour after it. */
 export const filled = async (): Promise<{ at?: number; says?: string }> => (await rows<{ value: { at?: number; says?: string } }>(sql`select value from settings where key = 'disk'`))[0]?.value ?? {};
@@ -144,17 +150,17 @@ export const filled = async (): Promise<{ at?: number; says?: string }> => (awai
 export const full = (used: number, of: number) => (of ? Math.round((used / of) * 100) : 0);
 /** What is short, each only if it is: memory, swap and disk in percent, the processors and the city server in percent of the last 15 minutes, the longest standstill of that time in milliseconds, and how many hours old the last copy of the database is (-1: there is none). */
 export type Ails = Partial<Record<'memory' | 'swap' | 'disk' | 'cpu' | 'busy' | 'stood' | 'copy', number>>;
-export function ails(b: Box, { cpu, busy, late: stood }: Pick<Lately, 'cpu' | 'busy' | 'late'>, { at }: Copy): Ails {
-  const memory = full(b.memory, b.memoryOf), swap = full(b.swap, b.swapOf), disk = full(b.disk, b.diskOf), late = Date.now() - (at || 0) > 36 * 3600e3;
+export function ails(b: Box, { cpu, busy, late: stood }: Pick<Lately, 'cpu' | 'busy' | 'late'>, copy: Copy): Ails {
+  const memory = full(b.memory, b.memoryOf), swap = full(b.swap, b.swapOf), disk = full(b.disk, b.diskOf), late = overdue(copy);
   return {
     ...(memory >= 85 && { memory }), ...(swap >= 50 && { swap }), ...(disk >= 80 && { disk }),
     ...(cpu !== null && cpu >= 0.75 && { cpu: Math.round(cpu * 100) }), ...(busy !== null && busy >= 0.85 && { busy: Math.round(busy * 100) }), ...(stood !== null && stood >= 1000 && { stood }),
-    ...(late && { copy: at ? Math.round((Date.now() - at) / 3600e3) : -1 }),
+    ...(late && { copy: late.at ? Math.round((Date.now() - late.at) / 3600e3) : -1 }),
   };
 }
 /** The same in words. Nothing to say: all is well. A new version that the machine has to build itself keeps both processors busy for a few minutes, which is no reason to worry. */
 export function worries(b: Box, last: Pick<Lately, 'cpu' | 'busy' | 'late'>, copy: Copy): string[] {
-  const a = ails(b, last, copy);
+  const a = ails(b, last, copy), late = overdue(copy);
   return [
     ...(a.memory ? [`memory is ${a.memory}% full`] : []),
     ...(a.swap ? [`${a.swap}% of the swap is in use: memory is short`] : []),
@@ -162,6 +168,6 @@ export function worries(b: Box, last: Pick<Lately, 'cpu' | 'busy' | 'late'>, cop
     ...(a.cpu ? [`the processors were ${a.cpu}% busy over the last 15 minutes`] : []),
     ...(a.busy ? [`the city server was at work ${a.busy}% of the last 15 minutes: at 100% it no longer keeps up`] : []),
     ...(a.stood ? [`all other cabs and cars stood still for ${(a.stood / 1000).toFixed(1)} s at some moment of the last 15 minutes`] : []),
-    ...(a.copy ? [`${a.copy > 0 ? `the last copy of the database outside this machine is ${a.copy} hours old` : 'there is no copy of the database outside this machine'}${copy.trouble ? `: ${copy.trouble}` : ''}`] : []),
+    ...(a.copy ? [`${a.copy > 0 ? `${late?.which} of the database outside this machine is ${a.copy} hours old` : 'there is no copy of the database outside this machine'}${late?.why ? `: ${late.why}` : ''}`] : []),
   ];
 }

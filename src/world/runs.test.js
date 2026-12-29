@@ -11,7 +11,7 @@ function row() {
 }
 /** All between two places along x. */
 const sight = (a, b) => new THREE.Frustum(new THREE.Plane(new THREE.Vector3(1, 0, 0), -a), new THREE.Plane(new THREE.Vector3(-1, 0, 0), b), ...Array.from({ length: 4 }, () => new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6)));
-const card = () => { const said = []; return { said, info: { render: { triangles: 0 } }, getContext: () => ({ TRIANGLES: 4, UNSIGNED_INT: 5125, UNSIGNED_SHORT: 5123, drawElements: (...a) => said.push(a) }) }; };
+const card = (many = null) => { const said = []; return { said, info: { render: { triangles: 0 } }, extensions: { get: () => many }, getContext: () => ({ TRIANGLES: 4, UNSIGNED_INT: 5125, UNSIGNED_SHORT: 5123, drawElements: (...a) => said.push(a) }) }; };
 /** What the card is told, as [first corner, how many]. */
 const drawn = (m, r = card()) => (m.onBeforeRender(), m.onAfterRender(r), [[m.geometry.drawRange.start, m.geometry.drawRange.count], ...r.said.map(([mode, n, type, at]) => (assert.deepEqual([mode, type], [4, 5125]), [at / 4, n]))]);
 
@@ -46,4 +46,20 @@ test('what is far away is drawn with fewer triangles, or not at all', () => {
   const far = 20;
   m.reach = () => far, m.intersectsFrustum(sight(0, 600)), assert.deepEqual(drawn(m), [[0, 36]]);
   Runs.from.x = 0;
+});
+test('a browser that takes many parts in one call gets the same ones that another gets one by one', () => {
+  const g = new THREE.BufferGeometry().setIndex(new THREE.BufferAttribute(new Uint32Array(900), 1)), m = new Runs(g, new THREE.MeshBasicMaterial(), Array.from({ length: 200 }, (_, k) => [k * 4, 3, k * 10, 0, 0, 2])); // none side by side, and more than there is room for at first
+  m.updateMatrixWorld();
+  const calls = [], many = { multiDrawElementsWEBGL: (mode, counts, a, type, starts, b, n) => calls.push([mode, type, Array.from({ length: n }, (_, k) => [starts[b + k] / 4, counts[a + k]])]) };
+  for (const [a, b, parts] of [[1000, 1000, 1], [0, 2000, 200], [501, 559, 7]]) {
+    const plain = card(), quick = card(many);
+    calls.length = 0;
+    assert.ok(m.intersectsFrustum(sight(a, b)));
+    const due = drawn(m, plain).slice(1);
+    assert.equal(due.length, parts - 1);
+    drawn(m, quick);
+    assert.equal(quick.said.length, 0);
+    assert.deepEqual(calls, parts > 1 ? [[4, 5125, due]] : []);
+    assert.equal(quick.info.render.triangles, plain.info.render.triangles);
+  }
 });

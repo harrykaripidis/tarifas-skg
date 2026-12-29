@@ -9,6 +9,7 @@ import { PLAYER, cookie, count, crowded, dry, ours, seal, signed } from '@/lib/g
 import { secret } from '@/lib/keys';
 import { held } from '@/lib/hours';
 import { look, moving } from '@/lib/moves';
+import { more } from '@/lib/mail';
 import { brought, checkout, claim, gets, hear, sells, sold, testing } from '@/lib/pay';
 import { settled } from '@/lib/settings';
 import { why } from '@/lib/why';
@@ -59,6 +60,10 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
       if (is === 'often') await count({ 'pass:often': 1 });
       const got = is === 'ok' ? await brought(q.data.id, player, had).catch((e) => void console.warn('[pay] brought:', why(e))) : null; // it is theirs all the same
       return json({ is, ...(got && { got }) });
+    }
+    if (what === 'mail') { // the code, to another address than the one that Stripe has
+      const q = z.object({ to: z.string().max(300) }).safeParse(await req.json().catch(() => null));
+      return json({ is: q.success ? await more(player, q.data.to, req.headers) : 'bad' });
     }
     return json({ error: 'no such thing' }, 404);
   } catch (e) {

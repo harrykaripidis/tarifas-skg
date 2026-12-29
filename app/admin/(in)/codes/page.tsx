@@ -6,12 +6,13 @@ import { KINDS, SPANS, everyCode, link, shown, type Code, type Kind } from '@/li
 import { riders } from '@/lib/gift';
 import { LATELY, answer } from '@/lib/money';
 import { holding, sells, testing } from '@/lib/pay';
+import { called } from '@/src/game/bought.js';
 import { NAME } from '@/src/game/fine.js';
-import { allowCode, dropCode } from '../../actions';
+import { allowCode, codeThings, dropCode } from '../../actions';
 import { Head } from '../head';
 import { Who } from '../player';
 import { Sure } from '../stories/sure';
-import { Cap, Copy, Give, Leave } from './forms';
+import { Cap, Copy, Give, Leave, Things } from './forms';
 
 export const metadata: Metadata = { title: 'Πάσα και κωδικοί' };
 
@@ -37,14 +38,15 @@ function Row({ c, edits }: { c: Code; edits: boolean }) {
   return (
     <tr className={c.is === 'gone' || c.is === 'over' ? 'off' : undefined}>
       <td><b className="key">{!c.code ? 'Χωρίς κωδικό' : edits ? shown(c.code) : HIDDEN}</b></td>
-      <td><span className={`kind ${c.kind}`}>{KINDS[c.kind] || c.kind}</span>{c.fine && <span className="kind fine">{NAME}</span>}{c.skip && <span className="kind">Μόνο χωρίς ουρά</span>}</td>
+      <td><span className={`kind ${c.kind}`}>{KINDS[c.kind] || c.kind}</span>{c.fine && <span className="kind fine">{NAME}</span>}{c.skip && <span className="kind">Μόνο χωρίς ουρά</span>}{c.things.length > 0 && <span className="soft small">Στο ταξί: {c.things.map(called).join(', ')}</span>}</td>
       <td>{name}<span className="soft small">{time(c.at)}</span>{c.player && <span className="small"><Who id={c.player}>Ο παίκτης</Who></span>}</td>
       <td>{state(c)}{c.moved > 0 && <span className="soft small">Άλλαξε συσκευή {c.moved === 1 ? 'μία φορά' : `${c.moved} φορές${c.most > 1 ? `, ως ${c.most} τη μέρα` : ''}`}</span>}</td>
       <td className="n">{c.said}</td>
       <td className="n">{c.cost < NEAR ? '–' : (c.cost).toLocaleString('el', { style: 'currency', currency: 'EUR' })}</td>
       <td className={c.profit <= -NEAR ? 'n bad' : 'n'}>{Math.abs(c.profit) < NEAR ? '–' : <b>{signed(c.profit)}</b>}</td>
-      <td>{edits && <div className="act">
+      <td>{edits && <div className="act" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
         {c.code && (c.is === 'new' || c.is === 'good') && <><Copy text={shown(c.code)}>Αντιγραφή</Copy><Copy text={link(c.code)}>Σύνδεσμος</Copy></>}
+        {free && (c.is === 'new' || c.is === 'good') && <details style={{ order: 1, flexBasis: '100%' }}><summary>Στο ταξί</summary><form action={codeThings}><input type="hidden" name="id" value={c.id} /><Things has={c.things} /><button className="plain">Αποθήκευση</button></form></details>}
         {free && c.is !== 'over' && <form action={allowCode}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="to" value={c.is === 'gone' ? 'on' : 'off'} /><button className={c.is === 'gone' ? 'plain' : 'plain danger'}>{c.is === 'gone' ? 'Να ισχύει ξανά' : 'Πάρτε τον πίσω'}</button></form>}
         {free && c.is !== 'new' && (!c.until || +c.until < Date.now()) && <form action={dropCode}><input type="hidden" name="id" value={c.id} /><Sure ask={`Να σβηστεί οριστικά ο κωδικός για «${name}»;`}>Σβήστε τον</Sure></form>}
       </div>}</td>

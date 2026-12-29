@@ -19,7 +19,6 @@ export const STANDS = ['on', 'ending', 'off'] as const; // of three friends for 
 export const DAILY = 200; // the most passes in a day that friends can bring
 export const TASTES = 20000; // the most answers in a day that an admin can give away to those who are new. Each costs about 0.6 cents
 export const TUTORIALS = ['off', 'trial', 'all'] as const;
-export const PICKS = ['off', 'trial', 'all'] as const;
 export const SONNETS = ['off', 'trial', 'all'] as const;
 export const HOLDERS = 100000; // the most that an admin can say for `cap`
 export const GIFTS = 500; // the most passes in a day that a passenger can leave
@@ -49,7 +48,6 @@ export const Settings = z.object({
   tutorial: z.enum(TUTORIALS).catch('off'), // the first passenger of somebody new says how things are done (lib/tutorial.ts). off: nobody's. trial: that of one half of those in the trial, and it is counted how both go on. all: everybody's
   tutorialShare: z.number().int().min(1).max(100).catch(100), // how many in a hundred of the new ones are in that trial. With more of them everybody who was in it stays where they were
   tutorialAnswers: z.number().int().min(0).max(TASTES).catch(2000), // and how many answers there are in a day from all these passengers together. With none left nobody new gets one until the next day
-  pick: z.enum(PICKS).catch('off'), // the passes in the queue as a choice with one button (lib/pick.ts). off: nobody sees that. trial: one half of those who wait, and it is counted what both halves buy. all: everybody
   sonnet: z.enum(SONNETS).catch('off'), // whether Sonnet writes what the passengers say, in place of Opus (lib/writer.ts). off: for nobody. trial: for one half of those who talk to them, and it is counted how both go on. all: for everybody
   gifts: z.number().int().min(0).max(GIFTS).catch(10), // how many passes for two hours one of the rare passengers leaves in a day, for all together (lib/gift.ts). 0: none, and he says nothing of it
   refundDays: z.number().int().min(0).max(MONTHS).catch(0), // from how many days without the wireless, or outside of the city, whoever has paid for a pass gets the money for what is left of it back, by itself (lib/owed.ts). 0: nobody does, until an admin says so

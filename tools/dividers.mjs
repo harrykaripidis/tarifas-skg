@@ -21,6 +21,7 @@ const TRAM = 2.1; // metres from the middle of its tracks
 const LONG = 60; // metres: the longest piece of it
 const SHORT = 9, OFF = 0.07; // metres: no rail is shorter, and how far a straight piece may be off the line
 const BLIND = 8; // steps
+const IN = 0.25; // metres that the end of a rail may stand in a lane
 const LEVEL = 2; // metres up or down: another street that far away passes over or under
 
 /** The line between the sides of each avenue: runs of [x, z, metres above the ground], and how far it reaches into the asphalt of which street. */
@@ -70,7 +71,7 @@ export function dividers(nav) {
       }
       let run = [];
       const finish = () => {
-        if (run.length * STEP >= SHORT) runs.push({ kind, pts: thin(smooth(run)) }), done.push(...run);
+        if (run.length * STEP >= SHORT) runs.push({ kind, pts: thin(clearEnds(nav, smooth(run), into)) }), done.push(...run);
         run = [];
       };
       for (const p of line) {
@@ -138,6 +139,18 @@ function smooth(run) {
     const r = Math.min(R, k, run.length - 1 - k), l = run.slice(k - r, k + r + 1);
     return [0, 1, 2].map((a) => l.reduce((s, q) => s + q[a], 0) / l.length);
   });
+}
+/** Without its first and last metres where they stand in a lane: beside a slip road that comes in or leaves there, the line between the two sides is not yet, or no longer, where they part. */
+function clearEnds(nav, run, into) {
+  const stands = ([x, z, up]) => [...new Set([...nav.hash.query(x - 12, z - 12, x + 12, z + 12)].map(({ e }) => e))].some((e) => {
+    if (e.cls > 5) return false;
+    const [d, s] = onStreet(e, x, z), [cx, cz, ux, uz] = nav.at(e, s), [ax, az] = run[0], [bx, bz] = run.at(-1), l = Math.hypot(bx - ax, bz - az) || 1;
+    return Math.abs(ux * (bx - ax) + uz * (bz - az)) / l > 0.9 && e.hw - d - (into.get(e.i) || 0) > IN && Math.abs(liftAt(e, s) - up) < LEVEL;
+  });
+  let from = 0, to = run.length;
+  while (to - from > SHORT / STEP && stands(run[from])) from++;
+  while (to - from > SHORT / STEP && stands(run[to - 1])) to--;
+  return run.slice(from, to);
 }
 /** Only the points that it needs. */
 function thin(run) {

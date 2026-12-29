@@ -14,8 +14,8 @@ const PLANE = 5, CYPRESS = 0;
 
 /** x, z, which way it looks, kind: 0 of dressed stone with a pointed arch, 1 plastered red, 2 a small one of marble; its name for the sign beside it. */
 export const FOUNTAINS = [
-  [602.4, -1171.4, 0.46, 0, 'ΚΡΗΝΗ ΜΟΥΡΑΤ Β΄', 'FOUNTAIN OF MURAD II'], [726.9, -1171.6, 2.52, 2], [829.0, -1257.2, -2.71, 0], [988.9, -1050.4, 0.53, 0, 'ΚΡΗΝΗ ΧΑΤΖΗ ΜΕΧΜΕΤ', 'FOUNTAIN OF HADJI MEHMET'],
-  [1375.6, -873.4, -1.05, 1, 'ΚΟΚΚΙΝΗ ΒΡΥΣΗ', 'RED FOUNTAIN'], [803.6, -902.6, 0.83, 2],
+  [602.4, -1171.4, 0.46, 0, 'ΚΡΗΝΗ ΜΟΥΡΑΤ Β΄', 'FOUNTAIN OF MURAD II'], [727.8, -1170.7, 2.52, 2], [829.0, -1257.2, -2.71, 0], [988.9, -1050.4, 0.53, 0, 'ΚΡΗΝΗ ΧΑΤΖΗ ΜΕΧΜΕΤ', 'FOUNTAIN OF HADJI MEHMET'],
+  [1375.3, -872.1, -1.05, 1, 'ΚΟΚΚΙΝΗ ΒΡΥΣΗ', 'RED FOUNTAIN'], [805.2, -901, 0.83, 2],
 ];
 /** x, z, which way whoever sits there looks. */
 export const BENCHES = [

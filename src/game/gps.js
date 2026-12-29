@@ -1,6 +1,6 @@
 // A GPS for whoever has bought one from a passenger (dealer.js). With a passenger in the cab it leads to where they want to go, and with an empty one to where the driver has put a pin
-// on the paper map. It goes by the same streets as the passengers' own directions (way.js) and knows one thing more: every turn that a sign forbids. Fetched by own.js together with the
-// device (cab/gps.js), for those who have one.
+// on the paper map. It goes by the same streets as the passengers' own directions (way.js) and knows one thing more: every turn that a sign forbids. The device is
+// cab/gps.js, fetched by own.js for those who have one. Whoever has none and asks the way gets only the next turn of it, on a sign, for one ride: see Lead.
 import { called } from './way.js';
 
 const EVERY = 0.4, SLOW = 1.2, SURE = 4; // seconds from one look at the street to the next, and from one way to the next for a cab that has to turn back; after how many looks somebody has really gone another way
@@ -10,13 +10,15 @@ const REACH = 160, MOST = 500; // metres from where somebody taps to the street 
 const BACK = { kind: 'back', side: -1 };
 const PACE = 6.5; // metres a second, lights included
 
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+
 export class Gps {
-  /** bans: the turns that a sign forbids, src/cities/<id>/bans.js. The passengers go by them too, from now on: two ways for one ride would only be a quarrel. */
+  /** bans: the turns that a sign forbids, src/cities/<id>/bans.js, if they are there yet. The passengers go by them too, from now on: two ways for one ride would only be a quarrel. */
   constructor(game, bans) {
     Object.assign(this, { g: game, ways: game.fares.ways, goal: null, plan: null, to: null, next: 0, travel: 0, strays: 0, routes: 0, lost: 0, asked: null, again: false, there: 0 });
     this.busy = SKY; // seconds
     this.sky = this.on = true;
-    this.ways.heed(bans);
+    if (bans) this.ways.heed(bans);
   }
   /** Where it leads to, or null. */
   get dest() {
@@ -97,6 +99,16 @@ export class Gps {
     record.note('gps', { pin: Math.round(Math.hypot(hit.x - car.x, hit.z - car.z)) });
     return true;
   }
+  /** The street to turn into, or what to do where it has no name. */
+  name(turn) {
+    const { on } = this.plan, name = turn ? turn.street || turn.stay : on && called(on);
+    return name?.[0] || cap(turn ? this.ways.act({ ...turn, street: null, stay: null })[0] : 'ευθεία');
+  }
+  /** The turn that comes at once after the next one, if there is one. */
+  get second() {
+    const [t, u] = this.plan?.turns ?? [];
+    return t && u?.gap < 90 && !this.plan.back ? u : null;
+  }
   /** What the street is called that the cab is in. */
   here() {
     const { nav, car } = this.g, e = this.ways.here(car)?.e, name = e && nav.names[e.name];
@@ -122,5 +134,27 @@ export class Gps {
       if (gone > far) break;
     }
     return out;
+  }
+}
+
+/** The way for one ride, for whoever has pressed «Πού στρίβω;»: the same as a GPS, without the device, its satellites and its voice. Until 29 Dec 2026 there was an arrow that pointed at the destination through the houses, and it confused people. */
+export class Lead extends Gps {
+  constructor(game) {
+    super(game);
+    (this.sky = false), (this.busy = 0);
+  }
+  /** The turns that a sign forbids have arrived, and the way may lead through one of them. */
+  heed(bans) {
+    this.ways.heed(bans);
+    if (this.plan) (this.plan = null), (this.next = 0);
+  }
+  /** What is on the sign: { turn: null for straight on, then, metres, says }. */
+  get sign() {
+    const { shows, plan } = this;
+    if (shows === 'calc') return { wait: true, says: this.again ? 'Νέα διαδρομή…' : 'Βρίσκω τον δρόμο…' };
+    if (shows === 'there') return { turn: null, metres: this.left, says: plan.side > 0 ? 'Στα δεξιά σας' : 'Στα αριστερά σας' };
+    if (shows !== 'way') return null;
+    const { turn } = this;
+    return { turn, then: this.second, metres: turn ? turn.at : this.left, says: this.name(turn) };
   }
 }

@@ -210,11 +210,11 @@ test('whoever has had the month for less has had it, whatever it cost', async ()
   assert.deepEqual([await soon(A), await soon(B)], [null, 0]);
 });
 test('all the money is counted without the difference, and the sale is still a sale', async () => {
-  await enrol('pick', A, 100);
+  await enrol('tutorial', A, 100);
   const a = await buys(A, 'long', 1490);
   await buys(B, 'long', 1190), await buys(C, 'long', 1490);
   await set(NEW), await soonest(), await revoke(`pi_${n}`, 1000);
-  const day = total((await money(2)).list), halves = await till('pick'), sum = halves.on.people ? halves.on : halves.off, list = await bought(2), { now } = await onSale();
+  const day = total((await money(2)).list), halves = await till('tutorial'), sum = halves.on.people ? halves.on : halves.off, list = await bought(2), { now } = await onSale();
   assert.deepEqual([day.sold, Math.round(day.paid * 100) / 100, day.undone, day.back, day.less], [2, 28.7, 1, 13, 3]);
   assert.ok(Math.abs(day.stripe - (0.5 + 26.8 * 0.05)) < 1e-9, 'Stripe keeps what it took of the whole price');
   assert.deepEqual([sum.buyers, sum.passes, sum.cents], [1, 1, 1190]);

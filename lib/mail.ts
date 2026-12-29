@@ -1,11 +1,16 @@
 // What goes out by email. Resend carries it, and without RESEND_API_KEY nothing here does anything.
-// The code of a pass, to whoever has just paid for it: a browser forgets, and the page inside another app is not opened twice. The address is the one they have given to Stripe. It goes from there to Resend, and is neither kept nor logged here.
+// The code of a pass, to whoever has just paid for it: a browser forgets, and the page inside another app is not opened twice. The address is the one they have given to Stripe, or another that they type here because that one was wrong. It goes to Resend, and is neither kept nor logged here.
 // And the links into /admin, for those who have an account there: what they say is in lib/accounts.ts.
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { passes } from '../db/schema';
 import * as FINE from '../src/game/fine.js';
 import { lasts } from '../src/game/lasts.js';
 import { shown } from './codes';
-import { count } from './guard';
-import { AGAIN, FAINT, type Letter, button, carry, mails, mute, para, sheet } from './letters';
+import { db } from './db';
+import { count, crowded, enough, sign } from './guard';
+import { held } from './hours';
+import { AGAIN, FAINT, type Letter, address, button, carry, mails, mute, para, sheet } from './letters';
 import { NAME, SITE } from './site';
 import { why } from './why';
 
@@ -40,4 +45,22 @@ export async function post(to: string | null | undefined, p: Bought, waits = AGA
   } catch (e) {
     mute(why(e));
   }
+}
+
+export const MORE = 3; // letters a day with the code of one pass to an address that was typed here: two slips and a good one. Whoever has not paid sends none, and nothing in it is theirs to write
+const SOON = [0, 2e3]; // milliseconds before each try: somebody is looking at the page
+export type Sent = 'sent' | 'failed' | 'enough' | 'bad' | 'none';
+/** The code of what they have paid for once more, to an address that they type. bad: that is no address. none: they have nothing they paid for. enough: too often today, from this pass or from where they are. */
+export async function more(player: string | null, text: string, h: Headers, waits = SOON): Promise<Sent> {
+  const to = address(text);
+  if (!to) return 'bad';
+  const has = await held(player);
+  if (!mails() || !has || has.free) return 'none';
+  const [p] = await (await db()).select().from(passes).where(eq(passes.id, has.id));
+  if (!p?.code || !p.until) return 'none';
+  if (await crowded(h, 'letter')) return 'enough';
+  if (await enough(`player:letter:${sign(`letter ${p.id}`)}`, MORE)) return 'enough'; // the id of a payment opens the pass, so it stands nowhere else
+  const is = await carry(to, `more/${randomUUID()}`, letter({ id: p.id, code: p.code, fine: p.fine, hours: p.hours, until: p.until }), waits);
+  await count({ [`mail:more-${is}`]: 1 });
+  return is;
 }

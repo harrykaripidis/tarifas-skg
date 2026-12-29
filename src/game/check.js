@@ -22,12 +22,12 @@ function chance(a, b) {
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
-/** Which places, in one spell of the night. */
-export function plan(spell) {
-  const out = [];
-  if (SPOTS.length) for (let k = 0; k < 90 && out.length < MANY; k++) {
-    const n = Math.floor(chance(spell, k) ** OFTEN * SPOTS.length), [, x, z] = SPOTS[n];
-    if (!out.some((m) => Math.hypot(SPOTS[m][1] - x, SPOTS[m][2] - z) < APART)) out.push(n);
+/** Which places, in one spell of the night, the k-th from 0 on. Nowhere twice in a row: each spell used to know nothing of the one before, a third of them stayed where they were, and on 29 December five cabs stood on Εγνατία for seven minutes. */
+export function plan(spell, k = 0) {
+  const out = [], had = k ? plan(spell - 1, k - 1) : [];
+  if (SPOTS.length) for (let q = 0; q < 90 && out.length < MANY; q++) {
+    const n = Math.floor(chance(spell, q) ** OFTEN * SPOTS.length), [, x, z] = SPOTS[n];
+    if (!had.includes(n) && !out.some((m) => Math.hypot(SPOTS[m][1] - x, SPOTS[m][2] - z) < APART)) out.push(n);
   }
   return out;
 }
@@ -48,7 +48,7 @@ export class Checks {
     if (!back && ms < this.next) return;
     const night = nightAt(ms), from = momentOf(night, FROM), long = momentOf(night, TILL) - from, spells = Math.round(long / STAY), SPELL = long / spells, k = Math.floor((ms - from) / SPELL), start = from + k * SPELL, over = start + SPELL - LEAVE;
     const spell = k < 0 || k >= spells ? null : night * spells + k;
-    if (spell !== this.spell) (this.spell = spell), (this.on = spell === null ? [] : plan(spell).map((n) => this.place(spell * SPOTS.length + n, n, start + SET, over)).filter(Boolean));
+    if (spell !== this.spell) (this.spell = spell), (this.on = spell === null ? [] : plan(spell, k).map((n) => this.place(spell * SPOTS.length + n, n, start + SET, over)).filter(Boolean));
     this.lines = new Map(ms >= start + SET && ms < over ? this.on.map((c) => [c.dir > 0 ? c.e.i : -1 - c.e.i, c]) : []);
     this.turn++;
     this.next = spell === null ? momentOf(k < 0 ? night : night + 1, FROM) : [start + SET, over, start + SPELL].find((t) => t > ms);

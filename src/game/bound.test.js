@@ -56,6 +56,19 @@ test('the passenger who says how things are done goes far enough to say it, and 
   assert.ok(off[100] < on[100], `${off.map(Math.round)}`);
 });
 
+test('nor does that passenger go far from where nothing well known is near, and it is heard where to', async () => {
+  const { FAR, Host } = await import('./host.js'), made = read('../../lib/asked-made'), all = [];
+  for (const [x, z] of [[1000, -1750], [-1027, -2305], [-540, 1560]]) for (let k = 0; k < 12; k++) { // where shifts start: spawns in src/cities/athens/roads.js
+    const f = cab(0);
+    Object.assign(f.g.car, { x, z }), (f.g.record = { tutorial: 'on' }), (f.host = new Host(f, null)), (learned.length = 0), await f.expect(p);
+    const { to } = f.bound;
+    all.push(Math.round(f.ways.plan(f.g.car, to).dist));
+    if (!to.forms) assert.ok(learned[0] && made.stavros[named(to.ask[0])], to.el);
+  }
+  all.sort((a, b) => a - b);
+  assert.ok(all[0] > FAR.least && all[30] < FAR.road[1] + 250, `${all}`);
+});
+
 test('nor to a street that has closed since they waved', async () => {
   const f = cab(0), off = nav.shut.off;
   await f.expect(p);

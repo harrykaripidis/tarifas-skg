@@ -26,9 +26,9 @@ export function read(text: string, long = LONG) {
 /** Types the code in for whoever opens it. */
 export const link = (code: string) => `${SITE}/?code=${shown(code)}`;
 
-/** Makes some for nothing. name: who they are for, which only /admin shows. fine: of the finer kind, also while that is not for sale. skip: only past the queue, and the passengers do not answer. */
-export async function give({ kind, name, hours, fine = false, skip = false, n = 1 }: { kind: Exclude<Kind, 'paid'>; name: string; hours: number; fine?: boolean; skip?: boolean; n?: number }) {
-  const made = Array.from({ length: n }, () => ({ id: `c_${randomBytes(12).toString('hex')}`, code: make(), kind, fine, skip, name, hours, cents: 0 }));
+/** Makes some for nothing. name: who they are for, which only /admin shows. fine: of the finer kind, also while that is not for sale. skip: only past the queue, and the passengers do not answer. things: what whoever comes with it finds in the cab, and keeps. */
+export async function give({ kind, name, hours, fine = false, skip = false, n = 1, things = [] }: { kind: Exclude<Kind, 'paid'>; name: string; hours: number; fine?: boolean; skip?: boolean; n?: number; things?: string[] }) {
+  const made = Array.from({ length: n }, () => ({ id: `c_${randomBytes(12).toString('hex')}`, code: make(), kind, fine, skip, name, hours, cents: 0, things: things.length ? things : null }));
   await (await db()).insert(passes).values(made);
   return made.map((m) => m.code);
 }
@@ -44,10 +44,12 @@ export async function allow(id: string, to: boolean): Promise<boolean> {
     return true;
   });
 }
+/** What these bring for the cab from now on, in place of what they brought. Whoever has one now gets what they do not have, and nobody loses anything. Says how many there are of them. */
+export const bring = async (ids: string[], things: string[]) => (await (await db()).update(passes).set({ things: things.length ? things : null, thingsTo: null }).where(and(inArray(passes.id, ids), ne(passes.kind, 'paid'))).returning({ id: passes.id })).length;
 /** For good. Only one that nobody has typed in, or whose time is over: until then a browser may hold it, and the city asks us which are taken back. */
 export const drop = async (id: string) => (await (await db()).delete(passes).where(and(eq(passes.id, id), ne(passes.kind, 'paid'), or(isNull(passes.until), lt(passes.until, sql`now()`)))).returning({ id: passes.id })).length > 0;
 
-export type Code = { id: string; code: string | null; kind: Kind; fine: boolean; skip: boolean; name: string | null; hours: number; cents: number; back: number; sort: Sort | null; player: string | null; at: Date; until: Date | null; moved: number; most: number; said: number; cost: number; profit: number; untold: boolean; is: 'new' | 'good' | 'over' | 'gone' };
+export type Code = { id: string; code: string | null; kind: Kind; fine: boolean; skip: boolean; name: string | null; hours: number; cents: number; back: number; sort: Sort | null; player: string | null; at: Date; until: Date | null; moved: number; most: number; said: number; cost: number; profit: number; untold: boolean; things: string[]; is: 'new' | 'good' | 'over' | 'gone' };
 /** All that are good or could still be, and of the others the last ones. The newest first. moved: how often it has gone to another browser by its code, since 27 December 2026, and most: on one day. said: answers of passengers so far. cost: what these answers took, in euros, at what an answer costs these days (lib/money.ts). profit: what is kept of the price after VAT and Stripe, without that cost; one that nobody paid for keeps nothing, and one whose money went back less than that, because Stripe does not return what it took. back: how many of the cents went back, which is also only the difference to a lower price while the pass goes on. sort: which of those on sale it was. Both are estimates. untold: an admin put it into their cab, and they have not read of it yet. only: those of one kind alone, so that the last ones are the last of that kind, not what is left of the last of all. */
 export async function everyCode(most = 500, only?: Kind): Promise<Code[]> {
   const d = await db(), order = [desc(passes.createdAt), desc(passes.id)], those = only && eq(passes.kind, only), last = d.select({ id: passes.id }).from(passes).where(those).orderBy(...order).limit(most);
@@ -67,7 +69,7 @@ async function priced(list: (Omit<typeof passes.$inferSelect, 'fine'> & { fine: 
   return list.map((p) => {
     const n = said.get(p.id) || 0, cost = n * (each || 0), back = p.kind === 'paid' ? gone(p) : 0;
     return {
-      id: p.id, code: p.code, kind: p.kind as Kind, fine: p.fine, skip: p.skip, name: p.name, hours: p.hours, cents: p.cents, back, sort: p.sort, player: p.playerId, at: p.createdAt, until: p.until, moved: moves.get(p.id)?.n || 0, most: moves.get(p.id)?.most || 0, said: n, cost, profit: (p.kind === 'paid' ? kept(p.cents, back) : 0) - cost, untold: p.untold,
+      id: p.id, code: p.code, kind: p.kind as Kind, fine: p.fine, skip: p.skip, name: p.name, hours: p.hours, cents: p.cents, back, sort: p.sort, player: p.playerId, at: p.createdAt, until: p.until, moved: moves.get(p.id)?.n || 0, most: moves.get(p.id)?.most || 0, said: n, cost, profit: (p.kind === 'paid' ? kept(p.cents, back) : 0) - cost, untold: p.untold, things: p.things || [],
       is: p.refundedAt ? 'gone' : !p.until ? 'new' : +p.until > Date.now() ? 'good' : 'over',
     };
   });

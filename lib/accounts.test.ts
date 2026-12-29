@@ -7,7 +7,7 @@ import { fresh } from './fresh';
 // a database of its own, in memory, and a Resend that says what it is told to
 const OLD = 'ο κωδικός μου εδώ', SITE = 'https://game.example';
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), ADMIN_PASSWORD: OLD, SITE_URL: SITE, RESEND_API_KEY: 're_none' });
-const { db, rows } = await import('./db'), { accounts, links, usage } = await import('../db/schema'), { add, address, ask, drop, everybody, setRole, use } = await import('./accounts'), { bearer, lock, opens, pass, signIn, whose } = await import('./admin'), { counts } = await import('./log'), { sweep } = await import('./guard'), { scouts } = await import('./cities');
+const { db, rows } = await import('./db'), { accounts, links, usage } = await import('../db/schema'), { add, ask, drop, everybody, setRole, use } = await import('./accounts'), { address } = await import('./letters'), { bearer, lock, opens, pass, signIn, whose } = await import('./admin'), { counts } = await import('./log'), { sweep } = await import('./guard'), { scouts } = await import('./cities');
 
 type Letter = { to: string; subject: string; text: string; html: string };
 let sent: Letter[] = [], answers: (() => Response)[] = [], said: string[] = [], n = 0;

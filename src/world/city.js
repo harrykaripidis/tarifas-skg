@@ -8,7 +8,7 @@ import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, distantScoote
 import { scooterGeometry } from './scooters.js';
 import { FRESH, U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
-import { Lod, pooled, Sight, STRIDE } from './lod.js';
+import { Lod, pooled, seen, Sight, STRIDE } from './lod.js';
 import { Runs } from './runs.js';
 import { NEW } from '../look.js';
 import { APPLE, KEEN, LEAN, LIGHT, SMALL } from '../level.js';
@@ -63,8 +63,8 @@ const OPEN_SEA = 7; // in cover.bin
 const LATE = 30; // metres: so much nearer than the pieces come are the first trees seen. At 30 m/s a piece takes that long to be built
 const ROUND = 45; // metres: up to there one sees on a phone that a trunk is round
 const TRUNKS = LEAN ? 380 : 560; // metres: further away a trunk is thinner than a pixel
-// One call for all chunks instead of one for each. What throws a shadow only on weak cards: with one mesh for each chunk most of them stay out of a ring of shadows, and with one for all only those do that cannot reach the picture (`throws` in lod.js), which others do not ask
-const ONE = (...a) => (SMALL ? [pooled(...a)] : []), CASTING = (...a) => (LIGHT ? [pooled(...a)] : []);
+// One call for all chunks instead of one for each. What throws a shadow does so from there only on weak cards: with one mesh for each chunk most of them stay out of a ring of shadows, and with one for all only those do that cannot reach the picture (`throws` in lod.js), which others do not ask
+const ONE = (...a) => [SMALL ? pooled(...a) : seen(...a)], CASTING = (...a) => [LIGHT ? pooled(...a) : seen(...a)];
 const COMES = 0.8; // seconds: how long the details of a piece take to appear
 const AFAR = [null, 0x0b0c0e, 0x2b2e32, 0x5f6568, 0x16281f, 0x33503a].map((c) => c && new THREE.Color(c)), WHITE = new THREE.Color(0xffffff); // cars have their own paint; then windows, scooters, posts, traffic lights, big bins
 
@@ -92,7 +92,7 @@ export class City {
     this.scooterLod = new Lod(scene, [...[false, true].flatMap((lite) => kinds.map(([kind, fits]) => [scooterGeometry({ kind, lite }), lite ? near * 2.2 : near + 6, lite ? 260 : 160, fits])), ...ONE(this.scooter, 400)], this.m.gloss, { color: 3 });
     this.tombs = [0, 1, 2, 3].map((k) => tombGeometry(k, true));
     this.tombLods = [0, 1].map((k) => new Lod(scene, [[tombGeometry(k), near + 6, 260]], this.m.stone));
-    this.wood = this.trees.map((t) => new Lod(scene, LIGHT && t.wood ? [[t.wood, ROUND, 120], ...CASTING(t.pole, 1200, { rings: MIDDLE })] : [], this.m.bark)); // trunks. A weak card gets round ones only near the cab
+    this.wood = this.trees.map((t) => new Lod(scene, !t.wood ? [] : LIGHT ? [[t.wood, ROUND, 120], ...CASTING(t.pole, 1200, { rings: MIDDLE })] : CASTING(t.wood, 1200), this.m.bark)); // trunks. A weak card gets round ones only near the cab
     this.box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     this.box.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.box.attributes.position.count * 3).fill(255), 3, true));
     this.box.setIndex([...this.box.index.array].filter((_, i) => i < 18 || i > 23)); // nobody sees the bottoms

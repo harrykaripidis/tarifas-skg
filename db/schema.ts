@@ -205,6 +205,8 @@ export const passes = pgTable('passes', {
   refundedAt: timestamp('refunded_at', { withTimezone: true }), // the money went back, or an admin took the code back
   back: integer(), // how many of the cents went back, if it was not all. null: all of them, or nobody wrote it down (before 29 December 2026). Without refundedAt: the pass goes on, and they got the difference to a lower price (lib/rebates.ts)
   untold: boolean().notNull().default(false), // an admin has put it straight into their cab, and no page of theirs has said so yet (hand() in lib/gift.ts)
+  things: text().array(), // for the cab, from us: whoever comes with it gets these and keeps them (GIVES in src/game/bought.js). null: none
+  thingsTo: uuid('things_to'), // who had it when they were last put into a cab (present() in lib/saves.ts). Somebody else gets them as well
   sort: text({ enum: ['short', 'long', 'deal', 'fine'] }), // which of the passes on sale it was, as the payment says. null: nobody wrote it down, which was so for all until 29 December 2026 (SORT in lib/prices.ts), or it was not bought
 }, (t) => [index('passes_player').on(t.playerId), index('passes_payment').on(t.payment)]);
 

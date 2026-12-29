@@ -1,5 +1,6 @@
 // What the page says about paying, in the menu, on the black screen and in the street, and the way to Stripe's page. The one of ours is till.js.
 import { here as room } from '../game/room.js';
+import { called } from '../game/bought.js';
 import { lasts } from '../game/lasts.js';
 import { CREST, esc } from './bits.js';
 
@@ -35,18 +36,20 @@ export async function fetchPass(what, code) {
   const is = r?.ok && v.is ? v.is : v.error === 'enough' ? 'enough' : 'failed';
   return { is, says: is === 'ok' || is === 'friend' ? '' : (code ? CODE : BACK)[is] || BACK.failed, ...(v.got && { got: v.got }) };
 }
+const cab = (things) => (things?.length ? `Στο ταξί σας: ${things.map(called).join(', ')}.` : '');
 /** What a code has brought, in one line: for the first page, and the black screen. */
-export function gained({ skip, fine, hours }) {
+export function gained({ skip, fine, hours, things }) {
   const long = hours ? ` για ${lasts(hours)}` : '';
-  return skip ? `Ο κωδικός σάς βάζει στην πόλη χωρίς ουρά${long}. Δεν έχει κουβέντα: οι πελάτες δεν σας απαντούν.` : fine ? `Ο κωδικός σάς δίνει ${esc(fine.name)}${long}: χωρίς ουρά, με κουβέντα, ${esc(fine.brief)}.` : `Με τον κωδικό μπαίνετε χωρίς ουρά και οι πελάτες σάς απαντούν${long}.`;
+  const what = skip ? `Ο κωδικός σάς βάζει στην πόλη χωρίς ουρά${long}. Δεν έχει κουβέντα: οι πελάτες δεν σας απαντούν.` : fine ? `Ο κωδικός σάς δίνει ${esc(fine.name)}${long}: χωρίς ουρά, με κουβέντα, ${esc(fine.brief)}.` : `Με τον κωδικό μπαίνετε χωρίς ουρά και οι πελάτες σάς απαντούν${long}.`;
+  return [what, cab(things)].filter(Boolean).join(' ');
 }
 /** The same as a page: what it is called, what one gets, what one does not, and for how long. */
-export function gain({ skip, fine, hours, from, until }) {
+export function gain({ skip, fine, hours, from, until, things }) {
   const long = hours && lasts(hours);
   return `<h2>${skip ? 'Χωρίς ουρά' : fine ? esc(fine.name) : 'Με κουβέντα'}</h2>
     <p><b>Μπαίνετε αμέσως στην πόλη</b>, όσοι κι αν περιμένουν.</p>
     <p>${skip ? '<b>Δεν έχει κουβέντα.</b> Οι πελάτες δεν απαντούν σε όσα τους λέτε.' : '<b>Μιλάτε στους πελάτες</b> με το μικρόφωνο, και σας απαντούν.'}</p>
-    ${fine ? `<p>Οδηγείτε ${esc(fine.brief)}.</p>` : ''}
+    ${fine ? `<p>Οδηγείτε ${esc(fine.brief)}.</p>` : ''}${things?.length ? `<p>${cab(things)}</p>` : ''}
     <p>${from ? `${long ? `<b>Ισχύει για ${long}.</b> ` : ''}Αρχίζει ${till(from)}, όταν τελειώσει αυτό που έχετε ήδη.` : `<b>Ισχύει ${long ? `για ${long}, ` : ''}ως ${till(until)}.</b>${long ? ' Ο χρόνος μετράει από τώρα, και όταν δεν παίζετε.' : ''}`}</p>`;
 }
 

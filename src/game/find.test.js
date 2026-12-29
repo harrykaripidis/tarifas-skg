@@ -86,7 +86,7 @@ test('the yellow «Ταξί!» stands over whoever waves, at every rank', () => 
   for (const { from, el } of RANKS) {
     const f = cab(from), at = [];
     Object.assign(f.g, { city: { H: () => 0 }, map: { open: false } });
-    Object.assign(f.g.hud, { arrow() {}, flag: (x) => at.push(x !== null) });
+    Object.assign(f.g.hud, { lead() {}, flag: (x) => at.push(x !== null) });
     f.sees = { x: 40, z: 3 };
     f.point(camera);
     f.g.map.open = true, f.point(camera);

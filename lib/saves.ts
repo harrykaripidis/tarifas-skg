@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { players, saves } from '../db/schema';
+import { passes, players, saves } from '../db/schema';
 import { GIVES } from '../src/game/bought.js';
 import { ITEMS, LONGEST, STREETS, purse, worth } from '../src/game/saved.js';
 import { db, rows } from './db';
@@ -59,10 +59,21 @@ const some = (l: Record<string, unknown>) => Object.values(l).some((v) => v !== 
 const add = (to: typeof saves.items | typeof saves.streets, l: Save['items']) => sql`jsonb_strip_nulls(${to} || ${JSON.stringify(l)}::jsonb)`;
 const there = (l: Save['items']) => Object.fromEntries(Object.entries(l).filter(([, v]) => typeof v === 'string')) as All;
 
+/** The passes of theirs with things for the cab that they do not have from it yet. Also one that is over by now: they came with it. */
+const waits = (player: string) => sql`${passes.playerId} = ${player}::uuid and ${passes.things} is not null and ${passes.thingsTo} is distinct from ${player}::uuid and ${passes.refundedAt} is null`;
+/** Puts them into the cab, once for each who has had the pass: it goes to another browser only so often in a day (claim() in lib/pay.ts). False: we have nothing of theirs to put them into, and it is for the next time. */
+async function present(player: string) {
+  const d = await db(), those = await d.select({ id: passes.id, things: passes.things }).from(passes).where(waits(player));
+  if (!those.length || (await give(player, those.flatMap((p) => p.things!))) === 'none') return false;
+  await d.update(passes).set({ thingsTo: player }).where(and(inArray(passes.id, those.map((p) => p.id)), eq(passes.playerId, player)));
+  return true;
+}
+
 /** A page brings what is new, or asks whether what it has is still good. */
 export async function save(player: string, q: Save): Promise<Kept> {
-  const d = await db(), mine = eq(saves.playerId, player), [is] = await d.select({ v: saves.v, moved: saves.moved, now: sql<string | null>`${saves.items}->>'tarifas'`, before: sql<string | null>`${saves.before}->>'tarifas'`, bought: sql<string | null>`${saves.items}->>${sql.raw(`'${BOUGHT}'`)}` }).from(saves).where(mine);
+  const d = await db(), mine = eq(saves.playerId, player), [is] = await d.select({ v: saves.v, moved: saves.moved, now: sql<string | null>`${saves.items}->>'tarifas'`, before: sql<string | null>`${saves.before}->>'tarifas'`, bought: sql<string | null>`${saves.items}->>${sql.raw(`'${BOUGHT}'`)}`, due: sql<boolean>`exists (select from passes where ${waits(player)})` }).from(saves).where(mine);
   if (!is) return first(player, q);
+  if (is.due && !is.moved && (await present(player))) return save(player, q);
   const old = async (gone = is.moved): Promise<Kept> => {
     if (!q.open) return { old: true, ...(gone && { moved: true }) };
     const [{ v, items, streets, moved }] = await d.select().from(saves).where(mine);

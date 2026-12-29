@@ -398,6 +398,7 @@ if (CITY_LICENCES || CITY_RADIO || CITY_MEMBERS || second) city.change({ ...city
 if (CITY_VETERANS) setInterval(() => city.veterans(city.younger), 1000);
 if (key('DATABASE_URL')) {
   let last = Promise.resolve(), next: Promise<void> | null = null; // however many ask while one look goes on, one more is enough for all of them
+  let whose = '', asked = 0; // for whom we last looked who is new at their address, and when
   let silent: Record<string, number> | null = null; // who was off the wireless when we last looked: whoever is new there has just been taken off it
   let meeting = false; // on its own, so that it cannot keep a ban from getting here, and one after the other
   const meet = () => {
@@ -415,7 +416,9 @@ if (key('DATABASE_URL')) {
     meet();
     await plan(now.breaks);
     doors = await shut();
-    city.waits = await newcomers(now.quiet);
+    // every shift that is bought and every word of news calls all cities here, several times a second on a busy evening. Who is new changes with whoever comes, and nobody calls us for that: so every 3 seconds is as good as ever
+    const off = JSON.stringify(now.quiet);
+    if (off !== whose || Date.now() - asked > 2900) (city.waits = await newcomers(now.quiet)), (whose = off), (asked = Date.now());
   }).catch((e) => console.warn('[city] settings:', why(e))));
   const { default: postgres } = await import('postgres');
   if (CITY.id !== FIRST) city.change({ ...city.settings, members: true }); // until the database has said whether it is open to everybody: it may be silent for a while

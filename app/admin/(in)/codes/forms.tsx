@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, useState } from 'react';
+import { GIFTS, GIVES, called } from '@/src/game/bought.js';
 import { HOURS, NAME } from '@/src/game/fine.js';
 import { capPasses, giveCodes, leavePasses } from '../../actions';
 
@@ -22,9 +23,17 @@ export function Give() {
         <label style={{ flex: '0 1 110px' }}>Πόσοι<input name="n" type="number" min={1} max={50} defaultValue={1} /></label>
         <button className="go" disabled={busy}>{busy ? 'Φτιάχνεται…' : 'Φτιάξτε'}</button>
       </div>
+      <details><summary>Να βρει και κάτι στο ταξί</summary>
+        <p className="soft small">Όποιος μπει με τον κωδικό το βρίσκει στο ταξί του και το κρατάει και μετά.</p>
+        <Things />
+      </details>
       <div className={'note' + (told?.error ? ' bad' : '')} role="status">{told?.error || told?.ok}{codes && <p className="made">{codes.map((c) => <b key={c} className="key">{c}</b>)}<Copy text={codes.join('\n')}>{codes.length > 1 ? 'Αντιγραφή όλων' : 'Αντιγραφή'}</Copy></p>}</div>
     </form>
   );
+}
+/** has: those that it brings already. */
+export function Things({ has = [] }: { has?: string[] }) {
+  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', margin: '10px 0' }}>{[...Object.keys(GIFTS), ...GIVES.filter((t) => !(t in GIFTS))].map((t) => <label key={t} style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 6, flex: '0 0 auto', whiteSpace: 'nowrap', fontWeight: 400 }}><input type="checkbox" name="things" value={t} defaultChecked={has.includes(t)} /> {called(t)}</label>)}</div>;
 }
 export function Copy({ text, children }: { text: string; children: React.ReactNode }) {
   const [done, set] = useState(false);

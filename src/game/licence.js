@@ -18,7 +18,6 @@ const ALIVE = 10_000; // and that somebody is at the wheel
 const PATIENCE = 4000; // before we admit that nobody answers
 const AWAY = 170_000; // without touching anything: a little sooner than the city's own three minutes
 const OLD = 60_000; // after this long we ask again what pass they have
-const HOLD = 2000; // for so long nobody sees a price in the queue while the server says in which of two ways they do
 const STORE = 'tarifas-city'; // has read what the black screen says
 
 const read = () => {
@@ -141,7 +140,7 @@ export class Licence {
     this.paint();
     this.line.say({ t: 'pay', on: true });
     this.g.record.note('pay', this.last.place);
-    if (this.pick) this.g.record.note('picked', { pass: what.fine ? 'fine' : what.hours });
+    if (!this.last.pass) this.g.record.note('picked', { pass: what.fine ? 'fine' : what.hours });
     this.wrong = await this.buy(what, this.door.till(what), (this.sheets ??= new Sheets(this.door.e.parentNode, this.door.e)));
     this.paying = null;
     this.line.say({ t: 'pay', on: false }); // their turn may come again
@@ -156,18 +155,7 @@ export class Licence {
   get sale() {
     const { passes, fine, plain, paid, apple } = this.g.fares.talk.can;
     if (!passes || paid) return null;
-    const pick = this.picks();
-    return pick === undefined ? null : { passes, fine, plain, apple, pick, busy: this.paying, wrong: this.wrong }; // no prices that turn into others under a finger
-  }
-  /** Whether they get the passes as a choice, as half of those in the queue do while that is on trial: the server says so. Undefined until it has, for at most two seconds. ?pick and ?pick=0 choose, and then nobody is counted. Where only those with a pass drive it is not asked. */
-  picks() {
-    if (this.last.soon || this.last.pass) return false;
-    if (this.asks) return this.pick;
-    const want = new URLSearchParams(globalThis.location?.search).get('pick'), is = (on) => this.pick === undefined && ((this.pick = on), this.queued());
-    this.asks = true;
-    if (want !== null) return (this.pick = want !== '0');
-    setTimeout(is, HOLD, false);
-    void this.g.record.picks().then(is);
+    return { passes, fine, plain, apple, busy: this.paying, wrong: this.wrong };
   }
   late() {
     clearTimeout(this.lateT);

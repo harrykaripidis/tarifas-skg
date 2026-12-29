@@ -3,6 +3,7 @@
 @font-face { font-family: Commissioner; font-weight: 100 900; src: url(./fonts/commissioner-greek.woff2) format('woff2'); font-display: swap; unicode-range: U+0370-03FF; }
 @font-face { font-family: 'Game euro'; font-weight: 100 900; src: url(./fonts/game-euro.woff2) format('woff2'); font-display: swap; unicode-range: U+20AC; }
 :root {
+  color-scheme: only light; /* or a phone that darkens pages by itself makes the white receipt black. «light» alone does not stop it */
   --plate: #123f94; --paper: #f6f1e4; --ink: #1b1a17; --cab: #f2b008;
   --panel: rgba(12,15,21,.94); /* behind every word over the street: dark enough for a white pavement at noon */
   /* Never Avenir Next: on a Mac its heavy and condensed weights have only μ, π, Δ and Ω of the Greek letters, and those stand out among the rest, which come from another font. */
@@ -234,6 +235,7 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
   --bites: radial-gradient(circle var(--bite) at calc(100% - var(--tear)) 0, #0000 96%, #000) top / 100% 51% no-repeat, radial-gradient(circle var(--bite) at calc(100% - var(--tear)) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat; }
 .one .tick em { flex-direction: column; align-items: flex-start; justify-content: center; margin: 14px 0; padding-left: 16px; border: 0; border-left: 2px dashed; }
 .one .tick > span { align-self: center; }
+.one .tick small { white-space: normal; } /* on one line «+30 μέρες, εφάπαξ» goes past the edge */
 
 /* what they have: the same ticket, with their code on it */
 .pass { --tear: 50%; margin-bottom: 14px; padding: 14px 20px; background: var(--paper); color: var(--ink); --bites: radial-gradient(circle 8px at 0 50%, #0000 96%, #000) left / 51% 100% no-repeat, radial-gradient(circle 8px at 100% 50%, #0000 96%, #000) right / 51% 100% no-repeat; -webkit-mask: var(--bites); mask: var(--bites); }
@@ -248,11 +250,21 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .pass .secret { margin-top: 11px; padding-top: 10px; border-top: 2px dashed; }
 .pass .secret strong { font-size: 23px; }
 @media (max-width: 720px) and (min-height: 521px) { :is(.pass, .till) .secret { grid-template-columns: 1fr; row-gap: 5px; } .pass .secret strong { font-size: 27px; } :is(.pass, .till) .secret button { flex: 1; } } /* the buttons under it: beside it there is no room for both */
+.another { font-size: 13px; line-height: 1.35; font-weight: 600; }
+.another summary { width: max-content; padding: 7px 0; list-style: none; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.another summary::-webkit-details-marker { display: none; }
+.another form { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 2px 0 4px; }
+.another input { min-width: 0; height: 46px; padding: 0 12px; border: 2px solid; border-right: 0; border-radius: 0; background: #fffdf4; color: #16150f; font: 700 16px var(--text); } /* smaller than 16 and an iPhone zooms in */
+.another button { height: 46px; padding: 0 16px; border: 2px solid; background: none; color: inherit; font: 800 14.5px var(--text); cursor: pointer; }
+.another button:disabled { opacity: .6; }
+.another p { grid-column: 1 / -1; margin: 6px 0 0; }
+.another p:empty { display: none; }
 .pass button:hover { background: var(--ink); color: var(--paper); }
 .pass.fine { position: relative; padding-block: 18px 17px; background: linear-gradient(115deg, #17165a, #2a41a4 60%, #17165a); color: #f3e9d2; }
 .pass.fine::before { content: ''; position: absolute; inset: 5px 0; border: 3px double #e3c07a; border-width: 3px 0; pointer-events: none; }
 .pass.fine :is(b, strong) { color: #f6dda3; }
 .pass.fine .secret { border-color: #e3c07a; }
+.pass.fine .another input { border-color: #e3c07a; }
 .pass.fine button { border-color: #e3c07a; color: #f6dda3; }
 .pass.fine button:hover { background: #f6dda3; color: #17165a; }
 
@@ -553,7 +565,7 @@ body:not(.touch) .thumbs { display: none; }
 .ticket:disabled { opacity: .6; cursor: default; }
 .ticket.fine { padding: 10px 24px; font: inherit; }
 .door .ticket.fine { grid-column: 1 / -1; margin-top: var(--pay); }
-.door .now + .ticket.fine, .door .ticket.fine:not([hidden]) + .now { margin-top: 8px; }
+.door .now + .ticket.fine { margin-top: 8px; }
 @media (min-width: 1000px) and (min-height: 501px) { .door .ticket.fine { grid-column: 1; } }
 @media (max-width: 720px), (max-height: 520px) {
   .door .ticket.fine { grid-column: 1 / 3; }
@@ -688,6 +700,7 @@ body:not(.touch) .thumbs { display: none; }
 .new b { font: 600 14px/1.3 var(--text); white-space: nowrap; }
 .new i { font: 600 13px/1.3 var(--text); color: #a02c22; white-space: nowrap; }
 .new i:empty { display: none; }
+.new.none b, .new.none svg { opacity: .55; } /* for today they have all been asked for */
 .new svg { flex: none; width: 20px; height: 20px; overflow: visible; }
 .new path { fill: var(--cab); stroke: var(--ink); stroke-width: 9; stroke-linejoin: round; }
 /* on a phone there is no key for it, so it has to look like a button: on 29 Dec 2026 several asked on the wireless how to get the arrow, with this line before their eyes */
@@ -697,12 +710,17 @@ body:not(.touch) .thumbs { display: none; }
 .new kbd { border-color: var(--ink); }
 .job .new[hidden] { display: none; }
 .job .kick { display: none; }
-/* it faces the driver, like a road sign: up is ahead, down is behind. Lying flat it could not be told which, because it hangs above the horizon */
-.arrow { --size: 90px; position: absolute; left: 50%; top: 78px; display: grid; justify-items: center; gap: 3px; translate: -50% 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
+/* the next turn, as on the blue signs over an avenue. Yellow when it is time to turn */
+.arrow { --size: 72px; position: absolute; left: 50%; top: 78px; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: max-content; min-width: calc(var(--size) * 2.4); max-width: min(340px, 92vw); padding: 7px 16px 7px 10px; border-radius: 5px; background: var(--plate); color: #fff; outline: 1.5px solid #fff; outline-offset: -4px; box-shadow: 0 2px 8px rgba(0,0,0,.35); translate: -50% 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .playing .arrow.on { opacity: 1; }
-.arrow svg { display: block; width: var(--size); height: var(--size); overflow: visible; }
-.arrow path { fill: var(--cab); stroke: var(--ink); stroke-width: 6; stroke-linejoin: round; }
-.arrow b { padding: 0 9px 1px; border-radius: 4px; background: var(--panel); font: 700 15px/20px var(--text); }
+.arrow.near { background: var(--cab); color: var(--ink); outline-color: var(--ink); }
+.arrow canvas { flex: none; width: var(--size); height: var(--size); }
+.arrow canvas[hidden] { display: none; }
+.arrow p { margin: 0; min-width: 0; }
+.arrow span { display: flex; align-items: center; gap: 10px; }
+.arrow b { font: 700 calc(var(--size) * .47)/1.05 var(--cond); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.arrow span canvas { width: calc(var(--size) * .38); height: calc(var(--size) * .38); opacity: .8; } /* and what comes at once after it */
+.arrow i { display: block; font: 600 calc(9px + var(--size) * .1)/1.2 var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plate { position: absolute; left: 50%; top: 20px; translate: -50% 0; background: var(--plate); outline: 1.5px solid #fff; outline-offset: -5px; border-radius: 3px; padding: 9px 18px; text-align: center; opacity: 0; transition: opacity .35s; }
 .playing .plate.on { opacity: 1; }
 .plate b { display: block; font: 700 16px/1.2 var(--cond); }
@@ -775,9 +793,9 @@ body:not(.touch) .thumbs { display: none; }
 .receipt .onward:hover { background: color-mix(in srgb, var(--cab) 88%, #000); }
 .receipt .onward span { display: block; text-wrap: balance; margin-top: 3px; font-size: 12.5px; font-weight: 600; }
 .touch .receipt .onward { position: static; box-shadow: none; }
-.receipt .onward + .send { margin-top: 8px; background: none; color: inherit; font-size: 13px; box-shadow: inset 0 0 0 1.5px #8b8879; }
-.receipt .onward + .send:hover { background: #0000000f; }
-.touch .receipt .onward + .send { position: static; }
+.receipt .onward + .share { margin-top: 8px; background: none; color: inherit; font-size: 13px; box-shadow: inset 0 0 0 1.5px #8b8879; }
+.receipt .onward + .share:hover { background: #0000000f; }
+.touch .receipt .onward + .share { position: static; }
 /* thumbs */
 body:not(.gps) .with-gps { display: none !important; }
 .no-talk, .plain .with-talk { display: none !important; } /* what there is only for those who talk to the passengers, and only for those who do not */
@@ -852,8 +870,8 @@ body:not(.geared) .with-gears { display: none !important; }
 .touch .prompt b { font-size: 17px; }
 .touch .advice { left: 50%; right: auto; top: 62px; translate: -50% -8px; width: min(330px, 44vw); padding: 11px 14px; rotate: 0deg; }
 .touch .advice.on { translate: -50% 0; }
-.touch .arrow { --size: 74px; }
-.touch .playing:has(.arrow.on) .advice { top: 182px; } /* under the arrow */
+.touch .arrow { --size: 60px; }
+.touch .playing:has(.arrow.on) .advice { top: 162px; } /* under the arrow */
 .touch .playing:has(.prompt.on) .advice { visibility: hidden; } /* the sign needs the room */
 .touch .advice b { font-size: 14.5px; }
 .touch .advice b + p { margin-top: 8px; padding-top: 7px; }
@@ -884,7 +902,7 @@ body:not(.geared) .with-gears { display: none !important; }
   .touch .receipt section + section::before { content: ''; position: absolute; inset: 0 auto 0 -13px; border-left: 1px dashed #8b8879; }
   .touch .receipt section + section > :first-child { margin-top: 0; padding-top: 0; border-top: 0; }
   .touch .receipt section + section > .rank:first-child { padding-top: 7px; }
-  .touch .receipt section + section > .onward:first-child, .touch .receipt section + section > .send:first-child { padding-block: 11px; }
+  .touch .receipt section + section > .onward:first-child, .touch .receipt section + section > .share:first-child { padding-block: 11px; }
 }
 .receipt .shut { display: none; }
 .touch .receipt .shut { display: block; position: absolute; right: 0; top: 0; }
@@ -901,11 +919,10 @@ body:not(.geared) .with-gears { display: none !important; }
 }
 @media (max-height: 520px) { .spot { max-width: 230px; padding: 12px 15px 14px; } .spot b { font-size: 23px; } .spot p { font-size: 13.5px; } .spot button { margin-top: 10px; font-size: 17px; } }
 @media (max-height: 520px) {
-  /* small, right under the street's name, and the word beside it: below it the word would lie on the road ahead */
-  .arrow, .touch .arrow { --size: min(64px, 15vh); top: 68px; }
+  /* small, right under the street's name, and narrow enough for the notes on both sides */
+  .arrow, .touch .arrow { --size: min(48px, 12vh); top: 68px; max-width: min(270px, 34vw); padding: 5px 13px 5px 8px; }
   .touch .arrow { top: 56px; }
-  .arrow b { position: absolute; left: calc(100% + 6px); top: 50%; translate: 0 -50%; white-space: nowrap; }
-  .touch .playing:has(.arrow.on) .advice { top: calc(62px + min(64px, 15vh)); }
+  .touch .playing:has(.arrow.on) .advice { top: calc(74px + min(48px, 12vh)); }
   .menu { --edge: 84vw; padding: 14px max(26px, env(safe-area-inset-right)) 12px max(26px, env(safe-area-inset-left)); align-items: center; }
   .panel { width: calc(84vw - 26px); display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 30px; align-items: center; }
   .about { width: 32vw; }
@@ -964,7 +981,7 @@ body:not(.geared) .with-gears { display: none !important; }
   .touch .keys { top: 114px; right: 14px; }
   .touch .toast { top: calc(114px + var(--said, 0px)); right: 14px; }
   .touch .arrow { top: calc(212px + var(--said, 0px)); }
-  .touch .playing:has(.arrow.on) .advice { top: calc(312px + var(--said, 0px)); }
+  .touch .playing:has(.arrow.on) .advice { top: calc(298px + var(--said, 0px)); }
   .touch .receipt { top: 42%; }
   .touch .onair { max-width: 172px; flex-direction: column; align-items: stretch; gap: 1px; position: relative; }
   .touch .onair { padding-left: 32px; }
@@ -1014,7 +1031,7 @@ body:not(.geared) .with-gears { display: none !important; }
   .tick i { margin-top: 4px; font-size: 13.5px; }
   .tick em { margin: 0 13px; }
   .tick strong { font-size: 22px; }
-  .one .tick { --tear: 104px; }
+  .one .tick { --tear: 114px; }
   .one .tick em { margin: 12px 0; }
   .more { gap: 0 18px; margin-top: 8px; }
   .more :is(a, button) { font-size: 14px; }

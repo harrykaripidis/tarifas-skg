@@ -1,4 +1,4 @@
-// The passes in the queue as a choice with one button under it, and not as three buttons. A trial for half of those who wait: lib/pick.ts says which half, and what each buys.
+// The passes in the queue as a choice with one button under it, and not as three buttons: a trial on 28 and 29 December 2026, and since then for everybody (the owner's word).
 import { lasts } from '../game/lasts.js';
 import { esc } from './bits.js';
 import { TICKET, write } from './finer.js';

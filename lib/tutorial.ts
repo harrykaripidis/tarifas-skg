@@ -6,10 +6,16 @@ import { everywhere } from './city';
 import { HOSTED, closed, today } from './guard';
 import { current } from './settings';
 import { old, taste } from './taste';
-import { type Arm, FIRST, arm, enrol } from './trials';
+import { type Arm, BEFORE, FIRST, type Trial, arm, enrol } from './trials';
 
-/** The half they are in, if they are: of the trial of now, or of the one before it, for whoever was drawn just before it ended. */
-const half = async (player: string) => (await arm(FIRST, player)) ?? arm('tutorial', player);
+/** The half they are in, if they are: of the trial of now, or of one before it, for whoever was drawn just before it ended. */
+async function half(player: string): Promise<Arm | null> {
+  for (const name of [FIRST, ...BEFORE] as Trial[]) {
+    const is = await arm(name, player);
+    if (is) return is;
+  }
+  return null;
+}
 
 /** As a shift begins: whether their first passenger is that one. Null: they are neither in the one half nor in the other. Nobody is drawn on a day without answers, or while an account of ours is empty: what would be tried then is another passenger than this. fresh: the page says that no passenger has paid them. */
 export async function hosted(player: string, fresh: boolean | undefined): Promise<Arm | null> {

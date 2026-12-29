@@ -14,7 +14,7 @@ import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { KEEN, LEAN, PLATES, REAL_CARS, SMALL } from '../level.js';
 import { spent } from '../world/photo.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Lod, pooled } from '../world/lod.js';
+import { Lod, pooled, seen } from '../world/lod.js';
 import { COP } from '../world/grounds.js';
 import { scooterGeometry } from '../world/scooters.js';
 import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js';
@@ -483,7 +483,7 @@ ${ROOF ? `if (kind == 4 && vLin.x - p.y < .085 && mod(says, 2.) > .5 && licence 
   standing(scene, near = 42 * KEEN, far, mat) {
     if (!bikes) return null;
     const steps = bikes.all.flatMap((m, of) => (m ? [[m.wear(LEAN ? 2 : 1), LEAN ? near * 0.6 : near, 24], [m.wear(PLAIN), near * 1.5, 40]].map((s) => [...s, , { of, mat: this.bikeCoat, wears: ['iPaint', 'iState'] }]) : []));
-    this.stand = new Lod(scene, SMALL ? [...steps, pooled(far, 400, { mat, wears: ['color'] })] : steps, null, { iPaint: 3, iState: 4, ...(SMALL && { color: 3 }) });
+    this.stand = new Lod(scene, [...steps, (SMALL ? pooled : seen)(far, 400, { mat, wears: ['color'] })], null, { iPaint: 3, iState: 4, color: 3 });
     for (const { mesh, geo, of } of this.stand.steps) bikes.all[of]?.on(mesh, geo);
     return this.stand;
   }
@@ -499,7 +499,7 @@ ${ROOF ? `if (kind == 4 && vLin.x - p.y < .085 && mod(says, 2.) > .5 && licence 
 
   /** Static cars of one chunk; returns things to dispose. */
   parkedLods(scene, near = 42 * KEEN) {
-    const extras = { iPaint: 3, iState: 4 }, one = (k) => (SMALL ? [pooled(this.still[2][k].clone(), 800, { mat: this.material[k] })] : []);
+    const extras = { iPaint: 3, iState: 4 }, one = (k) => [(SMALL ? pooled : seen)(this.still[2][k].clone(), 800, { mat: this.material[k] })];
     this.shades = SMALL && new Lod(scene, [pooled(this.blobGeo, 1500, { receive: false })], this.blobMat);
     const all = () => (this.shades ? [...this.lods, this.shades] : this.lods);
     if (!loaded.length) return (this.lods = this.still[0].map((g, k) => new Lod(scene, [[g, near, 70], [this.still[1][k], near * 2.4, 170], ...one(k)], this.material[k], extras))), all();

@@ -72,10 +72,16 @@ test('the numbers sent for nothing all go again with every picture', () => {
   dispose();
 });
 test('for a while every call draws one triangle, and then all of them again', () => {
-  const said = [], gl = new (class { drawElements(...a) { said.push(a); } drawArrays(...a) { said.push(a); } drawElementsInstanced(...a) { said.push(a); } drawArraysInstanced(...a) { said.push(a); } })(), draw = () => (gl.drawElements(4, 90, 5, 12), gl.drawArrays(4, 6, 90), gl.drawElementsInstanced(4, 90, 5, 12, 7), gl.drawArraysInstanced(4, 6, 90, 7));
+  const said = [], gl = new (class { drawElements(...a) { said.push(a); } drawArrays(...a) { said.push(a); } drawElementsInstanced(...a) { said.push(a); } drawArraysInstanced(...a) { said.push(a); } getExtension() { return null; } })(), draw = () => (gl.drawElements(4, 90, 5, 12), gl.drawArrays(4, 6, 90), gl.drawElementsInstanced(4, 90, 5, 12, 7), gl.drawArraysInstanced(4, 6, 90, 7));
   const back = single(gl);
   draw(), back(), draw();
   assert.deepEqual(said, [[4, 3, 5, 12], [4, 6, 3], [4, 3, 5, 12, 1], [4, 6, 3, 1], [4, 90, 5, 12], [4, 6, 90], [4, 90, 5, 12, 7], [4, 6, 90, 7]]);
+});
+test('many parts in one call are one call then, with one triangle', () => {
+  const said = [], many = new (class { multiDrawElementsWEBGL(mode, counts, a, type, starts, b, n) { said.push(Array.from({ length: n }, (_, k) => [starts[b + k], counts[a + k]])); } })();
+  const draw = () => many.multiDrawElementsWEBGL(4, counts, 0, 5, new Int32Array([12, 40]), 0, 2), counts = new Int32Array([90, 30]), back = single({ getExtension: () => many });
+  draw(), back(), draw();
+  assert.deepEqual(said, [[[12, 3]], [[12, 90], [40, 30]]]);
 });
 test('a camera that looks at one part sees that part and every light, and the others see what they saw', () => {
   const scene = new THREE.Scene(), eyes = new THREE.PerspectiveCamera(), leaves = new THREE.Material(), road = new THREE.Material(), mesh = (m) => new THREE.Mesh(new THREE.BufferGeometry(), m), own = (o, l) => (o.layers.set(l), o);

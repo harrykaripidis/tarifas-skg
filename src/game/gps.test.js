@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { everything } from '../../tools/dividers.mjs';
 import { BANS } from '../cities/athens/bans.js';
-import { Gps } from './gps.js';
+import { Gps, Lead } from './gps.js';
 import { Way } from './way.js';
 
 const nav = everything(), known = nav.places.famous.map((f) => [f[0], f[1], f[2] / 10, f[3] / 10]), STEP = 4; // metres
@@ -93,4 +93,52 @@ test('in a hairpin it stays on its way, and nobody is told to turn back, whichev
     }
   }
   assert.deepEqual(wrong, []);
+});
+
+/** The same cab with somebody in the back who has been asked the way. */
+function asked(from, to) {
+  const c = cab(...from), dest = spot(...to), lead = (c.game.fares.ways.bans = null, new Lead(c.game));
+  c.game.fares.ride = { dest };
+  const wait = (secs) => { for (let t = 0; t < secs; t += 0.1) lead.update(0.1); };
+  return { ...c, dest, lead, wait };
+}
+test('whoever asks the way gets the next turn, how far it is and into which street, at once', () => {
+  const { lead, wait } = asked([60, 20], [-610, -984]);
+  wait(0.2), assert.equal(lead.sign.wait, true);
+  wait(1.5);
+  const { turn, metres, says } = lead.sign, first = lead.plan.turns[0];
+  assert.equal(turn.kind, first.kind), assert.equal(turn.side, first.side), assert.equal(says, (first.street || first.stay)?.[0] ?? lead.name(first)), assert.ok(says);
+  assert.ok(metres > 0 && metres < 1500, `${metres}`);
+});
+test('the metres on the sign go down while the cab drives, between two looks as well', () => {
+  const { lead, wait, car } = asked([60, 20], [-610, -984]);
+  wait(2);
+  const was = lead.sign.metres;
+  car.travel += 5;
+  assert.ok(Math.abs(was - 5 - lead.sign.metres) < 0.01);
+});
+test('a cab that goes another way gets a new one from where it is', () => {
+  const { lead, wait, car } = asked([60, 20], [-610, -984]);
+  wait(2);
+  const old = lead.plan.legs, there = spot(900, 600);
+  Object.assign(car, { x: there.x, z: there.z, h: there.h });
+  wait(2.2), assert.deepEqual([lead.sign.wait, lead.sign.says], [true, 'Νέα διαδρομή…']);
+  wait(1.5), assert.ok(!lead.sign.wait && lead.plan.legs !== old && lead.plan.legs[0].e === lead.plan.from.e);
+});
+test('once the forbidden turns are known the way is looked for again, and goes through none of them', () => {
+  const id = (l) => l.e.i * 2 + (l.dir < 0 ? 1 : 0);
+  const through = (lead) => { const l = lead.plan.legs.map(id); return BANS.some((b) => l.some((_, k) => b.every((v, j) => l[k + j] === v))); };
+  let met = 0;
+  for (const b of BANS.slice(0, 60)) {
+    const [first, last] = [nav.edges[b[0] >> 1], nav.edges[b.at(-1) >> 1]];
+    if (!first?.main || !last?.main || first.cls > 4 || last.cls > 4) continue;
+    const mid = (e) => nav.at(e, e.len / 2), [ax, az] = mid(first), [bx, bz] = mid(last), { lead, wait, car } = asked([ax, az], [bx, bz]), [, , dx, dz] = nav.at(first, 1, b[0] & 1 ? -1 : 1);
+    car.h = Math.atan2(dz, dx);
+    wait(2);
+    if (!lead.plan || !through(lead)) continue;
+    met++;
+    lead.heed(BANS), wait(2);
+    assert.ok(!through(lead), `${b}`);
+  }
+  assert.ok(met > 0, 'without the signs some way goes through one');
 });

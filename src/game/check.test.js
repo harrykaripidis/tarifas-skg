@@ -21,17 +21,21 @@ test('every place is in the map, and there is room for a queue, for the police, 
     assert.ok(!SPAWNS.some(([, a, b]) => Math.hypot(a - o.x, b - o.z) < 70), `${name}: a shift begins there`);
   });
 });
-test('only at night, never two close together, and every place has its turn', () => {
+test('only at night, never two close together, never twice in a row in one place, and every place has its turn', () => {
   const seen = new Set(), checks = new Checks(nav), nights = 20;
   for (let k = 0; k < nights * 9; k++) {
-    const list = plan(TODAY * 9 + k);
+    const list = plan(TODAY * 9 + k, k % 9), before = k % 9 ? plan(TODAY * 9 + k - 1, (k % 9) - 1) : [];
+    assert.ok(!list.some((n) => before.includes(n)), 'twice in a row in the same place');
     assert.ok(list.length > 5 && new Set(list).size === list.length, `${list.length} of them`);
     for (const a of list) for (const b of list) assert.ok(a === b || Math.hypot(SPOTS[a][1] - SPOTS[b][1], SPOTS[a][2] - SPOTS[b][2]) >= 350);
     list.forEach((n) => seen.add(n));
   }
   assert.equal(seen.size, SPOTS.length);
+  let on = [], had = [];
   for (let t = momentOf(TODAY, 0); t < momentOf(TODAY + 2, 0); t += 3000) {
     checks.set(t);
+    if (checks.on !== on) (had = on.map((o) => o.n)), (on = checks.on);
+    assert.ok(!on.some((o) => had.includes(o.n)));
     const h = hourAt(t), night = h >= 20 || h < 5;
     assert.equal(checks.on.length > 5, night, `${h}`);
     if (!night) assert.equal(checks.lines.size, 0);
@@ -94,8 +98,8 @@ test('they queue, are let go one after another, and nobody is left when it is ov
       // the junction further on may hold them up again, but not the police
       const behind = f.cars.filter((c) => there(o, c) && c.kind < BUS && c.s + c.len / 2 < f.before(o, lane(c)));
       if (now >= o.to && now < o.to + 100) behind.forEach((c) => last.add(c));
-      const again = nav.checks.on.some((p) => p.id !== o.id && p.e === o.e); // the same place has its turn in the next round too
-      if (now > o.to + 4000 && !again) assert.ok(!f.cars.some((c) => c.why === 'police' && c.v < 0.5 && Math.hypot(c.x - o.x, c.z - o.z) < 150), `${o.name}: somebody is still held`);
+      const again = nav.checks.on.some((p) => p.id !== o.id && p.e === o.e); // another place in this street has its turn in the next round. One round the corner may as well, with a queue of its own
+      if (now > o.to + 4000 && !again) assert.ok(!f.cars.some((c) => c.why === 'police' && c.v < 0.5 && !(lane(c).lane && nav.checks.has(lane(c).e)) && Math.hypot(c.x - o.x, c.z - o.z) < 150), `${o.name}: somebody is still held`);
       if (now > o.to + 30_000 && !again && behind.some((c) => last.has(c) && c.v < 0.5)) slow = 1; // the last of a long queue may only just be rolling
     }, null, 7 + late.length);
     late.push(slow);

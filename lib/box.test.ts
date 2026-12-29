@@ -31,6 +31,10 @@ test('it only speaks up when something runs short', () => {
   assert.match(worries(fine, calm, {}).join(), /^there is no copy of the database outside this machine$/);
   assert.match(worries(fine, calm, { ...copy, at: now - 40 * 3600e3, trouble: 'it went wrong' }).join(), /^the last copy .* is 40 hours old: it went wrong$/);
   assert.deepEqual(worries(fine, calm, { ...copy, trouble: 'it went wrong' }), [], 'it is tried again every hour');
+  const both = { at: now - 3600e3, tried: now - 20 * 3600e3, hour_trouble: 'by the hour', trouble: 'at night' };
+  assert.deepEqual(worries(fine, calm, both), []);
+  assert.match(worries(fine, calm, { ...both, at: now - 5 * 3600e3 }).join(), /^the last copy of .* is 5 hours old: by the hour$/, 'one comes every hour');
+  assert.match(worries(fine, calm, { ...both, tried: now - 40 * 3600e3 }).join(), /^the last copy that was tried .* is 40 hours old: at night$/);
 });
 test('the machine that this runs on', async () => {
   const b = await look(), busy = meter();

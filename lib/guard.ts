@@ -117,8 +117,10 @@ export async function limited(kind: Kind, player: string, headers: Headers, { ow
 export const REST = 10; // minutes
 let dryAt = 0;
 export const dry = () => Date.now() - dryAt < REST * 60e3;
+/** Their lines of today and yesterday, by name: asked for by how they begin, all that was counted in those days was read, some fifty thousand lines, and that before every answer. */
+const ran = sql`day in (${today}, ${today} - 1) and key in ('dry:claude', 'dry:voice')`;
 /** Which of them had nothing left the last time, and in which minute since 1970 that was. */
-export const emptied = async (t?: Tx) => (await rows<{ account: 'claude' | 'voice'; n: number }>(sql`select substr(key, 5) as account, n from usage where day >= ${today} - 1 and key like 'dry:%' order by n desc limit 1`, t))[0];
+export const emptied = async (t?: Tx) => (await rows<{ account: 'claude' | 'voice'; n: number }>(sql`select substr(key, 5) as account, n from usage where ${ran} order by n desc limit 1`, t))[0];
 let told = 0;
 /** Once a minute, for the city, which tells those who drive (server/index.ts). True, once: the pause is over, for everybody who knew of it. */
 export async function reopened(now = Date.now()) {
@@ -142,13 +144,13 @@ export async function closed(paid: Paid | null): Promise<'you' | 'dry' | 'off' |
   paid = heard(paid);
   const pot = paid && (await purse(paid, 'turn'));
   const [r] = await rows<{ pass: number | null; dry: number | null }>(sql`
-    select (select n from usage where day = ${pot ? pot.day : sql`null`} and key = ${pot && pot.key}) as pass, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
+    select (select n from usage where day = ${pot ? pot.day : sql`null`} and key = ${pot && pot.key}) as pass, (select max(n) from usage where ${ran}) as dry`);
   if (pot) return (r.pass || 0) >= pot.most ? 'you' : empty(r.dry);
   return empty(r.dry) || 'off';
 }
 const empty = (since: number | null) => (Date.now() / 60e3 - (since || 0) < REST ? 'dry' : null);
-/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, tills opened there, codes that do not exist, stories that we pass on to be written down, copies of all that we have about somebody, programs that want to be let into /admin or register for it (lib/connect.ts), likes, looks at «Η καριέρα σας», and requests to be friends. */
-const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, till: 150, code: 150, hear: 3000, connect: 200, register: 30, copy: 60, like: 3000, career: 3000, mates: 600 };
+/** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, visits to the till, tills opened there, codes that do not exist, stories that we pass on to be written down, copies of all that we have about somebody, programs that want to be let into /admin or register for it (lib/connect.ts), likes, looks at «Η καριέρα σας», requests to be friends, and codes sent to another email address. */
+const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 3000, till: 150, code: 150, hear: 3000, connect: 200, register: 30, copy: 60, like: 3000, career: 3000, mates: 600, letter: 10 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
   const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
   return r.n > CROWD[what];

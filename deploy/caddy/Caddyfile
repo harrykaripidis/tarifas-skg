@@ -3,6 +3,10 @@
 	on_demand_tls {
 		ask http://localhost:5999/ # Caddy wants somebody to ask. Only the two names below are asked for, so the answer is yes
 	}
+	# No HTTP/3: for the same files it costs Caddy about 40 percent more of a processor, and on some lines it goes silent for minutes (src/files.js)
+	servers {
+		protocols h1 h2
+	}
 }
 http://localhost:5999 {
 	respond 200
@@ -128,6 +132,33 @@ http://localhost:5999 {
 		}
 	}
 }
+# Which files make up what we send: one in twenty of them, with its size and nothing about who asked. Read it with: docker compose exec caddy cat /data/files.log
+(weighed) {
+	@others not path /_next/static/* /map/* /levels/* /south/* /dytika/* /pieces/* /photo/* /voices/* /cars/* /spoken/*.mp3 /thessaloniki/map/* /thessaloniki/pieces/* /patra/map/* /patra/pieces/*
+	log_skip @others
+	log {
+		output file /data/files.log {
+			roll_size 50MiB
+			roll_keep 2
+		}
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+				request>tls delete
+				resp_headers delete
+			}
+		}
+		sampling {
+			interval 1s
+			first 1
+			thereafter 20
+		}
+	}
+}
 (game) {
 	# What anybody sends is read as a whole, and without an end to it that would fill the memory. The biggest that a page sends is a report of 60,000 letters, and from /admin an advert for the radio.
 	# Claude sends the same to /mcp, and there nothing is read before its token has been looked at.
@@ -198,6 +229,8 @@ http://localhost:5999 {
 		tls {
 			on_demand
 		}
+		header Alt-Svc clear # a browser remembers for 30 days that there was HTTP/3 here
+		import weighed
 		import game {args[:]}
 	}
 	# Money, stars and rank are in the browser, and belong to www. But the files of the game are here too, for a page there whose line has gone silent (WAYS in src/files.js).
@@ -206,6 +239,7 @@ http://localhost:5999 {
 		tls {
 			on_demand
 		}
+		import weighed
 		header -Alt-Svc
 		header @files Access-Control-Allow-Origin https://www.tarifas.cab
 		import files {args[:]}

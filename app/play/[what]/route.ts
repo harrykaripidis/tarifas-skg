@@ -17,7 +17,6 @@ import { held } from '@/lib/hours';
 import { copy, prune } from '@/lib/kept';
 import { type Asked, DOES, answer, ask as befriend, call, hide, list as mates } from '@/lib/mates';
 import { ask, look, take } from '@/lib/moves';
-import { picks } from '@/lib/pick';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start, unlog } from '@/lib/play';
 import { Save, save } from '@/lib/saves';
 import { settled } from '@/lib/settings';
@@ -60,12 +59,7 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
       if (player && !yes) await unlog(player);
       return await count({ [`log:${yes ? 'yes' : 'no'}`]: 1 }), ok();
     }
-    if (what === 'queue') { // they wait without a pass, and are about to see what one costs: src/game/licence.js
-      if (!player && (await crowded(req.headers, 'join'))) return Response.json({ error: 'enough' }, { status: 429 });
-      const id = player || randomUUID();
-      if (!player) jar.set(PLAYER, seal(id, 'player'), { ...cookie, maxAge: 365 * 86400 });
-      return ok({ pick: await picks(id) });
-    }
+    if (what === 'queue') return ok({ pick: 'on' }); // a page from before 30 December 2026 asks how it shows the passes in the queue
     if (what === 'log') return await keep(Log.parse(q), req.headers), ok(); // from people who have no cookie yet
     if (what === 'friends') { // the page /filoi. key: of somebody who opens it in another browser. first: they have just come to it
       if (q.first) await count({ 'friends:page': 1 });

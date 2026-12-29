@@ -1,5 +1,6 @@
 // The page with the receipt on a phone, with a stand-in for the page and one for the phone's own list of apps.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const part = () => ({ children: {}, buttons: [], firstChild: { focus() {} }, append(b) { this.buttons.push(b); }, replaceChildren() {}, remove() { this.gone = true; }, querySelector(s) { return (this.children[s] ??= part()); } });
@@ -118,4 +119,10 @@ test('a page that is busy closes by its button, by the way back and by a foot th
   } finally {
     performance.now = now;
   }
+});
+
+test('nothing in the receipt has the name of the page that sends it, whose looks stay for good and would lay it over the whole paper', () => {
+  const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8'), paper = /this\.rc\.innerHTML = `([\s\S]*?)<\/section>`;/.exec(source('./hud.js'))[1];
+  const names = new Set([...paper.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(' '))), page = /el\('div', '(\w+)', `<div role="dialog"/.exec(source('./share.js'))[1];
+  assert.ok(names.has('share') && names.has('onward') && !names.has(page), page);
 });

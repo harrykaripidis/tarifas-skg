@@ -322,6 +322,7 @@ export class Talk {
     if (!APP && waiting(code)) u.searchParams.delete('code'), history.replaceState(history.state, '', u); // before anything else: others may see the address
     const { is, says, got } = await fetchPass(what, code === what);
     this.got = got; // until they are at the wheel
+    if (got?.things) this.things = got.things; // for the cab, and until it is theirs (main.js)
     this.told = says;
     this.g.record.note(code === what ? 'code' : 'paid', is);
     if (APP || is === 'failed' || is === 'enough' || is === 'wait') return; // it stays there, for the next time
@@ -343,6 +344,7 @@ export class Talk {
     if (says) return says;
     this.told = '';
     this.got = got;
+    if (got?.things) this.things = got.things;
     await (this.ready = this.look());
   }
   /** Whether the passengers answer this driver, and with whose keys. keep: without an answer everything stays as it is. */

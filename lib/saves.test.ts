@@ -240,3 +240,27 @@ test('the cabs they own go along, and a page from before there was a garage does
   await b.set('tarifas', state(0, 0)).set('tarifas-car', null).bring();
   assert.equal((await kept(who)).items['tarifas-car'], undefined, 'a new game is without it');
 });
+test('a code puts its things into the cab of whoever comes with it, once for each, and also when it is marked later', async () => {
+  const { give, bring } = await import('./codes'), { claim, brought } = await import('./pay'), { passes } = await import('../db/schema'), has = (b: Browser) => cab(b.all.get('tarifas-bought')).has ?? [];
+  const [code] = await give({ kind: 'press', name: 'x', hours: 24, things: ['potato', 'patatoulis'] }), a = await new Browser().set('tarifas', state(30, 9)).set('tarifas-bought', '{"has":["dog","potato"]}').open(), who = a.who!;
+  a.playing = true;
+  assert.equal(await claim(code, who), 'ok');
+  assert.deepEqual((await brought(code, who, false))!.things, ['potato', 'patatoulis']);
+  await a.set('tarifas', state(31, 10)).bring(), assert.deepEqual([a.told, has(a)], [['patatoulis'], ['dog', 'potato', 'patatoulis']]);
+  await a.set('tarifas', state(32, 11)).bring(), await a.set('tarifas', state(0, 0)).set('tarifas-bought', null).bring(), await a.open();
+  assert.deepEqual([a.told, await S.things(who)], [['patatoulis'], []], 'a new game is without them, and they do not come twice');
+  // somebody new, with nothing of theirs here before the first ride
+  const b = await new Browser().open();
+  b.playing = true, assert.equal(await claim(code, b.who!), 'ok');
+  await b.set('tarifas', state(8, 1)).bring(), await b.set('tarifas', state(9, 2)).bring();
+  assert.deepEqual([b.told, has(b), await money(b.who!)], [['potato', 'patatoulis'], ['potato', 'patatoulis'], 9]);
+  // one that is marked when somebody has it already, and one that was taken back
+  const [plain, gone] = await give({ kind: 'gift', name: 'y', hours: 4, n: 2 }), [p, q] = await Promise.all([plain, gone].map(async (c) => (await (await db()).select().from(passes).where(eq(passes.code, c)))[0]));
+  const c = await new Browser().set('tarifas', state(5)).open(), d = await new Browser().set('tarifas', state(5)).open();
+  c.playing = d.playing = true, await claim(plain, c.who!), await claim(gone, d.who!), await (await db()).update(passes).set({ refundedAt: new Date() }).where(eq(passes.id, q.id));
+  await c.set('tarifas', state(6)).bring(), assert.deepEqual(c.told, []);
+  assert.deepEqual([await bring([p.id], ['potato']), await bring([q.id], ['potato']), await bring(['nothing'], ['potato'])], [1, 1, 0]);
+  await c.set('tarifas', state(7)).bring(), await d.set('tarifas', state(7)).bring();
+  assert.deepEqual([c.told, d.told], [['potato'], []]);
+  await forget(c.who!), assert.equal((await (await db()).select().from(passes).where(eq(passes.id, p.id)))[0].thingsTo, null);
+});

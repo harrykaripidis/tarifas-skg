@@ -5,6 +5,8 @@ import { SIGNS } from '../cities/signs.js';
 import { Answers } from './answers.js';
 import { bought } from './bought.js';
 import { garage } from './garage.js';
+import { Lead } from './gps.js';
+import { MOST as HELPS, help, helps } from './helps.js';
 import { deeds } from './deeds.js';
 import { GUESTS } from './guests.js';
 import { passengers, randomName, isSpecial, SPECIAL } from './passengers.js';
@@ -71,7 +73,7 @@ export const RANKS = [
 export const title = (r) => called(r.el, r.her ?? r.el);
 const HEARD = 60; // how much small talk they remember
 const MOST = 0.6; // of the tip, however much was asked
-const ARROW = 0.5; // of the fare, for the arrow that shows the way
+const ARROW = 0.5; // of the fare, for the sign that shows the next turn
 // The first ride of all is a lesson: the arrow is free and comes by itself, the passenger gives the first turn unasked, and a wrong way is put right early and costs no stars.
 const EARLY = { reach: 36, stray: 200, sure: 2.5, moan: 20, lead: 3, most: 2 }; // metres from which the first passenger comes over, metres of detour, seconds off the way before a word, seconds between two, turns seen through after one, how many in all
 // One has to look for a passenger. Only somebody new finds the first of all at once.
@@ -501,16 +503,20 @@ export class Fares {
   /** For a beginner: one of them that is near by road as well, and ahead. Between one-way streets the place round the corner may be two kilometres away, and whoever has to turn the cab round first gives up more often:
       of new players on phones 59 in 100 got there, and 71 where it was not behind them (28 Dec 2026). most: metres. */
   short(all, most, from = 0) {
-    const { nav, car } = this.g;
     let best, least = Infinity;
     for (const f of all) {
-      const [, en, x, z, i, px, pz] = f, e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
-      const w = this.ways.plan(car, { x: x / 10, z: z / 10, px: px / 10, pz: pz / 10, e, s: hit ? hit.s : e.len / 2, en }), dx = x / 10 - car.x, dz = z / 10 - car.z;
-      const round = !w || w.back || w.turns[0]?.kind === 'back' || dx * Math.cos(car.h) + dz * Math.sin(car.h) < BEHIND * Math.hypot(dx, dz), long = (w?.dist ?? Infinity) + (round ? most : 0), d = long < from ? most + from - long : long; // one that is too near is no better than one as much too far
+      const d = this.strays(f, 2, most, from);
       if (d < most) return f;
       if (d < least || !best) (best = f), (least = d);
     }
     return best;
+  }
+  /** How far one of them is by road: less than `most` is right, and beyond that the more the worse. at: where in its row x, z and the street stand. */
+  strays(f, at, most, from = 0) {
+    const { nav, car } = this.g, [x, z, i, px, pz] = f.slice(at), e = nav.edges[i], hit = nav.nearest(x / 10, z / 10, 25, (q) => q === e);
+    const w = this.ways.plan(car, { x: x / 10, z: z / 10, px: (at === 2 ? px : x) / 10, pz: (at === 2 ? pz : z) / 10, e, s: hit ? hit.s : e.len / 2, en: at === 2 ? f[1] : '' }), dx = x / 10 - car.x, dz = z / 10 - car.z;
+    const round = !w || w.back || w.turns[0]?.kind === 'back' || dx * Math.cos(car.h) + dz * Math.sin(car.h) < BEHIND * Math.hypot(dx, dz), long = (w?.dist ?? Infinity) + (round ? most : 0);
+    return long < from ? most + from - long : long; // one that is too near is no better than one as much too far
   }
   /** Somebody goes from here to there. */
   leaves(to) {
@@ -631,14 +637,20 @@ export class Fares {
     const home = this.done > 0 && middle(car) > OUTSKIRTS && Math.random() < HOMEWARD[Math.min(this.outside, HOMEWARD.length - 1)];
     const long = ROADS.south && nav.towns && !here && r && Math.random() < SOUTHWARD;
     const out = Math.random() < outward.share;
-    for (const f of [...(host ? [] : [haunt]), ...(home ? [back] : []), ...(p?.rank && !this.second && Math.random() < VOYAGES ? [voyage] : []), ...(this.done >= SEASONED && !tourist && !p?.guest && Math.random() < ERRANDS ? [errand] : []), ...(long ? [over] : []), ...(out ? [outer] : []), ...(tourist ? [] : order), famous, ANY, back]) { // tourists go where everybody goes: their voice has nothing else recorded. The last one for whoever is where nothing is near
+    let best = null; // for that first passenger: the one that is least too far, if none is right
+    for (const f of [...(host ? [] : [haunt]), ...(home ? [back] : []), ...(p?.rank && !this.second && Math.random() < VOYAGES ? [voyage] : []), ...(this.done >= SEASONED && !tourist && !p?.guest && Math.random() < ERRANDS ? [errand] : []), ...(long ? [over] : []), ...(out ? [outer] : []), ...(tourist ? [] : order), ...(host ? [landmark, landmark, BIG, BIG, ANY, ANY] : []), famous, ANY, back]) { // tourists go where everybody goes: their voice has nothing else recorded. The last one for whoever is where nothing is near. Most shifts start where nothing well known is within reach, and the first passenger who shows how things are done goes to a place that fewer know, or to a number, rather than far (the evening of 29 Dec 2026: half of their rides were longer than 1400 metres)
       const [l, make, at] = (f > 0 ? address(far ? yield { doors: voice } : P.addresses, f) : f()) || [];
       if (!l?.length) continue;
       const some = !r && (f === famous || f === back) ? [...l].sort(() => Math.random() - 0.5).slice(0, TRIES) : [pick(l)];
       yield some.map((o) => ({ x: o[at] / 10, z: o[at + 1] / 10 }));
       const one = some.length > 1 ? this.short(some, ...(host ? HOSTS.road.toReversed() : [span[1] * 1.1])) : some[0];
-      if (open(one[at + 2])) return make(one);
+      if (!open(one[at + 2])) continue;
+      if (!host) return make(one);
+      const off = this.strays(one, at, ...HOSTS.road.toReversed());
+      if (off < HOSTS.road[1]) return make(one);
+      if (!(off >= best?.off)) best = { off, make: () => make(one) };
     }
+    return best?.make();
   }
   /** The shortest ride, in metres as the crow flies: close by at first. */
   get least() {
@@ -1068,7 +1080,7 @@ export class Fares {
     soon([dest.ask, ...first]);
     this.talk.streets(p.voice).then(() => soon(first)); // the same with the names of the streets
     if (this.ride.first && plan && !was && !host) this.queue.push(Object.assign([], { 3: true, way: () => this.unasked() }));
-    hud.job(dest, !was?.arrow && !bought.guided, this.ride.first, was?.extra);
+    hud.job(dest, !was?.arrow && !bought.guided, this.ride.first, was?.extra, helps());
     hud.rider?.(p.name, !!p.special);
     if (!was) {
       const hello = p.special ? `Ο ${p.name} μπήκε στο ταξί!` : `Επιβάτης: ${p.name}`;
@@ -1176,6 +1188,7 @@ export class Fares {
       }
       R.chat = (SMALL[R.chats] || 0) + Math.random() * 15;
     }
+    this.leads(R, dt);
     if ((R.guide -= dt) < 0) {
       R.guide = R.lead ? 0.4 : 1.2;
       this.guide(R, d, speed);
@@ -1344,29 +1357,42 @@ export class Fares {
   price(R) {
     return R.lead || R.asks < this.level.free ? 0 : Math.max(0, Math.min(this.level.cost, MOST - R.help));
   }
-  /** The button for the lost: an arrow over the road until the cab gets there, for half the fare. On the first ride it is free, and comes by itself after a wrong turn. given: it did. */
+  /** The button for the lost: a sign over the road with the next turn, until the cab gets there, for half the fare. On the first ride it is free, and comes by itself after a wrong turn. given: it did. After that so many times a day, see helps.js. */
   arrow(given = false) {
     const R = this.ride;
     if (this.state !== 'ride' || R.arrow || (bought.guided && !given)) return; // nobody pays half a ride for what the GPS says anyway
+    if (!given && !R.first && !help()) return this.g.hud.toast(`${HELPS} φορές τη μέρα, και τις ζητήσατε. Αύριο πάλι. Με δικό σας GPS δεν έχει όριο.`, 6);
     R.arrow = true;
     R.given = given;
     this.g.record.note('arrow', { ...(given && { given }), t: Math.round(R.t), left: Math.round(R.left) });
     if (R.rare && !given) this.rare.arrow(R);
     this.g.hud.job(R.dest, false, false, R.extra || this.refusal.offer); // the arrow needs no words, and the note has said what it costs
   }
+  /** Finds the way for whoever has asked for it, also when the page is opened again in the middle of a ride. */
+  leads(R, dt) {
+    if (!R.arrow) return;
+    if (!this.lead) {
+      const lead = (this.lead = new Lead(this.g));
+      // the turns that a sign forbids, for who has no GPS that knows them already. Without them the way is one that every passenger would give
+      if (!this.ways.bans) ROADS.bans().then(({ BANS }) => {
+        lead.heed(BANS);
+        const now = this.ride;
+        if (now) now.plan = null;
+        if (now?.lead && now.next) { const w = this.way(now); if (w) this.follow(now, w); }
+      }).catch(() => {});
+    }
+    this.lead.update(dt);
+  }
   /** The GPS has gone off, or on: only without it is there an arrow to pay for. */
   guided() {
     const R = this.ride;
-    if (this.state === 'ride' && !R.arrow) this.g.hud.job(R.dest, !bought.guided, R.first, R.extra || this.refusal.offer);
+    if (this.state === 'ride' && !R.arrow) this.g.hud.job(R.dest, !bought.guided, R.first, R.extra || this.refusal.offer, helps());
   }
-  /** Turns the arrow, once the camera has: it goes by what is on the screen, also when the driver looks aside. */
+  /** What is written over the road, once the camera has turned. */
   point(camera) {
     const R = this.ride;
     this.flag(camera, this.looks && !this.g.map.open ? this.sees : null);
-    if (this.state !== 'ride' || !R.arrow) return this.g.hud.arrow(null);
-    const m = camera.matrixWorld.elements, x = R.dest.x - camera.position.x, z = R.dest.z - camera.position.z;
-    const right = x * m[0] + z * m[2], ahead = -x * m[8] - z * m[10];
-    this.g.hud.arrow(Math.atan2(right, ahead));
+    this.g.hud.lead((this.state === 'ride' && R.arrow && !R.quits && this.lead?.sign) || null);
   }
   /** A «Ταξί!» over the head of whoever is waving, at every rank: a raised arm is easy to miss among the people walking by. */
   flag(camera, p) {

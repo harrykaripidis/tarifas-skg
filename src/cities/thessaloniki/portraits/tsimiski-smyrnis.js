@@ -144,12 +144,16 @@ const glassy = {
   boards: [['T', 1.6, 4, 3.55, 3.95, 0.14, 'lines', 0.2]], pictures: { lines: [240, 40, (g, w, h) => { ground(g, w, h, '#d6d5cf'), (g.fillStyle = '#6e6c66'); for (let x = 30; x < 200; x += 26) g.fillRect(x, 10, 6, 20), g.fillRect(x, 10, 16, 5); }] },
   glows: [['T', 2.8, 1.5, 3, 2.4, 2.1, 1.8], ['T', 9.6, 1.5, 3, 2, 2, 1.7]],
 };
-const celestino = {
-  name: 'tsimiski-smyrnis celestino', at: AT, seed: 24225, levels: 8, gf: 4.8, fh: 3.1, back: 1, first: 1, paint: 0xd6d2c8, slab: [0.3, 0xdedad0], flats: { rail: 'bars', iron: 0xb9b8b2, cloth: 0xb99a6a, stripes: false },
+const lingerie = {
+  name: 'tsimiski-smyrnis lingerie', at: AT, seed: 24225, levels: 8, gf: 4.8, fh: 3.1, back: 1, first: 1, paint: 0xd6d2c8, slab: [0.3, 0xdedad0], flats: { rail: 'bars', iron: 0xb9b8b2, cloth: 0xb99a6a, stripes: false },
   ring: [[-10.1, -23.5, 1], [-17.9, -30.1, 0], [-5.3, -44.3, 2], [2.4, -37.4, 0]], frames: { T: { wall: 0 } }, storeys: { 0: [[10.25, 'flats']] },
-  plain: [['T', 0, null, -0.8, 4.8, 0, 0x2b2c2e]],
-  panes: [['T', 0.6, 4.6, 0.1, 3.3, 0.05, BIG, CLOTHES, 2], ['T', 5, 9.4, 0.1, 3.3, 0.05, BIG, CLOTHES, 2]], boxes: [['T', 0, 10.22, 4.5, 4.82, 0, 1.1, 0xdedad0], ['T', 0.2, 9.9, 3.35, 4.45, 0, 0.14, 0x1e1f21]],
-  boards: [['T', 0.6, 5, 3.42, 4.38, 0.16, 'name', 0.7]], pictures: { name: plate(440, 96, '#1e1f21', [['celestino', 0.48, 'round', 78, '#f1f1ef']]) }, glows: [['T', 2.6, 1.5, 3, 2.2, 2.1, 1.8], ['T', 7.2, 1.5, 3, 2.2, 2.1, 1.8]],
+  plain: [['T', 0, 7.6, -0.8, 4.8, 0, 0xc6bbb3], ['T', 7.6, null, -0.8, 4.8, 0, 0x4a4541]],
+  panes: [['T', 0.95, 5.2, 0.1, 3.15, 0.05, BIG, CLOTHES, 2], ['T', 6, 7.1, 0.1, 3.3, 0.05, BIG, CLOTHES, 1], ['T', 7.9, 9.8, 0, 2.8, 0.05, DOOR]], boxes: [['T', 0, 10.22, 4.5, 4.82, 0, 1.1, 0xdedad0], ['T', 0.85, 5.3, 3.15, 3.25, 0, 0.12, 0x2a2523]],
+  boards: [['T', 1.6, 5.2, 3.4, 4, 0.08, 'name', 0.3], ['T', 6.15, 6.95, 2.4, 2.85, 0.08, 'bow', 1.4]],
+  pictures: {
+    name: [360, 60, (g, w, h) => { ground(g, w, h, '#b3a79d'), says(g, 'HUNKEMÖLLER', w / 2 + 2, h / 2 + 3, w * 0.94, 'thin', 42, '#f0a35c', 500), says(g, 'HUNKEMÖLLER', w / 2, h / 2 + 1, w * 0.94, 'thin', 42, '#7c4a2c', 500); }],
+    bow: [80, 45, (g, w, h) => { ground(g, w, h, '#3a2a22'), (g.strokeStyle = '#ffc873'), (g.lineWidth = 3), g.beginPath(), g.moveTo(18, 40), g.bezierCurveTo(60, 20, 84, 4, 62, 6), g.bezierCurveTo(48, 8, 32, 30, 14, 24), g.bezierCurveTo(-4, 14, 24, 2, 40, 20), g.lineTo(62, 40), g.stroke(); }],
+  }, glows: [['T', 2.6, 1.5, 3, 2.2, 2.1, 1.8], ['T', 7.2, 1.5, 3, 2.2, 2.1, 1.8]],
 };
 
 // ---- the grey flats with white balconies: Me & Joe, sugarcube, Missoni
@@ -170,4 +174,4 @@ const joe = {
   glows: [['T', 2, 1.5, 3, 2, 2.1, 1.8], ['T', 5.6, 1.5, 3, 2, 2.1, 1.9], ['T', 10.6, 1.5, 3, 2.8, 2.1, 1.8], ['S', 10, 1.5, 3, 2.8, 1.8, 1.4]],
 };
 
-export const PORTRAITS = { '23_27': { 24234: arches, 24224: glassy, 24225: celestino }, '23_28': { 21879: ochre, 23810: nike, 23823: minerva, 13875: long, 24218: joe } };
+export const PORTRAITS = { '23_27': { 24234: arches, 24224: glassy, 24225: lingerie }, '23_28': { 21879: ochre, 23810: nike, 23823: minerva, 13875: long, 24218: joe } };

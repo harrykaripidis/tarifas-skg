@@ -105,7 +105,9 @@ export function single(gl) {
   gl.drawArrays = (mode, at, n) => drawArrays.call(gl, mode, at, Math.min(n, 3));
   gl.drawElementsInstanced = (mode, n, type, at) => drawElementsInstanced.call(gl, mode, Math.min(n, 3), type, at, 1);
   gl.drawArraysInstanced = (mode, at, n) => drawArraysInstanced.call(gl, mode, at, Math.min(n, 3), 1);
-  return () => ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'].forEach((k) => delete gl[k]);
+  const many = gl.getExtension('WEBGL_multi_draw'), all = many?.multiDrawElementsWEBGL; // that is one call as well, however many parts it has
+  if (many) many.multiDrawElementsWEBGL = (mode, counts, from, type, starts, at, n) => all.call(many, mode, counts.slice(from, from + 1).fill(Math.min(counts[from], 3)), 0, type, starts, at, Math.min(n, 1));
+  return () => (['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'].forEach((k) => delete gl[k]), many && delete many.multiDrawElementsWEBGL);
 }
 
 const ROWS = 200, SETS = 12, KINDS = 3; // about what eight kinds of cars and two of people come to: 36 lists, 3 KB each

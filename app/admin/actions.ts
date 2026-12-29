@@ -9,7 +9,7 @@ import { headed, heading, known, me, onward, requireAdmin, requireReader, signIn
 import { light, takeDown } from '@/lib/ads';
 import { built, cityOf, putOut } from '@/lib/city';
 import { moment } from '@/lib/crowd';
-import { allow as allowPass, drop as dropPass } from '@/lib/codes';
+import { bring as bringThings, allow as allowPass, drop as dropPass } from '@/lib/codes';
 import { disconnect } from '@/lib/connect';
 import { forgive as takeBack } from '@/lib/moderate';
 import { DOORS, type Doors } from '@/lib/doors';
@@ -135,7 +135,7 @@ export async function erase(f: FormData) {
 
 export async function giveCodes(_: Told, f: FormData): Promise<Told & { codes?: string[] }> {
   await requireAdmin();
-  const made = await makeCodes({ kind: text(f, 'kind'), name: text(f, 'name', 60), hours: +text(f, 'hours'), fine: text(f, 'fine') === 'on', skip: text(f, 'fine') === 'skip', n: Math.floor(+text(f, 'n') || 1) });
+  const made = await makeCodes({ kind: text(f, 'kind'), name: text(f, 'name', 60), hours: +text(f, 'hours'), fine: text(f, 'fine') === 'on', skip: text(f, 'fine') === 'skip', n: Math.floor(+text(f, 'n') || 1), things: f.getAll('things').map(String) });
   revalidatePath('/admin/codes');
   return made;
 }
@@ -143,6 +143,13 @@ export async function giveCodes(_: Told, f: FormData): Promise<Told & { codes?: 
 export async function allowCode(f: FormData) {
   await requireAdmin();
   await allowPass(text(f, 'id'), text(f, 'to') === 'on');
+  revalidatePath('/admin/codes');
+}
+/** What a code that is there already puts into the cab. */
+export async function codeThings(f: FormData) {
+  await requireAdmin();
+  const things = f.getAll('things').map(String);
+  if (things.every((t) => GIVES.includes(t))) await bringThings([text(f, 'id')], things);
   revalidatePath('/admin/codes');
 }
 export async function dropCode(f: FormData) {

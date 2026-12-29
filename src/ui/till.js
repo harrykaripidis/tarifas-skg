@@ -1,6 +1,7 @@
 // Paying on a page of ours, over whatever is open: the menu, the queue or the street. The form on it is Stripe's, and only Stripe sees what is typed into it.
 // Whatever keeps it from coming up, Stripe's own page is there in its place, as it always was. Only downloaded when somebody pays.
 import { esc } from './bits.js';
+import { another } from './another.js';
 import { fetchPass, go, leave, start, till as until } from './pay.js';
 import { secret } from './secret.js';
 import { fill, leave as small, whole } from './whole.js';
@@ -23,6 +24,7 @@ const LOOKS = `
 .till .else button { padding: 8px 0; border: 0; background: none; color: inherit; font: 700 13.5px var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .till .secret { column-gap: 14px; margin-top: 20px; padding: 14px 18px 15px; background: var(--cab); font-size: 14px; font-weight: 600; }
 .till .secret strong { font-size: 30px; }
+.till .another { margin-top: 10px; }
 .till .on { display: block; width: 100%; min-height: 60px; margin-top: 22px; border: 0; background: var(--ink); color: var(--cab); font: 900 22px var(--text); letter-spacing: -.02em; cursor: pointer; }
 .till .on:hover { background: var(--red); color: #fff; }
 `;
@@ -94,13 +96,13 @@ export async function till(what, from, sheets, { on = 'Εντάξει', then, no
     note('paid', { secs: secs(), px });
     clearTimeout(slow), tall.disconnect(), drop();
     page.innerHTML = '<h2>Πληρώθηκε.</h2><p role="status">Μια στιγμή, βγαίνει το πάσο σας…</p>';
-    const { is, says, can } = await fetched(AGAIN), { until: all, talk, code } = can?.paid || {}, end = talk || all; // talk: a code that only leads past the queue comes after it
+    const { is, says, can } = await fetched(AGAIN), { until: all, talk, code, mail } = can?.paid || {}, end = talk || all; // talk: a code that only leads past the queue comes after it
     note('pass', { is: is === 'ok' && !can ? 'unread' : is });
     if (!open) return can && late?.(can);
     has = can;
     page.innerHTML = `<h2>Πληρώθηκε.</h2><p role="status">${can ? `Το πάσο είναι δικό σας${end ? `, ως ${until(end)}` : ''}.` : esc(says || 'Το πάσο είναι δικό σας, αλλά η σύνδεση κόπηκε. Ανανεώστε τη σελίδα.')}</p>
       ${code ? '<p>Για άλλη συσκευή έχετε έναν κωδικό. Σας έρχεται και με email, και τον βρίσκετε πάντα στην αρχική σελίδα.</p>' : ''}<button class="on">${esc(can ? on : 'Πίσω')}</button>`;
-    if (code) page.querySelector('.on').before(secret(code, 'Πάσο για άλλη συσκευή'));
+    if (code) page.querySelector('.on').before(secret(code, 'Πάσο για άλλη συσκευή'), ...(mail ? [another()] : []));
     page.querySelector('.on').onclick = () => sheets.back();
   };
 

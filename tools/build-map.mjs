@@ -14,7 +14,7 @@ import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import pngjs from 'pngjs';
 import { Decks, liftAt, onLevel } from '../src/game/decks.js';
-import { crossings, floorOf, lift } from './bridges.mjs';
+import { crossings, floorOf, lift, CLEAR } from './bridges.mjs';
 import { lampsOf } from './decks.mjs';
 import { gentle, streetsOf } from './gentle.mjs';
 import * as G from './geo.mjs';
@@ -530,16 +530,30 @@ const raise = (tracks) => { for (const [e, up] of lift(edges, { fixed: (e) => JO
 for (const [x, z] of (!SOUTH && PLACE.ramps) || []) { const { e } = nearestEdge(x, z, 8, (o) => o.cls < 6); e.tags = { ...e.tags, bridge: undefined, layer: undefined }; }
 if (SEA && !SOUTH) raise(WEST ? railLines : []);
 // a bridge over the sea is as high as its ships need it, whatever passes under its ends: `spans` in the PLACE
-for (const { name, from, to, high, bend } of JOIN ? [] : PLACE.spans || []) {
+// rise, over: how high its road is at `from`, and in how many metres inland it comes down from there, with its slip roads, to where it only just clears a street
+for (const { name, from, to, high, bend, rise = 0, over = 1 } of JOIN ? [] : PLACE.spans || []) {
   const dx = to[0] - from[0], dz = to[1] - from[1], long = Math.hypot(dx, dz);
   for (const e of edges) if (names[e.name][0] === name && e.cls < 6) {
     const cum = e.pts.reduce((c, p, k) => [...c, k ? c[k - 1] + Math.hypot(p[0] - e.pts[k - 1][0], p[1] - e.pts[k - 1][1]) : 0], []), n = Math.max(1, Math.round(cum.at(-1) / 5)), was = e.up;
     e.up = nav.edges[e.i].up = Array.from({ length: n + 1 }, (_, i) => {
       const d = (cum.at(-1) * i) / n, k = Math.max(1, cum.findIndex((c) => c >= d - 1e-6)), t = (d - cum[k - 1]) / (cum[k] - cum[k - 1] || 1), x = e.pts[k - 1][0] + (e.pts[k][0] - e.pts[k - 1][0]) * t, z = e.pts[k - 1][1] + (e.pts[k][1] - e.pts[k - 1][1]) * t;
-      const s = ((x - from[0]) * dx + (z - from[1]) * dz) / long, u = Math.min(1, Math.max(0, Math.min(s, long - s) / (long / 2))), ends = (H(...from) * (long - s) + H(...to) * s) / long, deck = ends + high * (1 - (1 - u) ** bend);
-      return Math.round(Math.max(was ? liftAt({ up: was, len: n }, i) : 0, u ? deck - H(x, z) : 0) * 100) / 100;
+      const s = ((x - from[0]) * dx + (z - from[1]) * dz) / long, u = Math.min(1, Math.max(0, Math.min(s, long - s) / (long / 2))), ends = ((H(...from) + rise) * (long - s) + H(...to) * s) / long, deck = ends + high * (1 - (1 - u) ** bend);
+      return Math.round(Math.max(was ? liftAt({ up: was, len: n }, i) : 0, u || (rise && s < 1) ? deck - H(x, z) : 0) * 100) / 100;
     });
   }
+  if (!rise) continue;
+  const far = new Map(), next = nav.edges.filter((e) => names[e.name][0] === name).flatMap((e) => [e.a, e.b]).filter((n) => Math.hypot(nav.nodes[n].x - from[0], nav.nodes[n].z - from[1]) < 20).map((n) => [n, 0]);
+  while (next.length) {
+    const [n, d] = next.sort((p, q) => q[1] - p[1]).pop();
+    if (d >= over || far.has(n)) continue;
+    far.set(n, d);
+    for (const e of nav.nodes[n].all) if (e.cls <= 1 && names[e.name][0] !== name) next.push([e.a === n ? e.b : e.a, d + e.len]);
+  }
+  for (const e of nav.edges) if (e && e.cls <= 1 && names[e.name][0] !== name && (far.has(e.a) || far.has(e.b))) {
+    const n = Math.max(1, Math.round(e.len / 5)), d = (s) => Math.min((far.get(e.a) ?? over) + s, (far.get(e.b) ?? over) + e.len - s);
+    e.up = edges[e.i].up = Array.from({ length: n + 1 }, (_, i) => Math.round(((e.up ? liftAt(e, (i / n) * e.len) : 0) + (rise - CLEAR) * Math.max(0, 1 - d((i / n) * e.len) / over)) * 100) / 100);
+  }
+  log(name, 'begins', rise, 'm up:', [...far.values()].length, 'junctions before it');
 }
 if (WEST) { W.descend(edges, gNodes); for (const e of edges) if (e.up) nav.edges[e.i].up = e.up; }
 if (SOUTH) {

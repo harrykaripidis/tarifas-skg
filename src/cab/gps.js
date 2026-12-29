@@ -5,7 +5,6 @@ import { SMALL } from '../level.js';
 import { TOUCH } from '../ui/touch.js';
 import { bought } from '../game/bought.js';
 import { Gps } from '../game/gps.js';
-import { called } from '../game/way.js';
 import { compiled, frame, mesh, panel, rbox, stuff, tube } from './kit.js';
 import { paint } from './gps-screen.js';
 import { Voice } from './gps-voice.js';
@@ -20,7 +19,6 @@ const FACE = -Math.PI / 2; // towards the back of the cab
 const AGAIN = ['Επανυπολογισμός…', 'Επανυπολογισμός. Πάλι.', 'Όπως θέλετε.', 'Εσείς ξέρετε.'];
 const SAYS = { sky: 'Αναζήτηση δορυφόρων…', calc: 'Υπολογισμός…', idle: 'Πού πάμε;', there: 'Φτάσατε. Πάρκινγκ δεν υπάρχει.', bye: 'Εσείς ξέρετε.' };
 const BYE = 1.6; // seconds from the press until its screen is dark
-const cap = (t) => t[0].toUpperCase() + t.slice(1);
 
 function canvas(w, h) {
   const c = document.createElement('canvas');
@@ -110,18 +108,13 @@ export class Device {
     const key = shows === 'off' ? shows : [shows, Math.round(car.x * 4), Math.round(car.z * 4), Math.round(car.h * 80), Math.round(this.near * 40), night, way.strays, dest?.x, turn?.x, nav.grown].join();
     if (key === this.drawn) return;
     this.drawn = key;
-    const u = way.plan?.turns[1], on = way.here();
+    const on = way.here();
     paint(screen.g, w, h, {
       fuel: petrol.all, garages: garages?.all, next: petrol.next,
       nav, x: car.x, z: car.z, h: car.h, night, shows, turn, near: this.near,
-      line: shows === 'way' ? way.line(700) : [], end: shows === 'way' ? [dest.px, dest.pz] : null, then: turn && u?.gap < 90 ? u : null, left: way.left, time: way.time, on,
-      says: shows === 'calc' && way.again ? AGAIN[(way.strays - 1) % AGAIN.length] : shows === 'way' ? this.name(turn) : SAYS[shows], hint: shows === 'idle' && !TOUCH ? 'Χάρτης: M' : '',
+      line: shows === 'way' ? way.line(700) : [], end: shows === 'way' ? [dest.px, dest.pz] : null, then: way.second, left: way.left, time: way.time, on,
+      says: shows === 'calc' && way.again ? AGAIN[(way.strays - 1) % AGAIN.length] : shows === 'way' ? way.name(turn) : SAYS[shows], hint: shows === 'idle' && !TOUCH ? 'Χάρτης: M' : '',
     }, SMALL);
     screen.t.needsUpdate = true;
-  }
-  /** The street to turn into, or what to do where it has no name. */
-  name(turn) {
-    const { way } = this, { on } = way.plan, name = turn ? turn.street || turn.stay : on && called(on);
-    return name?.[0] || cap(turn ? way.ways.act({ ...turn, street: null, stay: null })[0] : 'ευθεία');
   }
 }

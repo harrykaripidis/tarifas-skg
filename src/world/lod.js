@@ -1,13 +1,15 @@
 // Detailed models only where they can be seen: instances near the player move from their chunk's light mesh
 // into shared pools of better models, and back again as the player drives on.
 // And of all of them only those are drawn that are in the picture: a phone held upright shows a sixth of what stands round the cab, and its card worked on every corner of the rest.
-// On a phone the light models of all chunks are in one pool as well (`pooled`): there every call costs more than what it draws.
+// The light models of all chunks are in one pool as well: every call costs more than what it draws. On a phone with their shadows (`pooled`), elsewhere without (`seen`).
 import * as THREE from 'three';
 import { together } from '../actors/together.js';
 import { casts, CLOSE, MIDDLE } from './rings.js';
 
 /** The last step of a Lod on a phone (SMALL in level.js): the light model itself, with no end to how far it reaches. Then the meshes of the chunks draw nothing, unless there are more than cap. rings: into which it throws shadows. */
 export const pooled = (geo, cap, { rings = 0, receive = true, ...of } = {}) => [geo, Infinity, cap, , { rings, receive, ...of }];
+/** The same where there is time for finer shadows: the pool is only for what the driver sees. Shadows and the mirror are for the chunks, or each ring of shadows would draw what stands in all the others too, and the mirror all that lies ahead. cap: to begin with, it grows with what the chunks bring. */
+export const seen = (geo, cap, of) => pooled(geo, cap, { ...of, rings: 0, apart: true });
 /** Whether one step draws all of a chunk, and all of it in the same pictures. */
 const whole = (g) => g.same > 0 && g.all >= 0;
 
@@ -84,7 +86,7 @@ export class Lod {
   constructor(scene, steps, mat, extras = {}, shade, coarse = false) {
     const best = Math.min(...steps.map((s) => s[1])), ends = steps.map((s) => s[1]).filter((r) => r < Infinity);
     Object.assign(this, { coarse, reach: Math.max(...ends), extras: Object.entries(extras), groups: new Set(), dirty: true, stale: true, x: 1e9, z: 1e9 });
-    this.steps = steps.map(([geo, radius, cap, fits, { of = 0, mat: own = mat, rings = radius > best ? MIDDLE : CLOSE | MIDDLE, receive = true, wears = Object.keys(extras) } = {}]) => {
+    this.steps = steps.map(([geo, radius, cap, fits, { of = 0, mat: own = mat, apart = false, rings = radius > best ? MIDDLE : CLOSE | MIDDLE, receive = true, wears = Object.keys(extras) } = {}]) => {
       const g = own === mat ? geo.clone() : geo, mesh = new THREE.InstancedMesh(g, own, cap), lists = { instanceMatrix: mesh.instanceMatrix };
       const more = this.extras.map(([name, size]) => {
         const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * size), size).setUsage(THREE.DynamicDrawUsage);
@@ -100,7 +102,7 @@ export class Lod {
       mesh.customDepthMaterial = shade;
       mesh.visible = false;
       scene.add(mesh);
-      return { mesh, geo: g, more, cap, fits, of, R2: radius * radius, last: rings ? REST : REAR, n: 0, at: [0, 0, 0, 0], send: together(mesh, lists, steps.some((s) => s[1] === Infinity)) }; // last: who throws no shadow needs only those in the two pictures
+      return { mesh, geo: g, more, cap, fits, of, apart, lists, R2: radius * radius, last: apart ? FRONT : rings ? REST : REAR, n: 0, at: [0, 0, 0, 0], send: together(mesh, lists, apart || steps.some((s) => s[1] === Infinity && !s[4]?.apart)) }; // last: who throws no shadow needs only those in the two pictures
     });
     this.wide = Math.max(0, ...this.steps.map((s) => wide(s.mesh.geometry)));
     this.sorts = [];
@@ -133,7 +135,8 @@ export class Lod {
     Object.assign(this, { dirty: false, stale: true, x, z });
     const R = this.reach, far = (g) => Math.hypot(g.ox + 125 - x, g.oz + 125 - z);
     for (const s of this.steps) s.n = 0;
-    if (this.pools.length) this.groups = new Set([...this.groups].sort((a, b) => far(a) - far(b))); // what is near is drawn first: then the card need not work on what it hides
+    for (const s of this.pools) if (s.apart) this.grow(s);
+    if (this.pools.length) this.groups = new Set([...this.groups].map((g) => [far(g), g]).sort((a, b) => a[0] - b[0]).map(([, g]) => g)); // what is near is drawn first: then the card need not work on what it hides
     for (const g of this.groups) {
       const u = x - g.ox, w = z - g.oz, S = g.src, n = g.to.length, { pool } = g;
       if (!(u > -R && w > -R && u < 250 + R && w < 250 + R)) {
@@ -150,6 +153,25 @@ export class Lod {
         else g.left++;
       }
     }
+  }
+
+  /** Room for all that its chunks have. */
+  grow(s) {
+    let all = 0;
+    for (const g of this.groups) if (g.pool === s) all += g.to.length;
+    if (all <= s.cap) return;
+    s.cap = Math.ceil(all * 1.3);
+    s.send(-1);
+    s.mesh.dispose(); // the lists that the card has of it, not its shape
+    for (const [name, was] of Object.entries(s.lists)) {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(s.cap * was.itemSize), was.itemSize).setUsage(THREE.DynamicDrawUsage);
+      s.lists[name] = a;
+      if (name in s.mesh) s.mesh[name] = a;
+      else s.geo.setAttribute(name, a);
+      for (const m of s.more) if (m.a === was) m.a = a;
+    }
+    for (const m of s.more) if (m.a.count < s.cap) m.a = new THREE.InstancedBufferAttribute(new Float32Array(s.cap * m.size), m.size); // one that its material does not know
+    s.send = together(s.mesh, s.lists, true);
   }
 
   /** Puts them in order for what the driver and the mirror have in view. moved: they see something else than the last time. throws: see Sight. */
@@ -175,11 +197,11 @@ export class Lod {
       }
       if (counts(g) && whole(g)) this.steps[g.same - 1].at[g.all] += n;
       else if (counts(g)) for (let k = 0; k < n; k++) if (g.to[k]) this.steps[g.to[k] - 1].at[where[k]]++;
-      if (news) this.lay(g);
+      if (g.pool?.apart ? g.stale : news) this.lay(g); // what a chunk has for the others is the same wherever one looks
     }
-    for (const { mesh, at } of this.steps) {
+    for (const { mesh, at, apart } of this.steps) {
       const [a, b, c] = at;
-      mesh.upTo = [a, a + b, a + b + c];
+      mesh.upTo = apart ? [a, 0, 0] : [a, a + b, a + b + c];
       (at[0] = 0), (at[1] = a), (at[2] = a + b), (at[3] = a + b + c); // where the next one of each goes
     }
     for (const g of this.groups) if (counts(g) && whole(g)) {
@@ -200,14 +222,15 @@ export class Lod {
   }
   /** The instances of one chunk, those of each picture together. */
   lay(g) {
-    const { mesh, src, own, to, in: where } = g, out = mesh.instanceMatrix.array, at = [0, 0, 0, 0, 0];
+    const { mesh, src, own, to, in: where, pool } = g, out = mesh.instanceMatrix.array, at = [0, 0, 0, 0, 0], apart = pool?.apart ? this.steps.indexOf(pool) + 1 : -1;
+    const of = (k) => (to[k] === apart ? REAR : to[k] ? OUT : where[k]);
     g.stale = false;
-    if (!g.left) return void (mesh.upTo = [0, 0, 0]); // nobody asks for it, so it need not go to the card at all
-    for (let k = 0; k < to.length; k++) at[to[k] ? OUT : where[k]]++;
+    if (!g.left && apart < 0) return void (mesh.upTo = [0, 0, 0]); // nobody asks for it, so it need not go to the card at all
+    for (let k = 0; k < to.length; k++) at[of(k)]++;
     for (let n = 0, q = 0; q < at.length; q++) [at[q], n] = [n, n + at[q]];
     mesh.upTo = [at[REAR], at[REST], at[AWAY]];
     for (let k = 0; k < to.length; k++) {
-      const n = at[to[k] ? OUT : where[k]]++;
+      const n = at[of(k)]++;
       for (let q = 0; q < 16; q++) out[n * 16 + q] = src[k * 16 + q];
       for (const { size, src: from, a } of own) for (let q = 0; q < size; q++) a.array[n * size + q] = from[k * size + q];
     }

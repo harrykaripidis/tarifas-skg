@@ -5,7 +5,7 @@ import { fresh } from './fresh';
 
 // a database of its own, in memory, and a Resend that says what it is told to
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none', RESEND_API_KEY: 're_none', SITE_URL: 'https://www.tarifas.cab' });
-const { grant, revoke } = await import('./pay'), { held } = await import('./hours'), { letter, link, post } = await import('./mail'), { counts } = await import('./log'), { read } = await import('./codes');
+const { claim, grant, revoke } = await import('./pay'), { give } = await import('./codes'), { held } = await import('./hours'), { MORE, letter, link, more, post } = await import('./mail'), { counts } = await import('./log'), { read } = await import('./codes');
 
 type Asked = { url: string; key: string; name: string; body: { from: string; to: string; subject: string; text: string; html: string } };
 let asked: Asked[] = [], answers: (() => Response | Promise<Response>)[] = [], said: string[] = [];
@@ -92,4 +92,41 @@ test('it says until when, by the clock of Athens, and its link does not take the
     assert.doesNotMatch(t, /\?code=|undefined|<img/);
   }
   assert.ok(fine.text.includes('Ταρίφας Excellence: 7 μέρες με κουβέντα και χωρίς ουρά, με καλύτερο ταξί και αναλυτικό χάρτη.'));
+});
+
+const B = '00000000-0000-4000-8000-00000000000b', C = '00000000-0000-4000-8000-00000000000c', from = (ip: string) => new Headers({ 'x-forwarded-for': ip, 'x-real-ip': ip });
+test('whoever has mistyped their address gets the same code at another, a few times a day', async () => {
+  await grant(paid(21, { client_reference_id: B, customer_details: null }));
+  const { code } = (await held(B))!, NEW = 'right@example.com';
+  asked = [];
+  assert.equal(await more(B, ' Right@Example.com ', from('10.0.0.1')), 'sent');
+  assert.deepEqual([asked[0].body.to, read(asked[0].body.subject.split(': ')[1])], [NEW, code]);
+  answers = [no(403, 'validation_error', `not to ${NEW}`)];
+  assert.equal(await more(B, NEW, from('10.0.0.1'), [0]), 'failed');
+  for (let i = 2; i < MORE; i++) assert.equal(await more(B, NEW, from('10.0.0.1')), 'sent');
+  assert.equal(new Set(asked.map((a) => a.name)).size, MORE, 'else Resend takes the next for one that it has already');
+  assert.equal(await more(B, NEW, from('10.0.0.2')), 'enough', 'from wherever they ask');
+  assert.equal(asked.length, MORE);
+  assert.deepEqual([await count('more-sent'), await count('more-failed')], [MORE - 1, 1]);
+  assert.doesNotMatch(JSON.stringify([said, await counts(0)]), /right@|cs_test_/);
+});
+test('nobody else can have letters sent, and none goes to what is no single address', async () => {
+  for (const bad of ['', 'driver', 'a@b.gr,c@d.gr', 'a@b.gr\nbcc: c@d.gr']) assert.equal(await more(B, bad, from('10.0.0.3')), 'bad');
+  assert.deepEqual([await more(null, TO, from('10.0.0.3')), await more(C, TO, from('10.0.0.3'))], ['none', 'none']);
+  const [free] = await give({ kind: 'friend', name: 'x', hours: 24 });
+  await claim(free, C);
+  assert.equal((await held(C))?.free, true);
+  assert.equal(await more(C, TO, from('10.0.0.3')), 'none');
+  await grant(paid(22, { client_reference_id: C, customer_details: null })), await revoke('pi_22');
+  assert.equal(await more(C, TO, from('10.0.0.3')), 'none', 'their money went back');
+  assert.equal(asked.length, 0);
+});
+test('one connection sends ten a day, however many passes there are', async () => {
+  const is: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const who = `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`;
+    await grant(paid(40 + i, { client_reference_id: who, customer_details: null }));
+    is.push(await more(who, TO, from('10.0.0.4')));
+  }
+  assert.deepEqual([is.filter((x) => x === 'sent').length, is.slice(10)], [10, ['enough', 'enough']]);
 });

@@ -6,7 +6,7 @@ import { accounts, links } from '../db/schema';
 import { type Me, type Role, SLOWLY, closed, eager, lock, opens, quarterly } from './admin';
 import { db, rows } from './db';
 import { count, enough, tally } from './guard';
-import { FAINT, type Letter, button, carry, mails, mute, para, sheet } from './letters';
+import { FAINT, type Letter, address, button, carry, mails, mute, para, sheet } from './letters';
 import type { Told } from './panel';
 import { NAME, SITE } from './site';
 import { why } from './why';
@@ -21,8 +21,6 @@ const EACH = { quarter: 3, day: 10 }, ALL = 15; // letters to one account, and i
 const WAITS = [0, 5e3, 60e3]; // milliseconds before each try. Later than that the link would be half over
 
 export type Account = { id: string; email: string; role: Role; at: Date; seen: Date | null };
-/** An address as somebody types it, or null: one alone, in small letters. */
-export const address = (text: string) => ((s) => (s.length <= 254 && /^[\w.!#$%&'*+/=?^`{|}~-]{1,64}@[a-z\d-]{1,63}(\.[a-z\d-]{1,63})+$/.test(s) ? s : null))(text.trim().toLowerCase());
 export const everybody = async (): Promise<Account[]> =>
   (await db()).select({ id: accounts.id, email: accounts.email, role: accounts.role, at: accounts.createdAt, seen: accounts.seenAt }).from(accounts).orderBy(asc(accounts.createdAt));
 /** Whether there is anybody to send a link to. */

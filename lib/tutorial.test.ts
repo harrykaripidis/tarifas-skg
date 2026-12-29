@@ -5,7 +5,7 @@ import { eq, sql } from 'drizzle-orm';
 import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40) });
-const { db, rows } = await import('./db'), { trials } = await import('../db/schema'), { HOSTED, TASTE, limited, ranDry } = await import('./guard'), { settle } = await import('./settings'), { free, hosted } = await import('./tutorial'), { FIRST, drawn } = await import('./trials'), { copy } = await import('./kept');
+const { db, rows } = await import('./db'), { trials } = await import('../db/schema'), { HOSTED, TASTE, limited, ranDry } = await import('./guard'), { settle } = await import('./settings'), { free, hosted } = await import('./tutorial'), { BEFORE, FIRST, drawn } = await import('./trials'), { copy } = await import('./kept');
 
 const now = Date.now;
 let who = 0, later = 0;
@@ -35,9 +35,9 @@ test('one half gets it, the other half is counted as well, and both stay where t
   }
 });
 test('whoever was drawn in the trial before stays in their half of that one, and is not in the one of now', async () => {
-  for (const half of ['on', 'off'] as const) {
+  for (const name of BEFORE) for (const half of ['on', 'off'] as const) {
     const p = await player(half === 'on' ? 'off' : 'on');
-    await (await db()).insert(trials).values({ name: 'tutorial', playerId: p, arm: half });
+    await (await db()).insert(trials).values({ name, playerId: p, arm: half });
     assert.deepEqual([await hosted(p, true), (await free(p))!.as, await written(p)], [half, half === 'on' ? 'tutorial' : 'taste', [half]]);
   }
 });

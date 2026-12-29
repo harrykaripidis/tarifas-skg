@@ -1,6 +1,7 @@
 import { CITY } from '#here';
 import { sign } from './atlas.js';
-import { FONT, GAME, SIDES, around, bare, cap, el, esc, euro, partOf, presses, sideOf } from './bits.js';
+import { FONT, GAME, around, bare, cap, el, esc, euro, partOf, presses } from './bits.js';
+import { arrow, far } from './turn.js';
 import { Graphics } from './graphics.js';
 import { LOUD, knob } from './knob.js';
 import { Menu } from './menu.js';
@@ -33,7 +34,14 @@ const FLAT = (to) => `<p>Ο browser σας δεν χρησιμοποιεί τη�
 /** What the receipt's button offers. A phone that keeps only the way draws a map of six seconds: «το βίντεο της κούρσας» on it was taken for one that did not come out (26 Dec 2026). */
 const SENDS = { clip: 'Στείλτε το βίντεο της κούρσας', way: 'Στείλτε τη διαδρομή στον χάρτη', slip: 'Στείλτε την σε φίλο' };
 const DOOR = 'M4 3h9v2H6v14h7v2H4zM15.6 7.4 20.2 12l-4.6 4.6-1.4-1.4 2.2-2.2H9v-2h7.4l-2.2-2.2z'; // the way out
-const ARROW = 'M50 2 86 44H63V98H37V44H14Z';
+const NEAR = 45; // metres to a turn, from where on the sign is yellow
+const ARROW = 'M12 98V54Q12 32 34 32H56V8L94 42 56 76V54H38Q36 54 36 58V98Z'; // round the corner
+/** An arrow of so many pixels, drawn onto its canvas once more. */
+function sketch(c, turn, size, ink) {
+  c.width = c.height = size;
+  arrow(c.getContext('2d'), turn, size / 2, size / 2, size * 0.94, ink);
+}
+
 export class Hud {
   constructor(root) {
     this.root = root;
@@ -57,9 +65,9 @@ export class Hud {
     this.who.hidden = true;
     this.who.setAttribute('role', 'status');
     this.who.setAttribute('aria-live', 'polite');
-    this.ar = el('div', 'arrow', `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${ARROW}"/></svg><b></b>`);
+    this.ar = el('div', 'arrow', '<canvas aria-hidden="true"></canvas><p><span><b></b><canvas aria-hidden="true"></canvas></span><i></i></p>');
     this.note = el('button', 'note');
-    this.new = el('button', 'new', `${cap('up', keyLabel('arrow', { primary: true }))}<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${ARROW}"/></svg><span><b>Βέλος προς τα εκεί</b><i>μισή κούρσα</i></span>`);
+    this.new = el('button', 'new', `${cap('up', keyLabel('arrow', { primary: true }))}<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${ARROW}"/></svg><span><b>Πού στρίβω;</b><i>μισή κούρσα</i><i></i></span>`);
     this.ch = el('div', 'choices');
     this.plate = el('div', 'plate');
     this.fl = el('div', 'flag', '<i>Ταξί!</i>');
@@ -146,13 +154,16 @@ export class Hud {
     this.mn?.talks(can);
   }
   /** Where the passenger wants to go, on a sticky note, with the button for the lost. */
-  job(dest, lost, free, extra) {
+  job(dest, lost, free, extra, left = Infinity) {
     this.jb.classList.toggle('on', !!dest);
     if (!dest) return;
     this.note.innerHTML = `<b>${esc(bare(dest.el))}</b>`;
     if (extra) this.promise(extra);
     this.new.hidden = !lost;
-    this.new.querySelector('i').textContent = free ? 'δωρεάν στην πρώτη' : 'μισή κούρσα';
+    const [costs, more] = this.new.querySelectorAll('i'), none = !free && !left;
+    this.new.classList.toggle('none', none);
+    costs.textContent = free ? 'δωρεάν στην πρώτη' : none ? 'αύριο πάλι' : 'μισή κούρσα';
+    more.textContent = free || none || left === Infinity ? '' : left > 1 ? `μένουν ${left}` : 'μένει 1';
   }
   /** Who sits in the back: shown in the corner of their note, and cleared when they get out. special: the owner of the fork, who gives a little extra. */
   rider(name, special = false) {
@@ -164,14 +175,19 @@ export class Hud {
   promise(extra) {
     (this.note.querySelector('i') || this.note.appendChild(el('i', ''))).textContent = `+${extra} €`;
   }
-  /** Points at the destination, and says it in a word: up alone could be ahead or behind. angle: from straight ahead, to the right, or null for no arrow. */
-  arrow(angle) {
-    const on = angle !== null;
-    if (on !== this.arOn) this.ar.classList.toggle('on', (this.arOn = on));
-    if (!on) return;
-    this.ar.firstChild.style.rotate = `${angle.toFixed(3)}rad`;
-    const side = sideOf(angle, this.side);
-    if (side !== this.side) this.ar.lastChild.textContent = SIDES[(this.side = side)];
+  /** The next turn, how far it is and into which street, as a GPS says it. s: the sign of Lead (game/gps.js), or null for none. */
+  lead(s) {
+    if (!!s !== this.arOn) this.ar.classList.toggle('on', (this.arOn = !!s));
+    if (!s) return;
+    const near = !s.wait && !!s.turn && s.metres < NEAR, dist = s.wait || s.metres === undefined ? '' : far(s.metres).join(' '), key = [near, s.wait, s.turn?.kind, s.turn?.side, s.then?.kind, s.then?.side, dist, s.says].join();
+    if (key === this.arKey) return;
+    this.arKey = key;
+    const [big, p] = this.ar.children, [[b, small], i] = [p.firstChild.children, p.lastChild], ink = near ? '#1b1a17' : '#fff';
+    this.ar.classList.toggle('near', near);
+    big.hidden = !!s.wait, small.hidden = !s.then;
+    if (!s.wait) sketch(big, s.turn, 144, ink);
+    if (s.then) sketch(small, s.then, 56, ink);
+    b.textContent = dist, i.textContent = s.says;
   }
   /** Over somebody's head. x and y: where on the screen, from -1 to 1. At the edges it stays in view, to say which way to look. */
   flag(x, y) {
@@ -338,12 +354,12 @@ export class Hud {
     const row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`;
     const { story } = r, x = (n) => '×' + n.toFixed(1).replace('.', ',');
     this.rc.innerHTML = `<span class="shut"><button aria-label="Κλείσιμο">×</button></span><section><h2>ΑΠΟΔΕΙΞΗ</h2><p>${esc(r.to)}</p><hr>
-      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${r.proper ? row('Ούτε πεζοδρόμιο ούτε ανάποδα', euro(r.proper)) : ''}${r.extra ? row('Παζάρι', euro(r.extra)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.bumps ? row('Τρακαρίσματα', '−' + euro(r.bumps)) : ''}${r.half ? row('Το βέλος', '−' + euro(r.half)) : ''}${r.swap ? row(SWAP.what, '−' + euro(r.swap)) : ''}
+      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${r.proper ? row('Ούτε πεζοδρόμιο ούτε ανάποδα', euro(r.proper)) : ''}${r.extra ? row('Παζάρι', euro(r.extra)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.bumps ? row('Τρακαρίσματα', '−' + euro(r.bumps)) : ''}${r.half ? row('Οι οδηγίες', '−' + euro(r.half)) : ''}${r.swap ? row(SWAP.what, '−' + euro(r.swap)) : ''}
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (r.proper || 0) + (r.extra || 0) + (story?.sum || 0) - r.cut - (r.bumps || 0) - r.half - (r.swap || 0))}</span></div>${r.swap ? SWAP.seen.map(([a, b]) => row(a, b)).join('') : ''}
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '<span>★</span>' : ''}</p></section><section>
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
-      ${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.deal ? `<p class="charge deal">Δύο ώρες στο τιμόνι. Πάσο ${r.deal.days} ημερών για εσάς: <b>${r.deal.price}</b> αντί για ${r.deal.was}. <button>${cap('lb', 'Enter')}Δείτε το</button></p>` : r.pass ? `<p class="charge">${r.tasted ? 'Η πρώτη κουβέντα ήταν κερασμένη.' : 'Η κουβέντα χρεώνεται χωριστά.'} <button>${cap('lb', 'Enter')}Πάσο από ${r.pass}</button></p>` : ''}${r.onward ? `<button class="onward">Επόμενος πελάτης<span>${r.onward}</span></button>` : ''}${r.sends ? `<button class="send"><kbd>${keyLabel('send', { primary: true })}</kbd>${SENDS[r.sends]}</button>` : ''}</section>`;
-    const b = this.rc.querySelector('.send'), on = this.rc.querySelector('.onward'), pass = this.rc.querySelector('.charge button');
+      ${!r.rank && r.next?.fares === 1 ? `<p class="next">Μία καλή κούρσα ακόμη για «${r.next.el}»</p>` : ''}${r.deal ? `<p class="charge deal">Δύο ώρες στο τιμόνι. Πάσο ${r.deal.days} ημερών για εσάς: <b>${r.deal.price}</b> αντί για ${r.deal.was}. <button>${cap('lb', 'Enter')}Δείτε το</button></p>` : r.pass ? `<p class="charge">${r.tasted ? 'Η πρώτη κουβέντα ήταν κερασμένη.' : 'Η κουβέντα χρεώνεται χωριστά.'} <button>${cap('lb', 'Enter')}Πάσο από ${r.pass}</button></p>` : ''}${r.onward ? `<button class="onward">Επόμενος πελάτης<span>${r.onward}</span></button>` : ''}${r.sends ? `<button class="share"><kbd>${keyLabel('send', { primary: true })}</kbd>${SENDS[r.sends]}</button>` : ''}</section>`;
+    const b = this.rc.querySelector('.share'), on = this.rc.querySelector('.onward'), pass = this.rc.querySelector('.charge button');
     if (b) b.onclick = () => (b.blur(), this.onSend?.());
     if (b) this.onSoon?.(r.sends !== 'slip');
     this.rc.querySelector('.shut button').onclick = () => this.receipt(null); // on a phone it lies over the middle of the street
@@ -354,7 +370,7 @@ export class Hud {
   /** They have pressed the receipt's button, and what opens its page is still on its way: the button says so, and the receipt does not go away (fares.js). */
   loads(on) {
     this.awaits = on;
-    const b = this.rc.querySelector('.send');
+    const b = this.rc.querySelector('.share');
     if (!b || b.disabled === on) return;
     b.disabled = on;
     if (on) (b.says = b.lastChild.textContent), (b.lastChild.textContent = 'Φορτώνεται…');

@@ -5,10 +5,10 @@ import { share } from './share.js';
 
 const IDLE = 600; // so many pictures without one of them, 10 to 30 seconds, and what the card holds for them goes. There are hundreds of kinds and sizes of cars, and after ten minutes one has met them all
 const TURNS = 3; // a card may still be drawing the last picture or the one before it. Whoever writes into a list that it needs has to wait, or the driver copies all of it
-/** lists: by the name that the shader has for each. One writes into them as ever, and says with what this returns that their first n rows have changed; with 0 in every picture in which there are none. one: whether they go as one list. */
+/** lists: by the name that the shader has for each. One writes into them as ever, and says with what this returns that their first n rows have changed; with 0 in every picture in which there are none, and with -1 when nobody needs the card's copies any more. one: whether they go as one list. */
 export function together(mesh, lists, one) {
   if (!one) return (n) => {
-    if (!n) return;
+    if (!(n > 0)) return;
     for (const a of Object.values(lists)) a.clearUpdateRanges(), a.addUpdateRange(0, n * a.itemSize), (a.needsUpdate = true);
   };
   const plain = mesh.geometry, names = Object.keys(lists), wide = names.reduce((n, k) => n + lists[k].itemSize, 0), most = mesh.instanceMatrix.count;
@@ -43,11 +43,13 @@ export function together(mesh, lists, one) {
     return t.data;
   };
   return (n) => {
+    if (n < 0) return drop(), void (mesh.geometry = plain);
     if (!n) return void (turns && ++idle > IDLE && drop());
     idle = 0;
     const data = next(n), to = data.array;
     let at = 0;
-    for (const k of names) {
+    if (names.length === 1) to.set(lists[names[0]].array.subarray(0, n * wide));
+    else for (const k of names) {
       const { array, itemSize: size } = lists[k];
       for (let i = 0, a = 0, b = at; i < n; i++, b += wide - size) for (let j = 0; j < size; j++) to[b++] = array[a++];
       at += size;

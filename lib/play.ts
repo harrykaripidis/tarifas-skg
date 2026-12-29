@@ -131,6 +131,7 @@ async function drop(player: string) {
   await unlog(player);
   const { quiet, banned } = await settled(), nobody = Math.max(quiet[player] || 0, banned[player] || 0) > Date.now() ? player : randomUUID(); // who is off the air or kept out is still so, and what we keep for that is this number: with another one the code would bring them back as if nothing had been
   await alone((t) => t.update(passes).set({ playerId: nobody }).where(eq(passes.playerId, player))); // the books only say that somebody paid. All that they had stays together: the code from the menu still brings it back
+  await d.update(passes).set({ thingsTo: null }).where(eq(passes.thingsTo, player));
   await forgetFriends(player); // before their shifts are gone
   await d.transaction(async (t) => (await turns(t, player), await t.delete(players).where(eq(players.id, player)))); // not while somebody asks them to be friends
   await forgetAddresses(player);
