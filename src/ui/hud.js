@@ -417,10 +417,6 @@ export const SMALL = 0.1, TINY = 0.05; // pixels to a metre: with fewer the map 
 export const openZoom = (height = innerHeight) => Math.max(SMALL * 1.15, height / 5000);
 /** The streets of a part of the city on paper, with the names that have room there. view: { x, z, k } its middle and how many pixels a metre gets. known: streets in red. shut: closed ones. taken: where
     no name should stand, [x, y, how far around it] in pixels, for a place that is given as { X, Z }. Returns where a place is on it, and the words on it: { X(x), Z(z), words }, each [x, y, half as wide, half as high, how far it is turned] in pixels. Also at the end of a film of a ride (src/clip/paint.js). */
-const MAP_CHUNK = 250;
-const SHEET_BOUNDS = [CITY.centre?.sheet, CITY.south?.sheet, CITY.dytika?.sheet].filter(Boolean)
-  .map(([i0, j0, ni, nj]) => [CITY.x0 + i0 * MAP_CHUNK, CITY.z0 + j0 * MAP_CHUNK, CITY.x0 + (i0 + ni) * MAP_CHUNK, CITY.z0 + (j0 + nj) * MAP_CHUNK]);
-const onSheet = (a, b) => !SHEET_BOUNDS.length || SHEET_BOUNDS.some(([x0, z0, x1, z1]) => a >= x0 - 1 && a <= x1 + 1 && b >= z0 - 1 && b <= z1 + 1);
 export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [], taken = () => [] }) {
   g.fillStyle = '#efe6cf';
   g.fillRect(0, 0, W, H);
@@ -446,7 +442,7 @@ export function chart(g, nav, { x, z, k }, [W, H], { sea, known = [], shut = [],
   g.setLineDash([]);
   g.lineJoin = g.lineCap = 'round';
   const max = k > 0.55 ? 6 : k > SMALL ? 5 : k > TINY ? 4 : 3;
-  const seen = (e) => e.pts.some(([a, b]) => onSheet(a, b) && X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
+  const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
   const list = nav.edges.filter((e) => e && e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
   const width = (e) => Math.max([5.5, 5, 3.8, 2.8, 1.1, 0.8, 0.6][e.cls], e.hw * 2 * k * 0.8);
   const colour = ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'];

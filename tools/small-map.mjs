@@ -3,7 +3,8 @@
 //   node tools/small-map.mjs    CITY_ID=thessaloniki node tools/small-map.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { CITY } from '#here';
-import { CELL, COAST } from './geo.mjs';
+import { CELL, COAST, toX, toZ } from './geo.mjs';
+import { sea as coastSea } from './coast.mjs';
 import { inPublic, whole } from './whole.mjs';
 
 const { small: BOX } = CITY;
@@ -73,6 +74,17 @@ const wet = (i, j) => (i < 0 && !WEST_ROWS ? shore >= 0 && j >= shore : cover[in
 const shore = Array.from({ length: NZ }, (_, j) => wet(0, j)).indexOf(true);
 /** The sea for the maps in the game and in /admin, in metres: [x, z, x, z, ...] for each ring, and the holes in it are islands and moles. */
 function sea() {
+  // Thessaloniki's sheet ends inside the Michaniona peninsula: the cover grid alone cannot tell land from sea past its edge,
+  // so the full coastline (data/raw, fetched far beyond the sheet) draws the sea there, islands included as holes.
+  if (CITY.id === 'thessaloniki') {
+    const raw = `data/raw/${CITY.id}`;
+    try {
+      const { ring, islands } = coastSea(raw, (p) => [toX(p.lon), toZ(p.lat)]);
+      return [ring, ...islands].map((r) => thin(r, 7).flat().map(Math.round));
+    } catch {
+      // without the raw coast fall back to the sheet's cover below
+    }
+  }
   const OUT = 60_000; // one more square all around, and that one is large
   const place = ([i, j]) => { const x = WEST + (i - 1.5) * CELL, z = NORTH + (j - 1.5) * CELL; return i < 0.5 ? [x - OUT, z + OUT * west] : j > NZ + 1.5 ? [x + south[0], z + south[1]] : [x, z]; };
   return rings((i, j) => wet(i - 1, j - 1), NX + 2, NZ + 2, 6).map(({ ring }) => thin(ring.map(place), 7).flat().map(Math.round));
