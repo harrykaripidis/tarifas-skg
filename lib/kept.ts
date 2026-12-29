@@ -26,7 +26,7 @@ export async function prune(now = Date.now()) {
 
 /** Everything about one player, also under the numbers that they gave up when something came here from another device. Without the code of a pass and the key of the page with their friends, so that nobody gives them away with the file: they stand in the menu and on that page. Of the wireless it says which lines were recorded; the sound we send to whoever writes to us, as /aporrito says. */
 export async function copy(player: string) {
-  const d = await db(), all = [player, ...(await former(player))], { kind, cents, hours, createdAt, until, refundedAt } = passes, { carried, ...words } = getTableColumns(talks); // carried: with the id of a pass one could take it
+  const d = await db(), all = [player, ...(await former(player))], { kind, cents, back, hours, createdAt, until, refundedAt } = passes, { carried, ...words } = getTableColumns(talks); // carried: with the id of a pass one could take it
   const visits = d.select({ visit: sql<string>`${sessions.visit}` }).from(sessions).where(and(inArray(sessions.playerId, all), isNotNull(sessions.visit)));
   const [who, shifts, trips, said, receipts, heard, opened, wireless, liked, ips, paid, link, friend, notes, has, moved, drawn, met] = await Promise.all([
     d.select().from(players).where(eq(players.id, player)),
@@ -39,7 +39,7 @@ export async function copy(player: string) {
     d.select({ ...words, recorded: sql<boolean>`exists (select 1 from tapes where tapes.talk_id = talks.id)` }).from(talks).where(inArray(talks.playerId, all)).orderBy(asc(talks.at)),
     d.select({ news: likes.updateId, at: likes.at }).from(likes).where(inArray(likes.playerId, all)).orderBy(asc(likes.at)),
     d.select().from(addresses).where(inArray(addresses.playerId, all)),
-    d.select({ kind, cents, hours, createdAt, until, refundedAt }).from(passes).where(eq(passes.playerId, player)),
+    d.select({ kind, cents, back, hours, createdAt, until, refundedAt }).from(passes).where(eq(passes.playerId, player)),
     d.select({ code: invites.code, device: invites.device, createdAt: invites.createdAt, opened: invites.opened }).from(invites).where(eq(invites.playerId, player)),
     d.select().from(invited).where(eq(invited.playerId, player)),
     d.select({ visit: logs.visit, at: logs.createdAt, items: logs.items }).from(logs).where(inArray(logs.visit, visits)).orderBy(asc(logs.createdAt)),

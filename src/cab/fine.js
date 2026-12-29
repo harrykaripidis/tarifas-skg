@@ -182,7 +182,7 @@ export class Extras {
   }
   update(dt, { lateral, accel, travel }) {
     const { at, box, seat, cabin } = this, d = Math.min(dt, 0.033), slip = Math.sign(lateral) * Math.max(0, Math.abs(lateral) - 2);
-    const left = TOUCH || cabin.camera.aspect < 1, dog = !left && (bought.has.has('dog') || bought.has.has('potato'));
+    const left = TOUCH || cabin.camera.aspect < 1, dog = !left && (bought.seen.has('dog') || bought.seen.has('potato'));
     if (left !== this.left || dog !== this.dog || this.lies !== cabin.pad) {
       // it lies in the tray to the right of the icon. A phone held upright does not see that far, and on its side the pedals are there: then it leans against the notice that nobody smokes here
       (this.dog = dog), (this.lies = cabin.pad);

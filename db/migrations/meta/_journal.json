@@ -421,6 +421,20 @@
       "when": 1798535554666,
       "tag": "0059_mates",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798539141950,
+      "tag": "0060_threads",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798541341498,
+      "tag": "0061_prices",
+      "breakpoints": true
     }
   ]
 }

@@ -18,7 +18,7 @@ export const GUESTS = {
   frapes: {
     person: { name: 'Φραπές', about: 'a stock farmer of about sixty from a village in Crete, black shirt, crook, a magnificent moustache, holds a glass of frappé and says that it is something else', woman: false, old: true,
       facts: ['combs his moustache with a comb made of horn', 'says that rain is on its way whenever his moustache curls', 'has never been in a lift that he liked', 'greets every tree in the city, there are so few of them'] },
-    goes: { athens: ['στη Βουλή', 'στο Πεδίον του Άρεως', 'στον Εθνικό Κήπο', 'στο λιμάνι του Πειραιά', 'στο Νιάρχος'], thessaloniki: ['στη ΔΕΘ', 'στο Διοικητήριο', 'στον Κήπο του Πασά'] },
+    goes: { athens: ['στη Βουλή', 'στο Πεδίον του Άρεως', 'στον Εθνικό Κήπο', 'στο λιμάνι του Πειραιά', 'στο Νιάρχος'], thessaloniki: ['στη ΔΕΘ', 'στο Διοικητήριο', 'στον Κήπο του Πασά'], patra: ['στην πλατεία Γεωργίου', 'στα Δικαστήρια', 'στα ΚΤΕΛ'] },
     after: 'Από πού έρχομαι; Επικαλούμαι το δικαίωμα της σιωπής.',
     road: [
       'Αυτό που κρατάω; Φρέντο είναι. Φραπέ δεν ξέρω κανέναν.',
@@ -36,7 +36,7 @@ export const GUESTS = {
   influencer: {
     person: { name: 'Ρενάτα', about: 'an influencer of twenty-eight in a pale coat with a fur collar, who films everything she does and talks to her phone more than to whoever is there', woman: true, old: false,
       facts: ['has eaten cold food since she began to photograph it', 'owns a lamp that is brighter than her flat', 'has said good morning four times today, for the light', 'practises being surprised'] },
-    goes: { athens: ['στο Θησείο', 'στο Μοναστηράκι', 'στο τελεφερίκ του Λυκαβηττού', 'στην πλατεία Κολωνακίου', 'στο Μικρολίμανο', 'στη Μαρίνα Φλοίσβου', 'στη Μαρίνα Γλυφάδας'], thessaloniki: ['στον Λευκό Πύργο', 'στις Ομπρέλες, στην παραλία', 'στα Λαδάδικα', 'στα Κάστρα', 'στην Αρετσού'] },
+    goes: { athens: ['στο Θησείο', 'στο Μοναστηράκι', 'στο τελεφερίκ του Λυκαβηττού', 'στην πλατεία Κολωνακίου', 'στο Μικρολίμανο', 'στη Μαρίνα Φλοίσβου', 'στη Μαρίνα Γλυφάδας'], thessaloniki: ['στον Λευκό Πύργο', 'στις Ομπρέλες, στην παραλία', 'στα Λαδάδικα', 'στα Κάστρα', 'στην Αρετσού'], patra: ['στον Φάρο', 'στις σκάλες του Αγίου Νικολάου', 'στο Κάστρο', 'στη Μαρίνα', 'στο κάστρο του Ρίου'] },
     before: 'Γεια σας, αγάπες μου! Όχι εσείς.', to: (to) => `Εσείς, ${to}, παρακαλώ.`,
     road: [
       'Παιδιά, είμαι σε αυθεντικό ταξί. Μυρίζει κανονικά!',
@@ -54,12 +54,13 @@ export const GUESTS = {
   airbnb: {
     person: { name: 'κύριος Μάκης', about: 'a man of forty-seven in a quilted gilet, sunglasses on his head and fourteen keys in his hand, who lets fourteen flats by the night and lives with his mother', woman: false, old: false,
       facts: ['knows which key is which by the sound', 'has written «ησυχία» about a flat above a bar', 'owns forty-two identical grey cushions', 'leaves a bottle of water as a welcome present, a small one'] },
-    goes: { athens: ['στην Πλάκα', 'στο Κουκάκι', 'στην πλατεία Εξαρχείων', 'στην πλατεία Κυψέλης', 'στο Πασαλιμάνι', 'στο Έδεμ'], thessaloniki: ['στα Λαδάδικα', 'στη Ναυαρίνου', 'στην Αριστοτέλους', 'στο Μπιτ Παζάρ', 'στα Κάστρα', 'στη Νέα Κρήνη'] },
+    goes: { athens: ['στην Πλάκα', 'στο Κουκάκι', 'στην πλατεία Εξαρχείων', 'στην πλατεία Κυψέλης', 'στο Πασαλιμάνι', 'στο Έδεμ'], thessaloniki: ['στα Λαδάδικα', 'στη Ναυαρίνου', 'στην Αριστοτέλους', 'στο Μπιτ Παζάρ', 'στα Κάστρα', 'στη Νέα Κρήνη'], patra: ['στα Ψηλαλώνια', 'στην πλατεία Όλγας', 'στην Τερψιθέα, στην πλαζ', 'στο Κάστρο', 'στην Αγυιά'] },
     after: 'Έχω τσεκ ιν σε δέκα λεπτά και δεν έχω βάλει κρεβάτι.',
     road: [
       'Υπόγειο δεν το λέμε. Το λέμε φωτεινό ημιυπόγειο με χαρακτήρα. Ο χαρακτήρας είναι η υγρασία.',
       { says: 'Θέα Ακρόπολη. Αν βγείτε, στρίψετε δεξιά και περπατήσετε είκοσι λεπτά.', in: 'athens' },
       { says: 'Θέα θάλασσα. Αν βγείτε, στρίψετε δεξιά και περπατήσετε είκοσι λεπτά.', in: 'thessaloniki' },
+      { says: 'Θέα γέφυρα. Αν βγείτε, στρίψετε δεξιά και περπατήσετε είκοσι λεπτά.', in: 'patra' },
       { ask: 'Αυτό το ταξί πόσα άτομα κοιμίζει;', answers: [['Κανένα.', 'Κρίμα. Εγώ βλέπω στούντιο για τέσσερις.'], ['Τέσσερα.', 'Εγώ θα έγραφα έξι. Το πορτμπαγκάζ έχει ησυχία.']], first: /(^| )(καν(εναν?|ενασ)|μηδεν|δεν κοιμ\S*)( |$)/, second: /(^| )(τεσσερ\S*|τρια|τρεισ|πεντε|δυο|ενα|ενασ|εξι|[1-9])( |$)/ },
       'Αυθεντική γειτονιά. Παλιά έμενε και κόσμος.',
       'Εγώ μένω στη μάνα μου. Το δικό μου το έχει ένας Δανός ως την Κυριακή.',

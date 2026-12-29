@@ -1,6 +1,6 @@
 // What somebody does in the garage, without the page for it (garage.js): which cab they look at, what they try on, what it costs and whether they can pay. What they only try on is nowhere but in here, so whoever leaves has lost nothing.
 import { TUNES } from '../cab/drive.js';
-import { bought, HORNS, NAMES, PRICES } from '../game/bought.js';
+import { bought, called, DECOR, HORNS, NAMES, PRICES } from '../game/bought.js';
 import { carOf, CHOICE, FITS, fitOf, GIFT, SHOWN } from '../game/cars.js';
 
 /** What is for every cab of theirs, and no matter of looks: it stays in bought.js, where the passengers and the sellers in the street put it too. So whoever has something from them has it here. All of it: [id, name, price, what it is good for]. */
@@ -8,7 +8,7 @@ export const GOODS = {
   works: { name: 'Συνεργείο', all: [['brakes', 'Φρένα', PRICES.brakes, 'Σταματάτε σε λιγότερα μέτρα.'], ['tyres', 'Λάστιχα βροχής', PRICES.tyres, 'Στη βροχή γλιστράτε λιγότερο.'], ['gps', 'GPS', PRICES.gps, 'Σας δείχνει τον δρόμο, με πελάτη και χωρίς.']] },
   horn: { name: 'Κόρνα', all: Object.entries(HORNS).map(([id, name]) => [id, name, PRICES[id] || 0, 'Την ακούνε και οι άλλοι γύρω σας.']) },
 };
-export const TABS = [...(CHOICE ? [['car', 'Ταξί']] : []), ['works', GOODS.works.name], ...Object.entries(FITS).filter(([, { later }]) => !later).map(([kind, { name }]) => [kind, name]), ['horn', GOODS.horn.name]];
+export const TABS = [...(CHOICE ? [['car', 'Ταξί']] : []), ['works', GOODS.works.name], ...Object.entries(FITS).filter(([, { later }]) => !later).map(([kind, { name }]) => [kind, name]), ['horn', GOODS.horn.name], ['decor', 'Στολίδια']]; // the last one only for whoever has any
 
 const tuneOf = (car) => car.tune ?? TUNES.fine; // as in cab/better.js
 const BARS = [['Τράβηγμα', (c) => tuneOf(c).pull], ['Φρένα', (c) => tuneOf(c).brake], ['Κράτημα', (c) => tuneOf(c).grip], ['Οικονομία', (c) => -c.thirst]];
@@ -36,7 +36,16 @@ export class Bench {
   get wares() { return GOODS[this.tab]?.all; }
   hasWare(id) { return !id || this.goods.has.has(id); }
   /** Whether one has to be inside to see what they are choosing. */
-  get inside() { return !!this.kind && !FITS[this.kind].seen; }
+  get inside() { return this.tab === 'decor' || (!!this.kind && !FITS[this.kind].seen); }
+  /** What they have from the street that only decorates the cab: [id, name, whether it is in there]. */
+  get decor() { return DECOR.filter((id) => this.goods.has.has(id)).map((id) => [id, called(id), !this.goods.away.has(id)]); }
+  /** One of these comes out, or goes back in. Returns what there is to say about it. */
+  stows(id) {
+    if (this.busy()) return 'busy';
+    const out = !this.goods.away.has(id);
+    if (!this.goods.stow(id, out)) return null;
+    return this.note({ [out ? 'out' : 'back']: id }), out ? 'out' : 'back';
+  }
   /** What stands on the stage. */
   get look() {
     const look = this.garage.look(this.tab === 'car' ? this.shown : this.theirs);
@@ -83,6 +92,7 @@ export class Bench {
       if (pass) return { does: 'pass', text: 'Δείτε το πάσο' };
       return sold('buy', price);
     }
+    if (tab === 'decor') return { why: busy || 'Βγαίνουν και ξαναμπαίνουν δωρεάν.' };
     if (this.wares) {
       const [, , price, why] = this.wares.find(([id]) => id === trial) || [];
       if (price === undefined) return { why: '' };

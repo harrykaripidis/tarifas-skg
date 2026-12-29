@@ -10,6 +10,7 @@ CITY = os.environ.get('CITY_ID') or 'athens'
 LAT0, LON0, SHEETS = dict(
     athens=(37.9755, 23.7348, ((-4500, -6750, 5250, 3250), (-11500, 750, 5250, 14250))),
     thessaloniki=(40.6325, 22.9407, ((-7250, -6750, 12250, 19000),)),
+    patra=(38.24625, 21.73508, ((-3250, -10250, 6250, 5000),)),
 )[CITY]
 CORNER = dict(athens=(-5750, -1750, -4500, 750)).get(CITY) # what was added to the centre later (tools/west.mjs): it came with its houses
 FIRST = (-1, -2, -2, -3, -3, -4, -4, -5, -5, -5) # but not all of it is drawn: ROWS in tools/west.mjs

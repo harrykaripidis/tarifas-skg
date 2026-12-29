@@ -4,8 +4,9 @@ import { GIVEN, PAYING } from '@/lib/guard';
 import { key } from '@/lib/keys';
 import { CUTS, HASTY, KEEP, SOON, SPAN } from '@/lib/moderate';
 import { MOST } from '@/lib/moves';
-import { DEAR, PLAIN } from '@/lib/passes';
+import { priced } from '@/lib/passes';
 import { OFTEN, sells } from '@/lib/pay';
+import { shop as prices } from '@/lib/prices';
 import { settled } from '@/lib/settings';
 import { CHILD } from '@/lib/shield';
 import { CONTACT } from '@/lib/site';
@@ -16,14 +17,14 @@ import { CHANGED, Us } from '../us';
 
 export const metadata: Metadata = shared('Όροι – Ταρίφας', 'Οι όροι του παιχνιδιού: τι επιτρέπεται, τι παίρνετε με το πάσο και πότε παίρνετε πίσω τα χρήματά σας.', '/oroi');
 
-const price = (cents: number) => (cents / 100).toLocaleString('el', { minimumFractionDigits: cents % 100 ? 2 : 0 }), MORE = price(DEAR.cents);
-const PRICES = PLAIN.map((p) => price(p.cents)).join(' ή ');
+const price = (cents: number) => (cents / 100).toLocaleString('el', { minimumFractionDigits: cents % 100 ? 2 : 0 });
 
 export default async function Page() {
   await connection(); // the keys may have come after the last build
   const shop = sells() || key('SELLER'); // Stripe wants to read about the pass before it lets anybody pay
   const { fine, radio, moderate, guard, tape, friends, refundDays } = await settled().catch(() => ({ fine: false, radio: 0, moderate: false, guard: 'off', tape: false, friends: 'on', refundDays: 0 })); // while an admin has it closed there is not a word about it
   const mail = <a href={CONTACT} target="_blank" rel="noopener noreferrer">GitHub</a>;
+  const { plain, dear } = priced((await prices()).now), MORE = price(dear.cents), PRICES = plain.map((p) => price(p.cents)).join(' ή ');
   return (
     <main>
       <h1>Όροι</h1>
@@ -57,13 +58,13 @@ export default async function Page() {
       </>}
       {shop && <>
         <h2 id="pass">Το πάσο, με {PRICES} ευρώ</h2>
-        <p>Μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν στην ουρά, και παίζετε {PLAIN.map((p) => `${lasts(p.hours)} με ${price(p.cents)} ευρώ`).join(' ή ')}. Οι πελάτες σάς ακούν και απαντούν. Μπαίνετε και βγαίνετε όσες φορές θέλετε. Η άδειά σας δεν πάει σε άλλον αν λείψετε.</p>
+        <p>Μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν στην ουρά, και παίζετε {plain.map((p) => `${lasts(p.hours)} με ${price(p.cents)} ευρώ`).join(' ή ')}. Οι πελάτες σάς ακούν και απαντούν. Μπαίνετε και βγαίνετε όσες φορές θέλετε. Η άδειά σας δεν πάει σε άλλον αν λείψετε.</p>
         <p>Παίζετε όποια ώρα θέλετε και μιλάτε στους πελάτες όσο παίζετε. Για να μη μοιράζεται ένα πάσο σε πολλούς, υπάρχει όριο δίκαιης χρήσης: {PAYING.toLocaleString('el')} απαντήσεις για κάθε πάσο, πάνω από είκοσι ώρες κουβέντα χωρίς διάλειμμα. Αν το φτάσετε, συνεχίζετε να οδηγείτε χωρίς κουβέντα.</p>
         <p>Οι τιμές είναι τελικές, με τον ΦΠΑ. Αν η χώρα σας έχει άλλο νόμισμα, η σελίδα πληρωμής μπορεί να σας δείξει την τιμή σε εκείνο. Πληρώνετε μία φορά. Δεν υπάρχει συνδρομή και τίποτα δεν ανανεώνεται μόνο του.</p>
         {fine && <>
           <h2>{FINE.NAME}, με {MORE} ευρώ</h2>
-          <p>Όλα τα παραπάνω, για {lasts(DEAR.hours)}. {FINE.MORE} Το πακέτο είναι μόνο για να φαίνεται. Τα {MORE} ευρώ είναι κι αυτά η τελική τιμή, με τον ΦΠΑ.</p>
-          <p>Αν έχετε ήδη το απλό πάσο, ή κωδικό που σας χάρισαν, αλλάζετε ταξί αμέσως και παίρνετε {lasts(DEAR.hours)} ακόμη. Αν πάρετε πρώτα αυτό και μετά το άλλο, το καλύτερο ταξί μένει όσο κρατούν οι δικές του μέρες. Αν τελειώσουν στη μέση μιας κούρσας, την πάτε ως το τέλος με το ίδιο ταξί.</p>
+          <p>Όλα τα παραπάνω, για {lasts(dear.hours)}. {FINE.MORE} Το πακέτο είναι μόνο για να φαίνεται. Τα {MORE} ευρώ είναι κι αυτά η τελική τιμή, με τον ΦΠΑ.</p>
+          <p>Αν έχετε ήδη το απλό πάσο, ή κωδικό που σας χάρισαν, αλλάζετε ταξί αμέσως και παίρνετε {lasts(dear.hours)} ακόμη. Αν πάρετε πρώτα αυτό και μετά το άλλο, το καλύτερο ταξί μένει όσο κρατούν οι δικές του μέρες. Αν τελειώσουν στη μέση μιας κούρσας, την πάτε ως το τέλος με το ίδιο ταξί.</p>
         </>}
         <h2>Πότε αρχίζει</h2>
         <p>Το πάσο αρχίζει μόλις πληρώσετε, ή μόλις τελειώσει αυτό που έχετε ήδη. Πληρώνοντας ζητάτε να αρχίσει αμέσως.</p>

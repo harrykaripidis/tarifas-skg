@@ -78,7 +78,7 @@ export async function riders(days = 1): Promise<{ today: number; these: number; 
       select (count(*) filter (where (created_at at time zone 'Europe/Athens')::date = ${today}))::int as today, (count(*) filter (where ${inside('created_at')}))::int as these, count(*)::int as all,
         (coalesce(sum(said) filter (where ${inside('created_at')}), 0))::int as said, coalesce(sum(said), 0)::int as said_all from g`),
     rows<{ bought: number; cents: number }>(sql`
-      select count(distinct b.player_id)::int as bought, coalesce(sum(b.cents), 0)::int as cents from passes g join passes b on b.player_id = g.player_id
+      select count(distinct b.player_id)::int as bought, coalesce(sum(b.cents - coalesce(b.back, 0)), 0)::int as cents from passes g join passes b on b.player_id = g.player_id
       where g.kind = 'rider' and b.kind = 'paid' and b.refunded_at is null and b.created_at > g.created_at`),
     answer(),
   ]);

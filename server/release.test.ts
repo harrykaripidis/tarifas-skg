@@ -13,7 +13,7 @@ function droplet(room = false) {
   for (const d of [repo, srv, join(srv, 'hello'), bin, said]) mkdirSync(d);
   const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', '-C', repo, ...a], { encoding: 'utf8' }).trim();
   const tool = (name: string, text: string) => writeFileSync(join(bin, name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
-  for (const name of ['systemctl', 'systemd-run', 'nsenter', 'getent', 'cmp']) tool(name, 'exit 0'); // with cmp the timer for the backups is there already: nothing is written to the real /etc
+  for (const name of ['systemctl', 'systemd-run', 'nsenter', 'getent', 'cmp', 'du']) tool(name, 'exit 0'); // with cmp the timer for the backups is there already: nothing is written to the real /etc
   tool('docker', `echo "$*" >> ${log}
 case "$1 $2" in
   'pull -q' | 'manifest inspect') grep -qsx success "${said}/\${3##*:}-${MADE}"; exit ;;
@@ -77,7 +77,8 @@ test('what building leaves behind goes with every release, and not after a day',
   const a = d.commit();
   d.says(a, PASSED, 'success'), d.says(a, MADE, 'success'), d.look();
   assert.ok(d.docker.some((l) => l.startsWith('build ')));
-  assert.equal(d.docker.at(-1), 'builder prune -af');
+  assert.ok(d.docker.indexOf('builder prune -af') > d.docker.findLastIndex((l) => / up /.test(l)));
+  assert.ok(d.docker.some((l) => /^exec -i tarifas-db-1 psql .* v=\d* MB before the sweep/.test(l)), 'and what is on the disk is written down');
 });
 
 test('a new version gets its share of the processors once it is well, and before anybody is sent to it', only, () => {

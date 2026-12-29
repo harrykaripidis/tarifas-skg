@@ -2,16 +2,18 @@ import type { Metadata } from 'next';
 import { requireReader } from '@/lib/admin';
 import { COPIES, EMAILS, FEE, MAKING, PLAN, RATE, SERVER, VAT } from '@/lib/money';
 import { DRIVEN } from '@/lib/passes';
+import { changes, onSale } from '@/lib/prices';
 import { sells, testing } from '@/lib/pay';
 import { settled } from '@/lib/settings';
-import { KINDS, PASS } from '@/lib/sold';
-import { CENTS, HOURS, MORE, NAME } from '@/src/game/fine.js';
+import { KINDS } from '@/lib/sold';
+import { HOURS, MORE, NAME } from '@/src/game/fine.js';
 import { lasts } from '@/src/game/lasts.js';
-import { finer } from '../../../actions';
+import { finer, retryRebates } from '../../../actions';
 import { Head } from '../../head';
 import { Only } from '../../only';
-import { cents, euro, n1 } from '../../say';
+import { CLOCK, at, cents, euro, n1 } from '../../say';
 import { PASSES } from '../../words';
+import { SetPrices } from './form';
 
 export const metadata: Metadata = { title: 'Τιμές' };
 const percent = (v: number) => `${n1(v * 100)}%`;
@@ -19,7 +21,7 @@ const percent = (v: number) => `${n1(v * 100)}%`;
 /** What a pass costs now, whether the dear one is on sale, and how the profit of a day is worked out. */
 export default async function Page() {
   await requireReader();
-  const { fine } = await settled(), left = (c: number) => c / 100 - (c / 100) * (VAT / (1 + VAT)) - FEE.each - (c / 100) * FEE.part;
+  const [{ fine }, { now }, past] = await Promise.all([settled(), onSale(), changes()]), left = (c: number) => c / 100 - (c / 100) * (VAT / (1 + VAT)) - FEE.each - (c / 100) * FEE.part;
   return (
     <>
       <Head title="Χρήματα" />
@@ -28,16 +30,35 @@ export default async function Page() {
           <header><h2>Τι πουλιέται τώρα</h2><span className={sells() ? (testing() ? 'pill warn' : 'pill') : 'pill bad'}><i className={sells() ? (testing() ? 'dot warn' : 'dot') : 'dot bad'} />{sells() ? (testing() ? 'Stripe με δοκιμαστικό κλειδί' : 'Οι πληρωμές είναι ανοιχτές') : 'Οι πληρωμές είναι κλειστές'}</span></header>
           <table>
             <thead><tr><th>Πάσο</th><th className="n">Τιμή</th><th className="n">Μένουν μετά τον ΦΠΑ και τη Stripe</th></tr></thead>
-            <tbody>{KINDS.filter((k) => k !== 'fine' || fine).map((k) => <tr key={k}><td>{PASSES[k]}{k === 'deal' && <><br /><span className="soft small">για όποιον έχει οδηγήσει {n1(DRIVEN / 3600)} ώρες</span></>}</td><td className="n"><b>{cents(PASS[k].cents / 100)}</b></td><td className="n">{cents(left(PASS[k].cents))}</td></tr>)}</tbody>
+            <tbody>{KINDS.filter((k) => k !== 'fine' || fine).map((k) => <tr key={k}><td>{PASSES[k]}{k === 'deal' && <><br /><span className="soft small">για όποιον έχει οδηγήσει {n1(DRIVEN / 3600)} ώρες</span></>}</td><td className="n"><b>{cents(now[k] / 100)}</b></td><td className="n">{cents(left(now[k]))}</td></tr>)}</tbody>
           </table>
-          <p className="under">Οι τιμές αλλάζουν μόνο στον κώδικα του παιχνιδιού, όχι από εδώ.{!sells() && ' Λείπουν τα κλειδιά της Stripe, οπότε κανένα πάσο δεν πουλιέται. Οι δωρεάν κωδικοί δουλεύουν κανονικά.'}</p>
+          <p className="under">{!sells() && 'Λείπουν τα κλειδιά της Stripe, οπότε κανένα πάσο δεν πουλιέται. Οι δωρεάν κωδικοί δουλεύουν κανονικά.'}</p>
         </section>
         <form action={finer} className="form c5">
-          <h2>{NAME} <span className="soft">{fine ? `πουλιέται, ${euro(CENTS / 100)}` : 'δεν πουλιέται'}</span></h2>
+          <h2>{NAME} <span className="soft">{fine ? `πουλιέται, ${euro(now.fine / 100)}` : 'δεν πουλιέται'}</span></h2>
           <p className="soft">Το ακριβό πάσο: ό,τι έχει το απλό, για {lasts(HOURS)}. {MORE} {fine ? 'Αν το αποσύρετε, χάνεται αμέσως από το μενού, την ουρά και τους όρους. Όσοι το έχουν το κρατούν.' : 'Τώρα δεν φαίνεται πουθενά. Όσοι το έχουν το κρατούν, και οι κωδικοί που δίνετε εσείς δουλεύουν.'}</p>
           <input type="hidden" name="to" value={fine ? 'off' : 'on'} />
           <Only><button className={fine ? 'plain' : 'go'}>{fine ? 'Αποσύρετέ το' : 'Βάλτε το σε πώληση'}</button></Only>
         </form>
+        <Only><SetPrices now={now} names={PASSES} /></Only>
+        {past.length > 0 && <section>
+          <header><h2>Αλλαγές τιμών</h2></header>
+          <div className="wide"><table className="codes">
+            <thead><tr><th>Πότε</th><th>Πάσο</th><th className="n">Τιμή</th><th>Διαφορά σε όσους είχαν πληρώσει περισσότερα</th></tr></thead>
+            <tbody>{past.map((p) => (
+              <tr key={p.id} className={p.undone ? 'off' : undefined}>
+                <td>{at(+p.at, { day: 'numeric', month: 'short', ...CLOCK })}</td>
+                <td>{PASSES[p.sort]}</td>
+                <td className="n"><b>{cents(p.cents / 100)}</b><span className="soft small">από {cents(p.was / 100)}</span></td>
+                <td>{p.undone ? 'Άλλαξε ξανά μέσα σε λίγα λεπτά, δεν μετράει' : !p.refund ? <span className="soft">Χωρίς επιστροφές</span> : <>
+                  {[p.done && `Στάλθηκαν ${cents(p.doneCents / 100)} σε ${n1(p.done)}`, p.waits && `περιμένουν ${cents(p.waitsCents / 100)} για ${n1(p.waits)}`, p.failed && `απέτυχαν ${cents(p.failedCents / 100)} για ${n1(p.failed)}`].filter(Boolean).join(', ') || <span className="soft">Σε κανέναν</span>}
+                  {p.trouble && <span className="soft small">{p.trouble}</span>}
+                </>}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          {past.some((p) => p.failed > 0) && <Only><form action={retryRebates}><button className="plain">Δοκιμάστε ξανά όσες απέτυχαν</button></form></Only>}
+        </section>}
         <section>
           <header><h2>Πώς βγαίνει το κέρδος</h2><span className="soft">υπολογισμός, όχι λογιστήριο</span></header>
           <dl className="rows">

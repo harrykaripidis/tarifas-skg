@@ -10,8 +10,8 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export const HOUR = 3600e3;
 const LOCK = 270550; // a number of our own, for the database
 
-/** Whether one is of the finer kind. A web from before there were two leaves that out when somebody pays, but not how much it was. */
-export const FINER = sql<boolean>`(${passes.fine} or (${passes.kind} = 'paid' and ${passes.cents} = ${CENTS}))`;
+/** Whether one is of the finer kind. A web from before there were two leaves that out when somebody pays, but not how much it was. Where it is written down what was bought, the price says nothing: any pass may cost that one day. */
+export const FINER = sql<boolean>`(${passes.fine} or (${passes.kind} = 'paid' and ${passes.sort} is null and ${passes.cents} = ${CENTS}))`;
 
 /** A pass that somebody has. once: nobody paid for it, and its answers are counted in all and not by the day. code: the one that takes it to another browser. left: how many milliseconds of its own. until: when those are over, with all that comes before them. */
 export type Own = { id: string; code: string | null; paid: boolean; once?: true; fine: boolean; day: string; left: number; until: number };

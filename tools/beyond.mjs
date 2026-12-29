@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as G from './geo.mjs';
 import { brimmed, ENDS, settle, unfold, WIDE } from '../src/world/hills-shape.js';
 import { CITY } from '#here';
-import { drawn } from './dytika.mjs';
+const { drawn } = G.DYTIKA ? await import('./dytika.mjs') : {}; // only Athens has it
 import { ground, inCity, says } from './whole.mjs';
 
 const { RIM = {} } = await says('rim-map.js'), RAW = new URL(`../data/raw/${CITY.files}beyond.json`, import.meta.url), { CENTRE, SOUTH, WEST, DYTIKA, CELL, rnd, tintIndex } = G, WHOLE = DYTIKA ? G.sheet([-28, 0, 67, 84]) : G.WHOLE, hyp = Math.hypot;

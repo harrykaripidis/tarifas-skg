@@ -1,7 +1,7 @@
 // Whoever has paid for a pass and is then off the wireless, or kept out of the city, for long gets the money for what is left of it back, by itself (the owner, 29 December 2026). From how many days on an admin says (`refundDays` in lib/settings.ts), and 0 is nobody.
 // Here it is only written down, at the moment in which they are cut off: so nothing from before the switch was on ever counts. The city server does that as well, and knows nothing of Stripe. The letter and the money: lib/refunds.ts.
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { passes, refunds } from '../db/schema';
+import { passes, rebates, refunds } from '../db/schema';
 import { db } from './db';
 import { HOUR, alone, row } from './hours';
 import { settled } from './settings';
@@ -23,7 +23,9 @@ export async function owe(why: 'quiet' | 'banned', players: string[], until: num
       for (const player of players) for (const { id, left, until: ends } of await row(t, player, now)) {
         const [p] = await t.select().from(passes).where(and(eq(passes.id, id), eq(passes.kind, 'paid'), gt(passes.cents, 0), isNotNull(passes.payment)));
         if (!p) continue;
-        const it = { why, at: new Date(now), least: new Date(least), due: new Date(now + Math.min(WAITS, (ends - now) / 2)), cents: part({ cents: p.cents, hours: p.hours, left }), state: 'waits' as const, told: null, tries: 0, trouble: null };
+        // what they have back already, or are about to get, because the price went down (lib/rebates.ts)
+        const [{ back }] = await t.select({ back: sql<number>`coalesce(sum(${rebates.cents}), 0)::int` }).from(rebates).where(and(eq(rebates.passId, id), inArray(rebates.state, ['going', 'done']))), paid = p.cents - back;
+        const it = { why, at: new Date(now), least: new Date(least), due: new Date(now + Math.min(WAITS, (ends - now) / 2)), cents: part({ cents: paid, hours: p.hours, left }), state: 'waits' as const, told: null, tries: 0, trouble: null };
         // who is cut off once more while the first time still holds gets nothing new. After that was taken back it begins again
         await t.insert(refunds).values({ passId: id, ...it }).onConflictDoUpdate({ target: refunds.passId, set: it, setWhere: sql`${refunds.state} = 'kept'` });
       }

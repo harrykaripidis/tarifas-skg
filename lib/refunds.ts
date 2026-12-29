@@ -16,11 +16,11 @@ import { why } from './why';
 const CALM = 5 * 60_000; // before the first letter: whoever has pressed the wrong button takes it back by then, and nobody is frightened
 const AGAIN = HOUR, TRIES = 5; // when Stripe refuses
 type Row = typeof refunds.$inferSelect;
-type Its = { row: Row; cents: number; payment: string | null; player: string | null; back: Date | null };
+type Its = { row: Row; cents: number; had: number; payment: string | null; player: string | null; back: Date | null };
 
 const greek = (o: Intl.DateTimeFormatOptions, t: Date) => t.toLocaleString('el', { timeZone: 'Europe/Athens', ...o });
 const euros = (cents: number) => (cents / 100).toLocaleString('el', { style: 'currency', currency: 'EUR' });
-/** What we write to them: at first, and if it is taken back after that. price: what they had paid. */
+/** What we write to them: at first, and if it is taken back after that. price: what they had paid, without what they have back already because the price went down. */
 export function letter(what: 'comes' | 'stays', { why, due, cents }: Pick<Row, 'why' | 'due' | 'cents'>, price: number): Letter {
   const out = why === 'banned', all = cents >= price, when = `${greek({ day: 'numeric', month: 'long' }, due)}, ${greek({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, due)}`;
   const [subject, ...lines] = what === 'stays' ? [
@@ -36,9 +36,9 @@ export function letter(what: 'comes' | 'stays', { why, due, cents }: Pick<Row, '
   return { subject, text: ['Ταρίφας', ...lines].join('\n\n') + '\n', html: sheet(`<strong style="font-size:22px;line-height:1.25;font-weight:900">${subject}</strong>`, lines.map((l) => para(l)).join('\n')) };
 }
 
-const stripe = () => new Stripe(key('STRIPE_SECRET_KEY'), { timeout: 10_000, maxNetworkRetries: 1 });
+export const stripe = () => new Stripe(key('STRIPE_SECRET_KEY'), { timeout: 10_000, maxNetworkRetries: 1 });
 type At = { checkout: { sessions: Pick<Stripe['checkout']['sessions'], 'retrieve'> }; refunds: Pick<Stripe['refunds'], 'create' | 'list'> };
-type With = { at?: At; send?: typeof carry; now?: number };
+export type With = { at?: At; send?: typeof carry; now?: number };
 
 const NONE = 'pi_there_is_no_such_payment', TOLD = 3; // letters in a day to whoever runs the game
 let known = { is: null as boolean | null, till: 0 };
@@ -50,10 +50,10 @@ export async function allowed(at?: At): Promise<boolean | null> {
   if (!at) known = { is, till: Date.now() + (is ? HOUR : 60_000) };
   return is;
 }
-/** Writes to whoever was the first to have an account, who runs the game, when somebody has to do something at Stripe. */
-async function call(name: string, is: string, say: string, { send = carry }: With) {
-  const [to] = mails() ? await rows<{ email: string }>(sql`select email from accounts where role = 'admin' order by created_at limit 1`) : [], see = `${SITE}/admin/money/sales`;
-  if (!to || (await enough('mail:refund-alarm', TOLD))) return;
+/** Writes to whoever was the first to have an account, who runs the game, when somebody has to do something at Stripe. as: what it counts as. What is not about these refunds has a count of its own, one letter in a day, so that it leaves theirs alone. */
+export async function call(name: string, is: string, say: string, { send = carry }: With, page = '/admin/money/sales', as = 'refund-alarm') {
+  const [to] = mails() ? await rows<{ email: string }>(sql`select email from accounts where role = 'admin' order by created_at limit 1`) : [], see = `${SITE}${page}`;
+  if (!to || (await enough(`mail:${as}`, as === 'refund-alarm' ? TOLD : 1))) return;
   await send(to.email, `refund/${name}`, { subject: is, text: `${is}\n\n${say}\n\n${see}\n`, html: sheet(`<strong style="font-size:22px;line-height:1.25;font-weight:900">${is}</strong>`, `${para(say)}\n${button(see, 'Δείτε τις επιστροφές')}`) });
 }
 
@@ -69,13 +69,13 @@ async function write(what: 'comes' | 'stays', { row, cents }: Its, { at = stripe
 const set = async (row: Row, to: Partial<Row>, only = eq(refunds.state, 'waits')) => (await (await db()).update(refunds).set(to).where(and(eq(refunds.id, row.id), only)).returning({ id: refunds.id })).length > 0;
 
 /** The money itself. Twice it cannot go: the same key is the same refund for Stripe, and before that we look whether there is one. */
-async function pay({ row, cents, payment }: Its, o: With) {
+async function pay({ row, cents, had, payment }: Its, o: With) {
   const { at = stripe(), now = Date.now() } = o;
   let back = row.cents;
   try {
-    const { data } = await at.refunds.list({ payment_intent: payment!, limit: 10 });
+    const { data } = await at.refunds.list({ payment_intent: payment!, limit: 100 });
     if (!(await (await db()).select({ id: refunds.id }).from(refunds).where(and(eq(refunds.id, row.id), eq(refunds.state, 'waits')))).length) return; // an admin has just said that they keep the pass
-    const gone = data.filter((r) => r.status !== 'failed' && r.status !== 'canceled');
+    const gone = data.filter((r) => r.status !== 'failed' && r.status !== 'canceled' && r.metadata?.rebate === undefined); // the difference to a lower price is something else (lib/rebates.ts)
     if (gone.length) back = gone.reduce((sum, r) => sum + r.amount, 0);
     else {
       const r = await at.refunds.create({ payment_intent: payment!, ...(row.cents < cents && { amount: row.cents }), metadata: { why: row.why, automatic: 'yes' } }, { idempotencyKey: `refund/${row.id}/${+row.at}/${row.tries}` });
@@ -89,14 +89,14 @@ async function pay({ row, cents, payment }: Its, o: With) {
     if (failed) await count({ 'refund:failed': 1 }), await call(`failed/${row.id}/${+row.at}`, 'Μια αυτόματη επιστροφή απέτυχε', `Η Stripe αρνήθηκε ${TRIES} φορές να επιστρέψει ${euros(row.cents)}, και ο παίκτης έχει ήδη email ότι έρχονται. Κάντε την επιστροφή στη σελίδα της Stripe.`, o);
     return;
   }
-  await revoke(payment!, back); // Stripe tells us as well, and whoever comes second finds that it is done
+  await revoke(payment!, had + back); // Stripe tells us as well, and whoever comes second finds that it is done
   if (await set(row, { state: 'done', trouble: null })) await count({ 'refund:done': 1 });
 }
 
 /** Everybody who waits for a letter or for money. */
 export async function look(o: With = {}) {
   const now = o.now ?? Date.now(), d = await db();
-  const all = await d.select({ row: refunds, cents: passes.cents, payment: passes.payment, player: passes.playerId, back: passes.refundedAt }).from(refunds).innerJoin(passes, eq(passes.id, refunds.passId)).where(and(eq(refunds.state, 'waits'), lte(refunds.at, new Date(now - CALM))));
+  const all = await d.select({ row: refunds, cents: sql<number>`${passes.cents} - coalesce(${passes.back}, 0)`, had: sql<number>`coalesce(${passes.back}, 0)`, payment: passes.payment, player: passes.playerId, back: passes.refundedAt }).from(refunds).innerJoin(passes, eq(passes.id, refunds.passId)).where(and(eq(refunds.state, 'waits'), lte(refunds.at, new Date(now - CALM))));
   if (!all.length) return;
   const { quiet, banned } = await settled(), may = all.some((a) => !a.row.told && !a.back) ? await allowed(o.at) : null; // no letter promises money that we cannot send
   if (may === false) await call(`rights/${new Date(now).toISOString().slice(0, 10)}`, 'Οι αυτόματες επιστροφές δεν μπορούν να γίνουν', 'Το κλειδί της Stripe δεν έχει δικαίωμα για επιστροφές. Δώστε του δικαίωμα εγγραφής στα Refunds, στη σελίδα API keys της Stripe. Ως τότε κανένας παίκτης δεν παίρνει email, και τίποτα δεν χάνεται.', o);

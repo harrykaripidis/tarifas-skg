@@ -1,4 +1,4 @@
-// «Γκαράζ», out of the menu: which cab one drives, and what is on it. Fetched with its looks when somebody opens it for the first time, and the cab on its stage (stage.js) after that.
+// «Γκαράζ», for whoever stops before one: which cab one drives, and what is on it. Fetched with its looks when somebody opens it for the first time, and the cab on its stage (stage.js) after that.
 // The picture is not in the page: the sheet lets one look through at the game's own canvas, where the workshop is drawn in place of the city. Where there is none the page stands alone.
 import { carOf, FITS } from '../game/cars.js';
 import { garage } from '../game/garage.js';
@@ -13,7 +13,7 @@ const PATCH = {
   dash: { stock: '#26282b', wood: 'repeating-linear-gradient(94deg, #6b3f1f 0 3px, #7d4c27 3px 7px, #5a3318 7px 9px)', carbon: 'repeating-conic-gradient(#17181a 0 25%, #34373b 0 50%) 0 0 / 8px 8px', white: '#e9e6dd' },
 };
 /** Where the driver looks to see their own seats and dashboard, past the page: by which side of the picture is free. Radians, to the left and up. */
-const SEES = { seats: { wide: [-0.62, -0.78], tall: [-0.75, -1.05] }, dash: { wide: [0.02, -0.5], tall: [-0.3, -0.72] } }, NECK = { yaw: [-1.5, 0.9], pitch: [-1.2, 0.2] }, TURNS = 5;
+const SEES = { seats: { wide: [-0.62, -0.78], tall: [-0.75, -1.05] }, dash: { wide: [0.02, -0.5], tall: [-0.3, -0.72] }, decor: { wide: [0.1, -0.2], tall: [-0.3, -0.45] } }, NECK = { yaw: [-1.5, 0.9], pitch: [-1.2, 0.2] }, TURNS = 5;
 const upright = () => matchMedia('(max-aspect-ratio: 1/1) and (min-height: 521px)').matches;
 class Within {
   constructor(kind, from) {
@@ -135,7 +135,7 @@ export class GaragePage {
     this.plays(music);
     this.words = make('p', 'says', '', { role: 'status' }), this.words.append(make('b', '', NAME), (this.line = make('span')));
     this.tabs = make('div', 'tabs', '', { role: 'tablist', 'aria-label': 'Τι αλλάζετε' });
-    this.tabs.append(...TABS.map(([id, name]) => Object.assign(make('button', '', name, { type: 'button', role: 'tab', id: `garage-${id}`, 'aria-controls': 'garage-body' }), { is: id, onclick: () => this.goes(id) })));
+    this.tabs.append(...TABS.filter(([id]) => id !== 'decor' || bench.decor.length).map(([id, name]) => Object.assign(make('button', '', name, { type: 'button', role: 'tab', id: `garage-${id}`, 'aria-controls': 'garage-body' }), { is: id, onclick: () => this.goes(id) })));
     this.body = make('div', 'body', '', { id: 'garage-body', role: 'tabpanel' });
     this.deal = make('div', 'deal'), this.why = make('p', '', '', { role: 'status' }), this.button = make('button', '', '', { type: 'button' });
     this.button.onclick = () => this.press();
@@ -188,7 +188,7 @@ export class GaragePage {
   }
   /** Which picture there is behind the page: the cab in the workshop, or the same workshop from the driver's seat for what is only to be seen from in there. Machines without a stage have the street outside the windows then. */
   sees() {
-    const { bench, stage } = this, { inside, kind } = bench, lit = !this.shut && (inside || this.up);
+    const { bench, stage } = this, { inside, tab: kind } = bench, lit = !this.shut && (inside || this.up);
     if (!inside) this.within = null;
     else if (this.within?.kind !== kind) this.within = new Within(kind, this.within);
     const on = this.up && !inside;
@@ -206,7 +206,7 @@ export class GaragePage {
       if (on) b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
     this.body.setAttribute('aria-labelledby', `garage-${tab}`);
-    this.body.replaceChildren(...(tab === 'car' ? this.car() : GOODS[tab] ? this.goods() : this.fits()));
+    this.body.replaceChildren(...(tab === 'car' ? this.car() : tab === 'decor' ? this.decor() : GOODS[tab] ? this.goods() : this.fits()));
     this.body.scrollTop = 0;
     this.tell(), this.shows();
   }
@@ -225,7 +225,7 @@ export class GaragePage {
     this.why.textContent = pass ? `Δώρο με το ${this.finer?.name || 'Ταρίφας Excellence'}.${none ? ' Τώρα δεν δίνεται.' : ''}` : offer?.why || '';
     this.button.hidden = !offer?.does || none;
     if (!this.button.hidden) this.button.replaceChildren(make('span', '', offer.text), ...(offer.price ? [make('small', '', FAKE)] : [])), (this.button.disabled = !!offer.off);
-    this.body.querySelector?.('.picks [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' }); // the button takes some of the room
+    if (bench.tab !== 'decor') this.body.querySelector?.('.picks [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' }); // the button takes some of the room
   }
   car() {
     const { bench } = this, which = make('div', 'which'), h = make('h3'), name = make('span'), years = make('small'), list = make('ul', 'bars'), [left, right] = [true, false].map(arrow);
@@ -273,6 +273,18 @@ export class GaragePage {
     };
     return [list];
   }
+  /** Their decorations: each is in the cab or it is not, so several of them can be pressed. */
+  decor() {
+    const { bench } = this, list = make('div', 'picks', '', { role: 'group', 'aria-label': 'Στολίδια' });
+    const all = bench.decor.map(([id, name]) => {
+      const b = make('button', '', '', { type: 'button' }), tells = make('em');
+      b.append(make('span', '', name), tells), list.append(b);
+      b.onclick = () => (this.say(bench.stows(id)), this.tell());
+      return { b, tells };
+    });
+    this.fresh = () => bench.decor.forEach(([, , on], i) => ((all[i].tells.textContent = on ? 'Στο ταξί' : 'Στο συρτάρι'), all[i].b.setAttribute('aria-pressed', String(on))));
+    return [list];
+  }
   step(by) {
     this.say(this.bench.step(by));
     this.tell(), this.shows();
@@ -294,7 +306,7 @@ export class GaragePage {
     if (k.target === this.view) return this.push(by * 0.25);
     const at = [...this.tabs.children].indexOf(k.target);
     if (at < 0) return this.step(by);
-    const next = this.tabs.children[(at + by + TABS.length) % TABS.length];
+    const next = this.tabs.children[(at + by + this.tabs.children.length) % this.tabs.children.length];
     this.goes(next.is), next.focus();
   }
   push(yaw, tip = 0) { this.within ? this.within.push(yaw * 0.4, tip) : this.stage?.push(yaw, tip); }

@@ -152,7 +152,8 @@ test('without a card for the picture the page is whole: every tab opens, and one
     const { p, e, board, find } = page({ stage });
     await p.ready;
     assert.ok(e.classList.contains('flat') && !e.classList.contains('lit'));
-    for (const [id, name] of TABS) find(name).onclick(), assert.equal(p.bench.tab, id);
+    assert.equal(find('Στολίδια'), undefined, 'they have none');
+    for (const [id, name] of TABS.filter(([id]) => id !== 'decor')) find(name).onclick(), assert.equal(p.bench.tab, id);
     assert.equal(find('Τζάμια'), undefined, 'not yet');
     find('Ταμπλό').onclick(), find('Σαν ξύλο').onclick();
     assert.match(board.text, /Αγορά, 35 €/);
@@ -202,4 +203,22 @@ test('the arrows turn the pages and not the wheel, and the pass has a way to its
   const none = page().p;
   none.goes('car'), none.bench.shown = 'e213', none.tell(), assert.equal(none.button.hidden, true);
   await settle();
+});
+test('what is from the street comes out and goes back in for nothing, stays theirs, and not with somebody in the back', async () => {
+  garage.reset(), bought.clear();
+  const { bench, fares, notes } = open({ money: 7 }), goods = (bench.goods = new Bought());
+  for (const id of ['brakes', 'leopard', 'dog', 'lights']) goods.add(id);
+  bench.open('decor');
+  assert.deepEqual([bench.inside, bench.decor.map(([id, , on]) => [id, on])], [true, [['dog', true], ['leopard', true], ['lights', true]]]);
+  goods.dim = true;
+  assert.deepEqual([bench.stows('leopard'), bench.stows('lights'), goods.seen.has('leopard'), goods.has.has('leopard'), goods.seen.has('dog'), goods.seen.has('brakes')], ['out', 'out', false, true, true, true]);
+  assert.deepEqual([bench.stows('lights'), goods.seen.has('lights'), goods.dim], ['back', true, false], 'and they shine');
+  bench.busy = () => true, assert.deepEqual([bench.stows('dog'), goods.seen.has('dog')], ['busy', true]);
+  assert.deepEqual([fares.money, bench.offer.does, notes], [7, undefined, [{ out: 'leopard' }, { out: 'lights' }, { back: 'lights' }]]);
+  bought.add('dog');
+  const { p, find } = page();
+  await p.ready;
+  find('Στολίδια').onclick(), assert.match(find('Σκυλάκι').text, /Στο ταξί/);
+  find('Σκυλάκι').onclick(), assert.match(find('Σκυλάκι').text, /Στο συρτάρι/), assert.equal(p.button.hidden, true);
+  bought.clear(), await settle();
 });

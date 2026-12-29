@@ -32,6 +32,17 @@ test('it is there the next time as well, and gone when somebody starts all over'
   for (const odd of ['{', 'null', '{"has":["yacht","tree"]}']) (kept['tarifas-bought'] = odd), assert.ok([...new Bought().has].every((id) => PRICES[id]));
   again.clear();
 });
+test('what is put away is still there the next time, is not offered again, and is nothing that passengers see', () => {
+  const b = new Bought();
+  for (const id of ['tree', 'magnet', 'dog', 'cigar', 'fringe', 'leopard', 'doily', 'brakes']) b.add(id);
+  assert.deepEqual([b.stow('leopard', true), b.stow('leopard', true), b.stow('brakes', true), b.stow('lights', true)], [true, false, false, false]);
+  const again = new Bought();
+  assert.deepEqual([[...again.away], again.has.has('leopard'), again.seen.has('leopard'), again.seen.has('dog')], [['leopard'], true, false, true]);
+  assert.equal(offers({ money: 500, hour: 12 }, again), undefined);
+  assert.ok(again.lasting.includes('leopard'), 'it is theirs');
+  again.stow('leopard', false), assert.ok(new Bought().seen.has('leopard'));
+  again.stow('dog', true), again.clear(), assert.equal(again.away.size, 0);
+});
 test('what only we give is never offered or counted as something to buy, has a name, and is still there the next time', () => {
   const b = new Bought();
   assert.deepEqual([b.given(['potato', 'yacht']), b.given(['potato'])], [['potato'], []]);

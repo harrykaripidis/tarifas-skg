@@ -11,7 +11,7 @@ export class Own {
     Object.assign(this, { g: game, view, load, guide, food, sweet, wear, line, better: null, trim: null, lined: 'stock stock false', trinkets: null, dress: null, gps: null, pita: null, pie: null, busy: false, later: 0 });
   }
   update(dt, playing) {
-    const { car } = this.g, { has } = bought;
+    const { car } = this.g, has = bought.seen;
     car.brakes = has.has('brakes');
     car.tyres = has.has('tyres');
     const { trinkets, dress } = this, missing = Object.keys(SEEN).find((id) => has.has(id) && !this[SEEN[id]]?.made[id]) || (has.has('gps') && !this.gps && 'gps') || (bought.smells && !this.pita && 'pita') || (bought.sugary && !this.pie && 'pie');
@@ -45,7 +45,7 @@ export class Own {
   }
   /** And the strip of blue lights, in the same way. A driver who had bought it asked the others how it comes off again (26 Dec 2026). */
   dim() {
-    if (!bought.has.has('lights')) return false;
+    if (!bought.seen.has('lights')) return false;
     bought.dim = !bought.dim;
     bought.save();
     this.g.record.note('lights', { on: !bought.dim });

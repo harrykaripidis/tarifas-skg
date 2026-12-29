@@ -1,8 +1,8 @@
 // A small sum, and somebody is in the city at once and for some hours, and the passengers listen and answer. The money is Stripe's business: here is only who has paid and until when.
 // There is a second pass, dearer and finer (src/game/fine.js): the same for longer, and a better cab for as long as its own hours last. What each costs: lib/passes.ts.
-import { and, desc, eq, getTableColumns, gt, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
-import { passes, usage } from '../db/schema';
+import { passes, rebates, usage } from '../db/schema';
 import { FIRST, SIGNS } from '../src/cities/signs.js';
 import * as FINE from '../src/game/fine.js';
 import { lasts } from '../src/game/lasts.js';
@@ -14,7 +14,8 @@ import { FINER, HOUR, MOVED, alone, lay, main, own, put, row } from './hours';
 import { key } from './keys';
 import { post, type Bought } from './mail';
 import { OURS } from './money';
-import { type Asked, DEAL, DEALS, DRIVEN, OLD, type Pass, reduced, since, wanted } from './passes';
+import { type Asked, DRIVEN, KINDS, OLD, type Pass, reduced, wanted } from './passes';
+import { SORT, onSale } from './prices';
 import { GOOD, settled } from './settings';
 import { NAME, SITE } from './site';
 import { follow } from './strikes';
@@ -51,7 +52,7 @@ export function wallet(now = Date.now(), at = stripe) {
 /** How many seconds somebody still has to drive until they get the month for less: 0 from then on, and null once they have had it, or have gone to another device with all that they had (lib/moves.ts): it is once for each. Counted here, by what is written down of their shifts, which is never more than the time that has gone by (beat() in lib/play.ts). */
 export async function soon(player: string): Promise<number | null> {
   const [{ secs, had }] = await rows<{ secs: number; had: boolean }>(sql`select (select coalesce(sum(seconds), 0)::int from sessions where player_id = ${player}) as secs,
-    exists (select from passes where player_id = ${player} and kind = 'paid' and not fine and hours = ${DEAL.hours} and (${sql.join(DEALS.map((p) => sql`(cents = ${p.cents} and created_at >= ${new Date(since(p.cents)).toISOString()}::timestamptz)`), sql` or `)}) and refunded_at is null)
+    exists (select from passes where player_id = ${player} and (${SORT}) = 'deal' and refunded_at is null)
       or exists (select from moves where from_id = ${player} and used_at is not null) as had`);
   return had ? null : Math.max(0, DRIVEN - secs);
 }
@@ -67,18 +68,18 @@ export async function sold(player: string): Promise<boolean> {
   const { all, has } = await holding(player);
   return !has && all >= cap;
 }
-/** What this player gets of what their page asked for, or null. The month for less is for whoever has it coming. What it costs was the price for everybody before, and pages from then ask for that. */
+/** What this player gets of what their page asked for, or null. The month for less is for whoever has it coming. What it costs was the price for everybody before, and pages from then ask for that. If a price has gone down since the page was opened, they pay the lower one. */
 export async function gets(player: string, asked: Asked, now = Date.now()): Promise<Pass | null> {
-  const less = reduced(asked, now);
-  return less && (await soon(player)) === 0 ? less : wanted(asked, now);
+  const shop = await onSale(), less = reduced(asked, now, shop);
+  return less && (await soon(player)) === 0 ? less : wanted(asked, now, shop);
 }
 
 /** Where to pay: url is a page at Stripe, id, secret and key are what its form needs on a page of ours (src/ui/till.js). */
 export type Till = { url: string } | { id: string; secret: string; key: string };
 /** Makes one for this player. here: on a page of ours, if that can be. city: where they are, and come back to. Stripe is the seller («Sold through Link», Managed Payments): it charges and pays the VAT of every country,
     sends the receipt and answers for refunds, for 3.5% more. So it refuses custom_text and adaptive_pricing, and wants to know what kind of thing this is. */
-export async function checkout(player: string, { hours, cents, fine }: Pass, here = false, city: Id = FIRST, at = stripe()): Promise<Till> {
-  const metadata = { what: WHAT, hours: String(hours), ...(fine && { pass: PASS }) }, long = lasts(hours), page = SITE + SIGNS[city].path, back = `${page}?pay={CHECKOUT_SESSION_ID}`, open = here && shown();
+export async function checkout(player: string, { hours, cents, fine, sort }: Pass, here = false, city: Id = FIRST, at = stripe()): Promise<Till> {
+  const metadata = { what: WHAT, hours: String(hours), ...(fine && { pass: PASS }), ...(sort && { sort }) }, long = lasts(hours), page = SITE + SIGNS[city].path, back = `${page}?pay={CHECKOUT_SESSION_ID}`, open = here && shown();
   const what: Stripe.Checkout.SessionCreateParams = {
     mode: 'payment',
     managed_payments: { enabled: true },
@@ -116,11 +117,11 @@ const BACK = 'refund:'; // and the number of a payment, among the counts by day
     The money may have gone back before we heard that it came: then it is only written down. If not, the code goes to them by email as well, and nobody waits for that. */
 export async function grant(s: Session) {
   if (s.metadata?.what !== WHAT || s.payment_status === 'unpaid') return false;
-  const who = s.client_reference_id, fine = s.metadata.pass === PASS, hours = +(s.metadata.hours || 0) || OLD[fine ? 'fine' : 'plain'], payment = name(s.payment_intent);
+  const who = s.client_reference_id, fine = s.metadata.pass === PASS, hours = +(s.metadata.hours || 0) || OLD[fine ? 'fine' : 'plain'], payment = name(s.payment_intent), sort = KINDS.find((k) => k === s.metadata!.sort) ?? null;
   const made = await alone(async (t, now): Promise<Bought | null> => {
     const has = await row(t, who, now), [back] = payment ? await t.select({ n: usage.n }).from(usage).where(eq(usage.key, BACK + payment)) : [];
     const [p] = await t.insert(passes).values({
-      id: s.id, code: make(), kind: 'paid', fine, hours, playerId: who, cents: s.amount_total ?? 0, payment, until: new Date(now + (back ? 0 : hours * HOUR)), refundedAt: back ? new Date(now) : null,
+      id: s.id, code: make(), kind: 'paid', fine, sort, hours, playerId: who, cents: s.amount_total ?? 0, payment, until: new Date(now + (back ? 0 : hours * HOUR)), refundedAt: back ? new Date(now) : null,
     }).onConflictDoNothing({ target: passes.id }).returning(); // the same code twice is an error, and Stripe tells us again
     if (!p || back) return null;
     await lay(t, who, put(has, own(p, hours * HOUR)), now, has);
@@ -130,11 +131,16 @@ export async function grant(s: Session) {
   if (made) void post(s.customer_details?.email, made);
   return true;
 }
-/** The money went back, or the bank took it back. Also when it was only some of it: who changes their mind gets the hours that are left, and those are over (app/(text)/oroi). cents: how much of it so far, for the money pages (lib/money.ts). Left out: all. */
+/** The money went back, or the bank took it back. Also when it was only some of it: who changes their mind gets the hours that are left, and those are over (app/(text)/oroi). cents: how much of it so far, for the money pages (lib/money.ts). Left out: all.
+    Not when it was only the difference to a lower price that we have sent ourselves (lib/rebates.ts): then the pass goes on. */
 export async function revoke(payment: string, cents?: number) {
   await alone(async (t, now) => {
     const [p] = await t.select().from(passes).where(eq(passes.payment, payment));
     if (!p) return void (await t.insert(usage).values({ day: today as never, key: BACK + payment, n: 1 }).onConflictDoNothing()); // it may still come, or it was for something else
+    if (cents !== undefined && !p.refundedAt) {
+      const [{ ours }] = await t.select({ ours: sql<number>`coalesce(sum(${rebates.cents}), 0)::int` }).from(rebates).where(and(eq(rebates.passId, p.id), inArray(rebates.state, ['going', 'done'])));
+      if (cents <= ours) return;
+    }
     const back = Math.min(p.cents, Math.max(p.back ?? 0, cents ?? p.cents)); // more may go back later
     if (p.refundedAt) return void (back !== p.back && (await t.update(passes).set({ back }).where(eq(passes.id, p.id))));
     const has = await row(t, p.playerId, now);

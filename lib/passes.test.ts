@@ -6,7 +6,7 @@ import type Stripe from 'stripe';
 import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
-const { db, rows } = await import('./db'), { gets, grant, revoke, soon } = await import('./pay'), { held } = await import('./hours'), { DEAL, DEAR, DRIVEN, PLAIN, REDUCED, reduced, since, wanted } = await import('./passes'), { kind } = await import('./sold');
+const { db, rows } = await import('./db'), { gets, grant, revoke, soon } = await import('./pay'), { held } = await import('./hours'), { DEAL, DEAR, DRIVEN, PLAIN, START, priced, reduced, since, wanted } = await import('./passes'), { kind } = await import('./sold');
 const { PAYING, closed, limited } = await import('./guard'), { lasts } = await import('../src/game/lasts.js');
 
 before(async () => {
@@ -43,9 +43,9 @@ test('a page gets what it showed, and nothing that is not for sale', () => {
   }
   // opened before the prices of a week and a month went up, each time they did
   for (const p of [{ hours: 168, cents: 490 }, { hours: 720, cents: 890 }, { fine: true, cents: 990 }, { hours: 168, cents: 390 }, { hours: 720, cents: 690 }, { hours: 168, cents: 290 }, { hours: 720, cents: 430 }, { fine: true, cents: 690 }, { hours: 720, cents: 550 }, { fine: true, cents: 790 }]) assert.deepEqual([gets(p, then), gets(p, later)], [[p.hours || 720, p.cents], null]);
-  for (const [cents, was] of [[350, 430], [450, 550], [550, 690], [690, 890]]) assert.deepEqual([reduced({ hours: 720, cents }, then), reduced({ hours: 720, cents }, later)], [{ hours: 720, cents, was }, null]);
+  for (const [cents, was] of [[350, 430], [450, 550], [550, 690], [690, 890]]) assert.deepEqual([reduced({ hours: 720, cents }, then), reduced({ hours: 720, cents }, later)], [{ hours: 720, cents, was, sort: 'deal' }, null]);
   assert.equal(reduced({ ...DEAL, fine: true }, then), null);
-  for (const now of [then, later]) assert.equal(reduced(DEAL, now), DEAL);
+  for (const now of [then, later]) assert.deepEqual(reduced(DEAL, now), { hours: 720, cents: DEAL.cents, was: DEAL.was, sort: 'deal' });
   // while the short one was hours long, and before one could choose
   for (const [what, cents, hours] of [[{ hours: 4 }, 120, 4], [{ hours: 48 }, 270, 48], [{ hours: 4, cents: 120 }, 120, 4], [{ hours: 4, cents: 180 }, 180, 4], [{ hours: 48, cents: 350 }, 350, 48], [{ hours: 4, cents: 190 }, 190, 4], [{ hours: 48, cents: 320 }, 320, 48], [{ hours: 8 }, 120, 8], [{}, 270, 48]] as const) assert.deepEqual([gets(what, then), gets(what, later)], [[hours, cents], null]);
 });
@@ -72,8 +72,8 @@ test('whoever has driven for two hours gets the month for less, once', async () 
   assert.ok((await soon(A))! >= DRIVEN - 3600 - 66);
   await shift(9000, 3600);
   assert.equal(await soon(A), 0);
-  assert.deepEqual([reduced(DEAL), reduced(PLAIN[0]), reduced(PLAIN[1]), wanted(DEAL, later)], [{ ...PLAIN[1], cents: DEAL.cents, was: PLAIN[1].cents }, null, null, null], 'only by way of soon()');
-  assert.deepEqual(REDUCED, [PLAIN[0], DEAL], 'the week costs less still');
+  assert.deepEqual([reduced(DEAL), reduced(PLAIN[0]), reduced(PLAIN[1]), wanted(DEAL, later)], [{ ...PLAIN[1], cents: DEAL.cents, was: PLAIN[1].cents, sort: 'deal' }, null, null, null], 'only by way of soon()');
+  assert.deepEqual(priced(START).less, [PLAIN[0], DEAL], 'the week costs less still');
   const at = (id: string, ms: number) => d.execute(sql`update passes set created_at = ${new Date(ms).toISOString()}::timestamptz where id = ${id}`);
   const id = await buy(A, { hours: '720' }, DEAL.cents);
   assert.equal(await left(A), 720);
@@ -89,13 +89,12 @@ test('whoever has driven for two hours gets the month for less, once', async () 
 });
 test('what the month cost for less it had cost everybody before: whoever still sees that gets it, and it is not taken for the other one', async () => {
   const A = player(), then = since(690) + 1, later = Date.parse('2026-12-31T12:00:00+02:00'), b = { hours: DEAL.hours, cents: 690, fine: false }, before = { ...b, cents: 550 };
-  assert.deepEqual([await gets(A, b, then), await gets(A, b, later), await gets(A, { ...b, cents: 450 }, then), await gets(A, PLAIN[1], later)], [{ hours: 720, cents: 690 }, null, null, PLAIN[1]]);
-  assert.deepEqual([await gets(A, before, then), await gets(A, before, later)], [{ hours: 720, cents: 550 }, null], 'and so with the one before');
+  assert.deepEqual([await gets(A, b, then), await gets(A, b, later), await gets(A, { ...b, cents: 450 }, then), await gets(A, PLAIN[1], later)], [{ hours: 720, cents: 690, sort: 'long' }, null, null, { ...PLAIN[1], sort: 'long' }]);
+  assert.deepEqual([await gets(A, before, then), await gets(A, before, later)], [{ hours: 720, cents: 550, sort: 'long' }, null], 'and so with the one before');
   await rows(sql`with p as (insert into players (id) values (${A}) returning id) insert into sessions (player_id, seconds) select id, ${DRIVEN} from p`);
-  assert.deepEqual([await gets(A, b, then), await gets(A, b, later), await gets(A, before, then), await gets(A, before, later)], [{ ...DEAL, cents: 690, was: 890 }, null, { ...DEAL, cents: 550, was: 690 }, null]);
-  assert.deepEqual([await gets(A, DEAL, then), await gets(A, DEAL, later), await gets(player(), DEAL, then)], [DEAL, DEAL, null], 'what it costs now, nobody else ever paid');
-  const at = Date.now();
-  assert.deepEqual([kind({ ...DEAL, fine: false, at }), kind({ ...b, at }), kind({ ...before, at })], ['deal', null, null], 'at a price from before they are among the older ones');
+  assert.deepEqual([await gets(A, b, then), await gets(A, b, later), await gets(A, before, then), await gets(A, before, later)], [{ ...DEAL, cents: 690, was: 890, sort: 'deal' }, null, { ...DEAL, cents: 550, was: 690, sort: 'deal' }, null]);
+  assert.deepEqual([await gets(A, DEAL, then), await gets(A, DEAL, later), await gets(player(), DEAL, then)], [{ ...DEAL, sort: 'deal' }, { ...DEAL, sort: 'deal' }, null], 'what it costs now, nobody else ever paid');
+  assert.deepEqual([DEAL.cents, 690, 550].map((cents) => kind({ sort: 'deal', cents }, START)), ['deal', null, null], 'at a price from before they are among the older ones');
   const B = player(), id = await buy(B, { hours: '720' }, 550);
   await rows(sql`update passes set created_at = ${new Date(since(550) + 1).toISOString()}::timestamptz where id = ${id}`);
   assert.equal(await soon(B), null, 'whoever took it for 5.50 has had it');

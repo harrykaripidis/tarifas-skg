@@ -25,12 +25,14 @@ export const VAT = 0.24, FEE = { each: 0.25, part: 0.05 };
 
 /** What is left of a payment, in euros, after the VAT in it and what Stripe keeps. back: how many of the cents went back. The VAT in those comes back to us, but Stripe keeps all that it took of the payment. */
 export const kept = (cents: number, back = 0) => (cents - back) / 100 / (1 + VAT) - FEE.each - (cents / 100) * FEE.part;
-/** How many cents of a payment in `passes` are still ours. */
-export const OURS = sql.raw(`(cents - case when refunded_at is null then 0 else coalesce(back, cents) end)`);
-/** The payments of a day or an hour, for left(): those that did not go back and their cents, those of which something went back, and their cents. ours: what is still ours of both. */
-const SUMS = sql`count(*) filter (where refunded_at is null)::int as sold, coalesce(sum(cents) filter (where refunded_at is null), 0)::int as cents, count(refunded_at)::int as undone, coalesce(sum(cents) filter (where refunded_at is not null), 0)::int as were, coalesce(sum(${OURS}), 0)::int as ours`;
-type Sums = { sold: number; cents: number; undone: number; were: number; ours: number };
-const COLUMNS = sql.raw(['sold', 'cents', 'undone', 'were', 'ours'].map((c) => `coalesce(p.${c}, 0)::int as ${c}`).join(', '));
+/** How many cents of a payment in `passes` are still ours. While a pass goes on only the difference to a lower price can have gone back (lib/rebates.ts). */
+export const OURS = sql.raw(`(cents - case when refunded_at is null then coalesce(back, 0) else coalesce(back, cents) end)`);
+/** The same of one that is there. */
+export const gone = (p: { cents: number; back: number | null; refundedAt: Date | null }) => (p.refundedAt ? (p.back ?? p.cents) : (p.back ?? 0));
+/** The payments of a day or an hour, for left(): those that did not go back and their cents, those of which something went back, and their cents. ours: what is still ours of both. less: how much of what went back was only the difference to a lower price, and the pass goes on. */
+const SUMS = sql`count(*) filter (where refunded_at is null)::int as sold, coalesce(sum(cents) filter (where refunded_at is null), 0)::int as cents, count(refunded_at)::int as undone, coalesce(sum(cents) filter (where refunded_at is not null), 0)::int as were, coalesce(sum(${OURS}), 0)::int as ours, coalesce(sum(back) filter (where refunded_at is null), 0)::int as less`;
+type Sums = { sold: number; cents: number; undone: number; were: number; ours: number; less: number };
+const COLUMNS = sql.raw(['sold', 'cents', 'undone', 'were', 'ours', 'less'].map((c) => `coalesce(p.${c}, 0)::int as ${c}`).join(', '));
 
 /** The letters that drivers said, by day, to go with the counts in `usage`. */
 export const heard = sql`select (created_at at time zone 'Europe/Athens')::date as day, 'said:letters' as key, sum(length(text))::int as n from answers where not typed group by 1`;
@@ -60,8 +62,8 @@ export const subscribed = (day: string) => (day >= MAKING.since ? part(MAKING.mo
 /** What ElevenLabs costs on a day, in euros. dollars: what was used. */
 export const voiced = (day: string, dollars: number) => Math.max(dollars / RATE, day >= PLAN.since ? part(PLAN.month) : 0);
 
-/** sold: payments of which nothing went back. paid: what players paid, without what went back to them. stripe: for the payments in sold. undone: how many payments went back, all or in part, and back: how much, both on the day of the payment, which may be long before. refunds: what those cost us, which is all that Stripe took of them and does not return. What their players' answers cost is in claude and voice, as everybody's. claude: what was used, and our subscription. voice: ElevenLabs, for speaking and for listening, at least the plan's part of the day. server: with the copies and the letters. */
-export type Day = { day: string; sold: number; paid: number; vat: number; stripe: number; claude: number; voice: number; server: number; undone: number; back: number; refunds: number; profit: number };
+/** sold: payments that hold, also those of which the difference to a lower price went back. paid: what players paid, without what went back to them. stripe: for the payments in sold. undone: how many payments went back, all or in part, and back: how much, both on the day of the payment, which may be long before. less: of back, what went to players whose pass goes on because it costs less now; those are not in undone. refunds: what those cost us, which is all that Stripe took of them and does not return. What their players' answers cost is in claude and voice, as everybody's. claude: what was used, and our subscription. voice: ElevenLabs, for speaking and for listening, at least the plan's part of the day. server: with the copies and the letters. */
+export type Day = { day: string; sold: number; paid: number; vat: number; stripe: number; claude: number; voice: number; server: number; undone: number; back: number; less: number; refunds: number; profit: number };
 /** The days one by one, or for 1 the last 24 hours by the hour (lib/period.ts). since: the first day of which we know anything. Those before it cost nothing here, but only because nobody has counted. */
 export async function money(days: number): Promise<{ list: Day[]; since: string | null }> {
   if (days === LAST24) return hours();
@@ -87,9 +89,9 @@ async function took(days: number) {
 const first = async () => (await rows<{ since: string | null }>(sql`
   select to_char(least((select min(day) from usage where key like 'used:%'), (select min((created_at at time zone 'Europe/Athens')::date) from passes where kind = 'paid')), 'YYYY-MM-DD') as since`))[0].since;
 /** What is left of the payments of a day or an hour. */
-function left(day: string, { sold, cents, undone, were, ours }: Sums, costs: Pick<Day, 'claude' | 'voice' | 'server'>): Day {
+function left(day: string, { sold, cents, undone, were, ours, less }: Sums, costs: Pick<Day, 'claude' | 'voice' | 'server'>): Day {
   const paid = ours / 100, vat = paid - paid / (1 + VAT), took = (n: number, cents: number) => n * FEE.each + (cents / 100) * FEE.part, stripe = took(sold, cents), refunds = took(undone, were);
-  return { day, sold, paid, vat, stripe, ...costs, undone, back: (cents + were - ours) / 100, refunds, profit: paid - vat - stripe - costs.claude - costs.voice - costs.server - refunds };
+  return { day, sold, paid, vat, stripe, ...costs, undone, back: (cents + were - ours) / 100, less: less / 100, refunds, profit: paid - vat - stripe - costs.claude - costs.voice - costs.server - refunds };
 }
 /** The last 24 hours. What was used is only counted by the day, so each of the two days is spread over its hours as its answers were, or evenly while it has none. The machine, the plan and the subscription cost as much as on a whole day. */
 async function hours(): Promise<{ list: Day[]; since: string | null }> {
@@ -110,4 +112,4 @@ async function hours(): Promise<{ list: Day[]; since: string | null }> {
   return { since, list: spread.map((h) => left(h.day, h, { claude: h.claude / RATE + fixed(h, subscribed), voice: voice > 0 ? (h.voice / voice) * all : (h.long / 24) * all, server: fixed(h, machine) })) };
 }
 /** All of them together. */
-export const total = (list: Day[]) => list.reduce((a, b) => (Object.fromEntries(Object.entries(a).map(([k, v]) => [k, k === 'day' ? '' : +v + +b[k as keyof Day]])) as Day), { day: '', sold: 0, paid: 0, vat: 0, stripe: 0, claude: 0, voice: 0, server: 0, undone: 0, back: 0, refunds: 0, profit: 0 });
+export const total = (list: Day[]) => list.reduce((a, b) => (Object.fromEntries(Object.entries(a).map(([k, v]) => [k, k === 'day' ? '' : +v + +b[k as keyof Day]])) as Day), { day: '', sold: 0, paid: 0, vat: 0, stripe: 0, claude: 0, voice: 0, server: 0, undone: 0, back: 0, less: 0, refunds: 0, profit: 0 });

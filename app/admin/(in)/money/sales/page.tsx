@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { requireReader } from '@/lib/admin';
 import { type Code, everyCode, shown } from '@/lib/codes';
 import { sells, testing } from '@/lib/pay';
+import { onSale } from '@/lib/prices';
 import { pending } from '@/lib/refunds';
 import { LEAST, MONTHS, settled } from '@/lib/settings';
 import { kind } from '@/lib/sold';
@@ -20,7 +22,7 @@ const TO = { waits: 'Θα γίνει', done: 'Έγινε', kept: 'Δεν έγι�
 /** Every payment, the latest first: when, what was bought and for how much, who it was, and whether the pass is still good. */
 export default async function Page() {
   const edits = (await requireReader()).role === 'admin'; // whoever sees a code can use it, so a reader does not
-  const [list, owed, { refundDays }] = await Promise.all([everyCode(MOST, 'paid'), pending(), settled()]), kept = list.filter((c) => c.is !== 'gone'), sum = list.reduce((n, c) => n + c.cents - c.back, 0) / 100, more = list.length >= MOST; // more: there may be older ones, so the sum would not be that of all
+  const [prices, list, owed, { refundDays }] = await Promise.all([onSale(), everyCode(MOST, 'paid'), pending(), settled()]), kept = list.filter((c) => c.is !== 'gone'), sum = list.reduce((n, c) => n + c.cents - c.back, 0) / 100, more = list.length >= MOST; // more: there may be older ones, so the sum would not be that of all
   return (
     <>
       <Head title="Χρήματα" />
@@ -32,12 +34,12 @@ export default async function Page() {
             <thead><tr><th>Πότε</th><th>Τι αγόρασε</th><th className="n">Ποσό</th><th>Ποιος</th><th>Κατάσταση</th><th className="n">Απαντήσεις</th>{edits && <th>Κωδικός</th>}</tr></thead>
             <tbody>{list.map((c, i) => {
               // for a reader without the id of the payment: a key goes to the browser too, and that id opens the pass as the code does (claim in lib/pay.ts)
-              const k = kind(c), first = !i || day(list[i - 1].at) !== day(c.at);
+              const k = kind(c, prices.now), first = !i || day(list[i - 1].at) !== day(c.at);
               return (
                 <tr key={edits ? c.id : i} className={c.is === 'gone' ? 'off' : undefined}>
                   <td style={{ whiteSpace: 'nowrap' }}>{first && <b>{day(c.at)}, </b>}{at(+c.at, CLOCK)}</td>
                   <td>{k ? PASSES[k] : `${n1(c.hours / 24)} μέρες${c.fine ? ', Excellence' : ''}`}</td>
-                  <td className="n"><b>{cents(c.cents / 100)}</b></td>
+                  <td className="n"><b>{cents(c.cents / 100)}</b>{c.is !== 'gone' && c.back > 0 && <span className="soft small">πήρε πίσω {cents(c.back / 100)}, η τιμή έπεσε</span>}</td>
                   <td>{c.player ? <Who id={c.player}>Ο παίκτης</Who> : <span className="soft">–</span>}</td>
                   <td>{state(c)}</td>
                   <td className="n">{n1(c.said)}</td>
@@ -50,7 +52,7 @@ export default async function Page() {
         {more && <p className="under">Εδώ οι τελευταίες {MOST} και όσες ισχύουν ακόμα. Το σύνολο όλων είναι στο «Έσοδα και κέρδος».</p>}
       </section>
       <section>
-        <header><h2>Αυτόματες επιστροφές</h2></header>
+        <header><h2>Αυτόματες επιστροφές</h2><Link className="onward right" href="/admin/money/prices">Διαφορές από χαμηλότερη τιμή →</Link></header>
         <p className="lead">{refundDays ? `Όποιος έχει πληρώσει πάσο και μένει χωρίς ασύρματο ή εκτός πόλης για ${refundDays} μέρες ή περισσότερο παίρνει email, και μια μέρα μετά τα χρήματα για τον χρόνο που απέμενε στο πάσο όταν κόπηκε. Αν τον συγχωρήσετε πριν, κρατάει το πάσο.` : 'Είναι κλειστές.'}</p>
         {edits && <Refunds days={refundDays} least={LEAST} most={MONTHS} />}
         {owed.length > 0 && (

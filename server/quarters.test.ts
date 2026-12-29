@@ -169,7 +169,9 @@ test('with a thread for each it is the same', { timeout: 120_000 }, async () => 
     assert.equal(await step, true);
     town.forEach((d, i) => pages[i].hear(s.frame(d.id)));
   }
-  assert.ok(s.state.cars > 150 && s.since().busy! > 0, `${s.state.cars} cars`);
+  const { busy, step, each, own } = s.since();
+  assert.ok(s.state.cars > 150 && busy! > 0, `${s.state.cars} cars`);
+  assert.ok(each! > 0 && each! <= step! && own! > 0, `a step is as long as the slowest thread: ${step} ms, each of them ${each} on average, and we ourselves ${own}`);
   await assert.rejects(crews[0].ask('take', { was: null as never, borders: [] })); // what goes wrong over there is heard of here
   const was = await s.save();
   assert.equal(was.cars.length, s.state.cars);

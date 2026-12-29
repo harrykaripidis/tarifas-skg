@@ -44,13 +44,12 @@ import { lay } from '../src/game/tram.js';
 import { Nav, ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 import * as S from './south.mjs';
-import * as WESTERN from './west.mjs';
-import * as D from './dytika.mjs';
 import { segments, wild, within } from './wild.mjs';
 import { PORT, quarter } from '../src/world/quarters.js';
 import { CITY } from '#here';
 
-const SOUTH = process.argv.includes('--south'), DYTIKA = process.argv.includes('--dytika'), WEST = DYTIKA || process.argv.includes('--west'), W = DYTIKA ? D : WESTERN, RAW = path.resolve('data/raw', CITY.files, DYTIKA ? 'dytika' : WEST ? 'west' : ''), RAWS = SOUTH ? [RAW, path.join(RAW, 'south')] : [RAW];
+const SOUTH = process.argv.includes('--south'), DYTIKA = process.argv.includes('--dytika'), WEST = DYTIKA || process.argv.includes('--west'), W = DYTIKA ? await import('./dytika.mjs') : WEST ? await import('./west.mjs') : null, // only Athens has these two, and they ask for its sheets 
+  RAW = path.resolve('data/raw', CITY.files, DYTIKA ? 'dytika' : WEST ? 'west' : ''), RAWS = SOUTH ? [RAW, path.join(RAW, 'south')] : [RAW];
 /** The map that this part joins on to: which chunks it has, and which number each street gets. */
 const JOIN = SOUTH ? S : WEST ? W : null;
 if (SOUTH && !G.SOUTH) throw new Error(`${CITY.id} has no south`);
@@ -529,6 +528,18 @@ if (trams && !SOUTH) lay(trams.data, nav), log('tram', trams.data.lines.map((l) 
 const raise = (tracks) => { for (const [e, up] of lift(edges, { fixed: (e) => JOIN && e.i < base.edges.length, tracks, names, level: PLACE.level, joined: PLACE.joined, log })) e.up = nav.edges[e.i].up = up; };
 for (const [x, z] of (!SOUTH && PLACE.ramps) || []) { const { e } = nearestEdge(x, z, 8, (o) => o.cls < 6); e.tags = { ...e.tags, bridge: undefined, layer: undefined }; }
 if (SEA && !SOUTH) raise(WEST ? railLines : []);
+// a bridge over the sea is as high as its ships need it, whatever passes under its ends: `spans` in the PLACE
+for (const { name, from, to, high, bend } of JOIN ? [] : PLACE.spans || []) {
+  const dx = to[0] - from[0], dz = to[1] - from[1], long = Math.hypot(dx, dz);
+  for (const e of edges) if (names[e.name][0] === name && e.cls < 6) {
+    const cum = e.pts.reduce((c, p, k) => [...c, k ? c[k - 1] + Math.hypot(p[0] - e.pts[k - 1][0], p[1] - e.pts[k - 1][1]) : 0], []), n = Math.max(1, Math.round(cum.at(-1) / 5)), was = e.up;
+    e.up = nav.edges[e.i].up = Array.from({ length: n + 1 }, (_, i) => {
+      const d = (cum.at(-1) * i) / n, k = Math.max(1, cum.findIndex((c) => c >= d - 1e-6)), t = (d - cum[k - 1]) / (cum[k] - cum[k - 1] || 1), x = e.pts[k - 1][0] + (e.pts[k][0] - e.pts[k - 1][0]) * t, z = e.pts[k - 1][1] + (e.pts[k][1] - e.pts[k - 1][1]) * t;
+      const s = ((x - from[0]) * dx + (z - from[1]) * dz) / long, u = Math.min(1, Math.max(0, Math.min(s, long - s) / (long / 2))), ends = (H(...from) * (long - s) + H(...to) * s) / long, deck = ends + high * (1 - (1 - u) ** bend);
+      return Math.round(Math.max(was ? liftAt({ up: was, len: n }, i) : 0, u ? deck - H(x, z) : 0) * 100) / 100;
+    });
+  }
+}
 if (WEST) { W.descend(edges, gNodes); for (const e of edges) if (e.up) nav.edges[e.i].up = e.up; }
 if (SOUTH) {
   // the centre's as players have it, and what goes on from there
@@ -762,7 +773,7 @@ recognisable([...buildings, ...unhoused], { H, file: path.join(OUT, 'landmarks.j
 if (SOUTH) S.others(path.join(OUT, 'landmarks.json'), was('landmarks.json'), log);
 if (quick) process.exit(0);
 const fresh = JOIN ? ((there) => ([x, z]) => !there.some((c) => Math.hypot(c[0] - x, c[1] - z) < 60))([...was('places.json').churches, ...(WEST ? W.base().places.churches : [])]) : () => true;
-fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ ...(DYTIKA ? D.here({ addresses, landmarks }) : { addresses, landmarks }), famous, churches: churches(els, P).filter((c) => fresh(c) && (!DYTIKA || D.isOurs(...c))), ...(SEA && { towns: towns.map((t) => [t.name, t.en]) }) }));
+fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ ...(DYTIKA ? W.here({ addresses, landmarks }) : { addresses, landmarks }), famous, churches: churches(els, P).filter((c) => fresh(c) && (!DYTIKA || D.isOurs(...c))), ...(SEA && { towns: towns.map((t) => [t.name, t.en]) }) }));
 
 // Every building as a simple box for the distant skyline, grouped by square kilometre.
 {
@@ -932,7 +943,7 @@ await shareStations(cuttings(rails, els.values(), PLACE.metro), deep);
   await shareStations([...known, ...unnamed(known, deep)], under);
   const all = metro([...deep, ...under].sort((a, b) => a[0].x - b[0].x), bin, railLines);
   if (SOUTH) S.newRails(all, was('rail.json'), centreLines);
-  if (DYTIKA) D.newRails(all);
+  if (DYTIKA) W.newRails(all);
   const sum = (k) => all.stations.reduce((s, o) => s + o[k].length, 0);
   fs.writeFileSync(path.join(OUT, 'rail.json'), JSON.stringify(all));
   log('metro', all.stations.length, 'stations,', sum('ents'), 'stairs,', sum('lifts'), 'lifts,', sum('signs'), 'signs, in the open', all.open.map((o) => o.name + ' ' + o.runs.map((r) => (r[1] - r[0]) * 4 + 'm').join('+')).join(', '), 'and', railLines.reduce((n, r) => n + r.length - 1, 0) * 8, 'm of railway');

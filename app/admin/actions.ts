@@ -14,7 +14,9 @@ import { disconnect } from '@/lib/connect';
 import { forgive as takeBack } from '@/lib/moderate';
 import { DOORS, type Doors } from '@/lib/doors';
 import { GONE, ban as keepOut, breaks as setBreaks, change as changeCity, dropQuestion, eraseRide, giveCodes as makeCodes, givePass as handPass, headlines as readNews, invent as write, license as setLicences, openCity, playNow, poster, radioAd as saveRadioAd, saveQuestion, shares, silence as setQuiet, speaks as setSpeakers, turnQuestion, type Told } from '@/lib/panel';
+import { KINDS, type Prices } from '@/lib/passes';
 import { voiced } from '@/lib/prompts';
+import { type Plan, again, setPrices } from '@/lib/prices';
 import { drop as dropAd, turnOn } from '@/lib/radio';
 import { UNGIVEN, give, restore } from '@/lib/saves';
 import { keepPass as holdPass } from '@/lib/refunds';
@@ -29,6 +31,7 @@ import { LIMIT as HEAVY } from '@/src/game/onair.js';
 import { LIMIT } from '@/src/world/posters.js';
 
 export type { Told };
+export type Priced = { ok?: string; error?: string; plan?: Plan; to?: Prices } | null;
 const text = (f: FormData, name: string, max = 300) => String(f.get(name) || '').replace(/\s+/g, ' ').trim().slice(0, max);
 /** The city that a form is about: every page says which one it means. */
 const town = (f: FormData) => { const id = cityOf(text(f, 'city')); return built().includes(id) ? id : cityOf(null); };
@@ -196,6 +199,22 @@ export async function opens(_: Told, f: FormData): Promise<Told> {
 export async function finer(f: FormData) {
   await requireAdmin();
   await changeCity({ fine: text(f, 'to') === 'on' });
+  revalidatePath('/admin/money/prices');
+}
+/** What the passes cost. Without `seen` it only says what that would do, and with it whoever sends it has read how much money goes back (lib/prices.ts). */
+export async function changePrices(_: Priced, f: FormData): Promise<Priced> {
+  await requireAdmin();
+  const cents = (name: string) => Math.round(Number(text(f, name, 12).replace(',', '.') || NaN) * 100), to = Object.fromEntries(KINDS.map((k) => [k, cents(k)])) as Prices, seen = text(f, 'seen', 120);
+  const r = await setPrices(to, { refund: f.get('refund') === 'on', ...(seen && { seen }) });
+  if ('error' in r) return { error: r.error };
+  if (!r.set) return { plan: r.plan, to };
+  revalidatePath('/admin/money', 'layout');
+  return { ok: r.plan.all.passes ? 'Οι νέες τιμές ισχύουν. Οι επιστροφές φεύγουν σε δέκα λεπτά.' : 'Οι νέες τιμές ισχύουν.' };
+}
+/** Those that Stripe has refused for good, once more. */
+export async function retryRebates() {
+  await requireAdmin();
+  await again();
   revalidatePath('/admin/money/prices');
 }
 export async function wireless(f: FormData) {

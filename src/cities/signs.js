@@ -3,6 +3,7 @@
 export const SIGNS = {
   athens: { sign: 'ΑΘΗΝΑ', latin: 'ATHINA', is: 'Αθήνα', path: '/', short: 'ath' },
   thessaloniki: { sign: 'ΘΕΣΣΑΛΟΝΙΚΗ', latin: 'THESSALONIKI', is: 'Θεσσαλονίκη', path: '/thessaloniki', short: 'skg' },
+  patra: { sign: 'ΠΑΤΡΑ', latin: 'PATRA', is: 'Πάτρα', path: '/patra', short: 'gpa' }, // the airport at Άραξος
 };
 export const FIRST = 'athens'; // the one at the address of the game itself
 export const isCity = (id) => Object.hasOwn(SIGNS, id);
@@ -12,6 +13,8 @@ export const doorOf = (id = FIRST) => ({ path: id === FIRST ? '/city' : `/city/$
 /** The roads between two of them: kilometres, and the towns that one passes with how far they are from the first. */
 const ROADS = [
   { ends: ['athens', 'thessaloniki'], km: 502, past: [['Θήβα', 88], ['Λαμία', 214], ['Λάρισα', 355], ['Κατερίνη', 434]] },
+  { ends: ['athens', 'patra'], km: 212, past: [['Ελευσίνα', 21], ['Κόρινθος', 84], ['Ξυλόκαστρο', 118], ['Αίγιο', 178]] },
+  { ends: ['thessaloniki', 'patra'], km: 468, past: [['Κατερίνη', 68], ['Λάρισα', 147], ['Λαμία', 288], ['Ιτέα', 356], ['Ναύπακτος', 452]] },
 ];
 /** The way from one to the other, or null if there is no road yet: { km, past: [[town, how far it is from where one started]] }. */
 export function way(from, to) {

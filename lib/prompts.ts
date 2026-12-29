@@ -93,11 +93,11 @@ export function own(id: Id): Line[] {
 /** What came to a city after its recordings were made (`more` in its talk.js), so that the server records it: small talk, and what of src/game/more.js is said otherwise there. */
 export const newer = (id: Id): Line[] => {
   const { more } = CITIES[id].talk, old = new Set(talks(MORE.talks as Talk[]).filter((t) => t.old).map((t) => t.line[0]));
-  return [...chat(more), ...Object.entries('dialect' in more ? more.dialect : {}).map(([was, now]) => ({ ...greek(now), old: old.has(was) }))];
+  return [...chat(more), ...Object.entries<string>('dialect' in more ? more.dialect : {}).map(([was, now]) => ({ ...greek(now), old: old.has(was) }))];
 };
 
-/** What the rare passengers say. The game brings all of it, so it is not among what `voiced` records with the players' credits. */
-export const rare = (city?: Id): Line[] => NAMES.flatMap((id) => guests(id, city).map((el) => greek(el, [id])));
+/** What the rare passengers say. The game brings all of it, so it is not among what `voiced` records with the players' credits. Without a city: in all whose words are final. */
+export const rare = (city?: Id): Line[] => NAMES.flatMap((id) => [...new Set((city ? [city] : aloud()).flatMap((c) => guests(id, c)))].map((el) => greek(el, [id])));
 
 /** What passengers may bring up now: today's news first, then the questions that are switched on, those for every city and those for these. */
 async function on(cities: Id[]) {

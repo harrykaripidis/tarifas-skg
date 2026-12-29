@@ -65,7 +65,7 @@ export class Quarters {
   private told = 0; // milliseconds for the pages since the last step
   private cost = 0;
   private work: number[];
-  private minute = { steps: 0, spent: 0, cars: 0 };
+  private minute = { steps: 0, spent: 0, cars: 0, each: 0, own: 0 };
   constructor(private nav: Nav, private crews: Crew[], private sheets: Sheet[], private say: (id: string, m: object) => void = () => {}) {
     (this.come = crews.map(() => [])), (this.work = crews.map(() => 0));
   }
@@ -111,11 +111,11 @@ export class Quarters {
   }
   /** Rather fewer cars than late ones, see `spare` in server/traffic.ts, and the borders a little towards whoever has more to do. */
   private balance(done: Done[], before: number, after: number) {
-    const { work, borders, minute } = this, spent = Math.max(before + Math.max(...done.map((d) => d.spent)), before + after + this.told); // while we tell the pages of one step the quarters may be at the next
+    const { work, borders, minute } = this, told = this.told, spent = Math.max(before + Math.max(...done.map((d) => d.spent)), before + after + told); // while we tell the pages of one step the quarters may be at the next
     this.told = 0;
     this.cost += (spent - this.cost) * 0.03;
     this.thin = thinner(this.thin, this.cost);
-    minute.steps++, (minute.spent += spent), (minute.cars += this.cars.length);
+    minute.steps++, (minute.spent += spent), (minute.cars += this.cars.length), (minute.each += done.reduce((all, d) => all + d.spent, 0) / done.length), (minute.own += before + after + told);
     done.forEach((d, k) => (work[k] += (d.spent - work[k]) * 0.03));
     borders.forEach((z, k) => {
       const off = work[k + 1] - work[k];
@@ -175,11 +175,11 @@ export class Quarters {
   dismiss(id: string) {
     this.calls.push({ what: 'dismiss', id });
   }
-  /** As in server/traffic.ts, and how busy the busiest of the quarters was. */
+  /** As in server/traffic.ts, and how busy the busiest of the quarters was. each: what a step took a quarter on average, where `step` is the slowest of them, and own: what it took this thread itself. Far apart, each and step: one quarter has more to do than the others, or all of them have their heavy moments in turn. */
   since(): ReturnType<Streets['since']> {
-    const { steps, spent, cars } = this.minute, busy = Math.max(...this.crews.map((c) => c.busy()));
-    this.minute = { steps: 0, spent: 0, cars: 0 };
-    return steps ? { cars: Math.round(cars / steps), step: spent / steps, busy } : {};
+    const { steps, spent, cars, each, own } = this.minute, busy = Math.max(...this.crews.map((c) => c.busy()));
+    this.minute = { steps: 0, spent: 0, cars: 0, each: 0, own: 0 };
+    return steps ? { cars: Math.round(cars / steps), step: spent / steps, busy, each: each / steps, own: own / steps } : {};
   }
 
   /** The same as from one `Streets`: whoever goes on from here may have as many quarters as they like. */

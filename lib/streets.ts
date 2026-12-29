@@ -18,6 +18,10 @@ const SAID: [RegExp, string][] = [
 ];
 /** The same for the cities that came later, each with what its own map writes: Greek, English. Another list than that of Athens, whose recordings are named after what was read. */
 const SAID_IN: Record<string, [RegExp, string][][]> = {
+  patra: [
+    [[/25ης/, 'Εικοστής Πέμπτης'], [/28ης/, 'Εικοστής Ογδόης'], [/21ης/, 'Εικοστής Πρώτης'], [/&/, 'και'], [/ - /, ' ']],
+    [[/25is|25th/, 'Twenty-fifth'], [/28is|28th/, 'Twenty-eighth'], [/21is|21st/, 'Twenty-first'], [/&/, 'and'], [/ - /, ' ']],
+  ],
   thessaloniki: [
     [[/25ης/, 'Εικοστής Πέμπτης'], [/26ης/, 'Εικοστής Έκτης'], [/28ης/, 'Εικοστής Ογδόης'], [/30ής/, 'Τριακοστής'], [/17ης/, 'Δεκάτης Εβδόμης'], [/19ης/, 'Δεκάτης Ενάτης'], [/στη Γ['΄](?= Σεπτ)/, 'στην Τρίτης'], [/3ης|Γ['΄](?= Σεπτ)/, 'Τρίτης'], [/&/, 'και'], [/ - /, ' ']],
     [[/25th of March|25is Martiou/, 'Twenty-fifth of March'], [/G' Septemvriou|3rd Septemvríou/, 'Third of September'], [/26 Oktovriou/, 'Twenty-sixth of October'], [/28is Oktovriou/, 'Twenty-eighth of October'], [/30is Oktovriou/, 'Thirtieth of October'], [/&/, 'and'], [/ - /, ' '], [/[íï]/g, 'i'], [/á/g, 'a'], [/é/g, 'e'], [/ó/g, 'o'], [/ú/g, 'ou']],

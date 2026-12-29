@@ -211,7 +211,7 @@ const PLACE = {
 
 export class Trinkets {
   constructor(cabin, view) {
-    Object.assign(this, { cabin, view, made: {}, up: cabin.camera.aspect < 1, dog: bought.has.has('dog') });
+    Object.assign(this, { cabin, view, made: {}, up: cabin.camera.aspect < 1, dog: bought.seen.has('dog') });
     this.swing = { a: 0, va: 0, b: 0, vb: 0, w: 0, vw: 0 }; // the tree: forward, sideways, and round its string
     this.nod = { a: 0, va: 0, b: 0, vb: 0 }; // the head: up and down, and to the sides
     this.rock = { a: 0, va: 0, b: 0, vb: 0 }; // the potato, on its round foot: forward, and sideways

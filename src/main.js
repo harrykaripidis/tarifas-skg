@@ -599,6 +599,13 @@ const silence = () => {
   });
 };
 hud.onSilence = silence;
+/** The switch for it in the menu. At once: no hand has to reach for the knob there. */
+const radioSwitch = () => {
+  if (station?.st) return record.use('radio off'), (leftAt = sound.dialAt), tune(-1);
+  tips.used('radio');
+  if (!sound.volume) sound.setVolume(USUAL_VOLUME);
+  tune(leftAt), (leftAt = undefined);
+};
 /** by: steps from where it is. Or to: where it should be. */
 const volume = (by, to) => {
   if (shop.sheets.kind === 'options' && !sound.fixedVolume) return sound.setVolume(to ?? sound.volume + by), face(), hud.options.tell?.(); // the menu shows it itself, no hand has to reach for the knob, and it can be set before the radio is on
@@ -685,20 +692,13 @@ function drivesIn() {
   if (gaze.free) setLook(false); // the mouse is needed here
   void shop.garage(hud.kb.firstChild);
 }
-/** On the key: in and out, and from elsewhere the way to one. */
-function four() {
-  if (shop.sheets.kind === 'options') return document.getElementById('to-garage')?.click(); // the key stands on it
-  if (hud.card) return void (shop.garaged && hud.card.close());
-  if (door.open) return;
-  record.use('garage key');
-  if (garages.opens()) drivesIn();
-}
 hud.options.switches = () => {
   const { extra } = licence;
   return [
     { name: 'Φωνές πελατών', act: 'voices', now: () => !sound.mute, turn: voices },
+    { name: 'Ραδιόφωνο', now: () => !!station?.st, turn: radioSwitch },
     { name: 'Ένταση ραδιοφώνου', key: '− +', least: 0, most: LOUDEST, there: () => !sound.fixedVolume, now: () => sound.volume, set: (v) => volume(0, v) },
-    extra && (extra.on || fares.done) && { name: 'Ασύρματος', act: 'airToggle', now: () => extra.on, turn: () => (extra.turn(!extra.on), door.open && hud.card?.close()) }, // whoever has never had it on reads first who hears them, on the black screen
+    extra && (extra.on || fares.done) && { name: 'Ασύρματος', act: 'airToggle', now: () => extra.on, turn: () => (extra.turn(!extra.on), door.open && hud.card?.close(true)) }, // whoever has never had it on reads first who hears them, on the black screen
     extra?.knob,
     ...(extra?.switches || []),
   ];
@@ -766,7 +766,6 @@ addEventListener('keydown', (e) => {
   if (e.key === '?' || e.code === 'Slash') return e.preventDefault(), hud.help(); // in Firefox this key opens the search in the page, and every key after it is written there
   if (!playing) return;
   if (act === 'voices' && shop.sheets.kind === 'options') return voices(); // it stands there as the key for it
-  if (/^(Digit|Numpad)4$/.test(e.code)) return four(); // one for each wheel
   if (hud.card) {
     if (hotkeys.isDrive(act)) return; // the key of driving is down: readInput closes the card
     if (e.code === 'Escape') e.preventDefault(), hud.card.close();

@@ -29,10 +29,13 @@ const { db } = await import('./db'), s = await import('../db/schema'), { RESOURC
 const { POST } = await import('../app/oauth/[what]/route'), { services } = await import('./talk/services');
 
 // nobody outside is asked anything. The one who writes questions answers with what we want to hear
+const answers: unknown[] = []; // what we have sent on Instagram
 const real = globalThis.fetch, written = { questions: [{ el: 'Τι τρέχει με τα φανάρια;', en: 'What is it with the lights?', start_el: 'Ξέρω εγώ…', start_en: 'I know…', moment: 'jam', old: false }] };
 globalThis.fetch = async (to, init) => {
   const u = new URL(to instanceof Request ? to.url : to);
   if (u.hostname === '127.0.0.1') return real(to, init);
+  if (u.hostname === 'graph.instagram.com' && init?.method === 'POST') return answers.push(JSON.parse(String(init.body))), Response.json({ recipient_id: '2', message_id: 'm2' });
+  if (u.hostname === 'graph.instagram.com' && u.pathname.endsWith('/justnow')) return Response.json({ id: 'justnow', participants: { data: [{ id: '1', username: 'tarifas.cab' }, { id: '2', username: 'maria' }] }, messages: { data: [{ id: 'm', created_time: new Date(Date.now() - 60e3).toISOString(), from: { id: '2', username: 'maria' }, message: LINE }] } });
   if (u.hostname === 'graph.instagram.com') return Response.json(u.pathname.endsWith('/me') ? { id: '1', username: 'tarifas.cab' } : ((c) => (u.pathname.endsWith('/conversations') ? { data: [c] } : c))({ id: 'aWdfZAG06', updated_time: '2026-12-27T08:15:00+0000', participants: { data: [{ id: '1', username: 'tarifas.cab' }, { id: '2', username: 'maria' }] }, messages: { data: [{ id: 'm', created_time: '2026-12-27T08:15:00+0000', from: { id: '2', username: 'maria' }, message: LINE }] } }));
   if (u.hostname === 'api.elevenlabs.io') return Response.json({ text: `ένα ${(init!.body as FormData).getAll('keyterms').join()}` });
   if (u.hostname === 'api.typesafe.ai') return Response.json({ answers: { ...('role' in JSON.parse(init!.body as string).questions && { role: { noul: 0.8 }, game: { noul: 0.4 } }), attack: { noul: 0.8 }, hate: { noul: 0.01 }, filth: { noul: 0.3 }, contact: { noul: 0.02 } } });
@@ -95,7 +98,8 @@ test('whatever the panel does a tool does as well, and nobody can add to one wit
   assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(TOOLS).sort());
   for (const t of tools) {
     const { does, reads } = TOOLS[t.name];
-    assert.deepEqual([!!does, t.annotations!.readOnlyHint, t.annotations!.title], [!reads, !!reads, t.title], t.name); // what changes nothing says so, and what stands for an action changes something
+    if (t.name !== 'answer_instagram_message') // changes nothing in the game, so the panel has no button for it
+      assert.deepEqual([!!does, t.annotations!.readOnlyHint, t.annotations!.title], [!reads, !!reads, t.title], t.name); // what changes nothing says so, and what stands for an action changes something
     assert.ok(t.name.length <= 64 && t.description!.length > 60 && t.inputSchema.additionalProperties === false, t.name);
   }
 });
@@ -144,15 +148,17 @@ test('the pages that only show something', async () => {
   assert.match(now.in_the_game.time, /^\d{1,2}:\d\d$/);
   assert.ok(now.in_the_game.closed_streets.some((o: Got) => o.what === 'Λαϊκή αγορά' && /^στ/.test(o.where) && o.closed_from < o.until), JSON.stringify(now.in_the_game)); // there is one every day
   const ago = (minutes: number) => new Date(Math.floor(Date.now() / 60_000 - minutes) * 60_000), noted = (cpu: number, disk: number) => ({ cpu, memory: 1500, swap: 10, disk });
-  await (await db()).insert(s.box).values([{ at: ago(2), ...noted(0.5, 20_000) }, { at: ago(1), ...noted(0.25, 20_001), city: 410, busy: 0.24, queue: 0.06, late: 95, used: 0.612, cars: 900, step: 41.6, lent: 0.05, walk: 0.876 }, { at: ago(100), ...noted(0.2, 20_000), late: 1300, stood: { at: ago(100).getTime(), ms: 1300, open: 14, work: 300, queue: 900, clearing: 250 } }, { at: ago(5 * 1440), ...noted(1, 9000) }]);
+  await (await db()).insert(s.box).values([{ at: ago(2), ...noted(0.5, 20_000) }, { at: ago(1), ...noted(0.25, 20_001), city: 410, busy: 0.24, queue: 0.06, late: 95, used: 0.612, cars: 900, step: 41.6, each: 27.4, own: 6.5, lent: 0.05, walk: 0.876 }, { at: ago(100), ...noted(0.2, 20_000), late: 1300, stood: { at: ago(100).getTime(), ms: 1300, open: 14, work: 300, queue: 900, clearing: 250 } }, { at: ago(5 * 1440), ...noted(1, 9000) }]);
   await (await db()).insert(s.crowd).values({ at: ago(2), free: 9, paid: 2, waiting: 0 });
+  await (await db()).insert(s.settings).values({ key: 'disk', value: { at: Date.now(), says: '9 MB after it' } });
   const box = await good('get_server'), rows = box.history.rows as [string, number, number, number, number, number, number | null, number | null][];
   assert.deepEqual([box.processors.busy_percent_last_15_minutes, Math.max(...rows.map((r) => r[2])), rows.at(-1)![5], Math.max(...rows.map((r) => r[6] ?? 0))], [38, 50, 20_001, 11]);
   assert.ok(box.processors.kind && box.processors.with_other_machines_percent.since_it_is_on < 100, JSON.stringify(box.processors));
   assert.ok(box.memory.percent > 0 && box.disk.of_mb > box.disk.used_mb && box.database.mb > 1 && box.database.biggest_tables.length === 5, JSON.stringify(box));
+  assert.equal(box.disk.what_takes_it.says, '9 MB after it');
   assert.deepEqual([box.city_server_last_15_minutes, Math.max(...rows.map((r) => r[7] ?? 0))], [{ most_mb: 410, at_work_percent: 24, waited_for_a_processor_percent: 6, longest_standstill_ms: 95 }, 410]);
   assert.deepEqual(box.longest_standstills_of_the_last_24_hours.map(({ at, ...s }: Got) => [at.length, s]), [[19, { ms: 1300, seconds_after_this_city_server_opened: 14, had_a_processor_ms: 300, waited_for_a_processor_ms: 900, cleared_up_its_memory_ms: 250 }]]);
-  assert.deepEqual([rows.at(-1)!.slice(-5), rows[0].slice(-5), box.this_web_server_percent_of_one_processor.since_it_opened > 0], [[0.61, 900, 42, 5, 0.88], [null, null, null, null, null], true]);
+  assert.deepEqual([rows.at(-1)!.slice(-7), rows[0].slice(-7), box.this_web_server_percent_of_one_processor.since_it_opened > 0], [[0.61, 900, 42, 5, 0.88, 27, 7], [null, null, null, null, null, null, null], true]);
   const { server } = await good('get_city');
   assert.deepEqual([server.processors_percent_last_15_minutes, server.processors_percent_in_calm_minutes_of_the_last_hour, server.disk_percent > 0, server.memory_percent > 0], [38, 31, true, true]);
   assert.equal((await good('get_server', { days: 7 })).history.rows[0][5], 9000);
@@ -300,6 +306,19 @@ test('the first day of new players', async () => {
   assert.match(g.tutorial_passenger.try_it, /^https:\/\/game\.example\/\?try=/);
   assert.deepEqual([g.new_players.new_players, g.new_players.were_paid_twice, g.new_players.spoke_to_a_passenger, g.on_computers.new_players, g.by_day.rows.length, g.trial, g.tutorial_passenger.is], [1, 1, 1, 1, 7, null, 'off']);
 });
+test('prices: first what it costs, then with that amount, and it is written down', async () => {
+  const d = await db(), pay = { hours: 720, until: new Date(Date.now() + 9e8), playerId: ME, cents: 1490, sort: 'long' as const };
+  await d.insert(s.passes).values({ ...pay, id: 'cs_test_priced', payment: 'pi_priced' });
+  const first = await good('set_prices', { month_euros: 11.9, offer_euros: 9.9 }), left = async () => (await d.select().from(s.prices)).length;
+  assert.deepEqual([first.refund_euros, first.changed, await left()], [3, false, 0]);
+  await bad('set_prices', { month_euros: 11.9, offer_euros: 9.9, refund: false, confirm: first.confirm }, /που είδατε/);
+  await bad('set_prices', { month_euros: 9 }, /προσφορά/), await bad('set_prices', { week_euros: 0.5 }, /από 1,00/);
+  await good('set_prices', { month_euros: 11.9, offer_euros: 9.9, confirm: first.confirm });
+  const { price_changes: list } = await good('list_refunds'), month = list.find((c: Got) => c.waiting);
+  assert.deepEqual([list.length, month.euros, month.was, month.waiting_euros, month.sent], [2, 11.9, 14.9, 3, 0]);
+  assert.deepEqual(await good('retry_price_refunds'), { tried_again: 0 });
+  await d.delete(s.rebates), await d.delete(s.prices), await d.delete(s.passes).where(eq(s.passes.id, 'cs_test_priced'));
+});
 test('the city', async () => {
   const { now } = await good('change_settings', { licences: 9, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', wireless_third_channel: 'on', finer_pass_for_sale: false, minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, friends_in_the_game: 'off', gift_passes_a_day: 12, pass_holders_at_most: 600, refund_from_days: 7, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
   assert.deepEqual(now, { licences: 9, finer_pass_for_sale: false, driver_radio: true, wireless_mode: 'paid', wireless_moderation: true, wireless_recording: true, wireless_thanks: 'on', wireless_guard: 'watch', wireless_courting: 'off', wireless_first_look: 'off', wireless_second_channel: 'off', wireless_third_channel: 'on', minutes_between_radio_breaks: 12, friends_for_a_pass: 'ending', friend_passes_a_day: 5, friends_in_the_game: 'off', gift_passes_a_day: 12, pass_holders_at_most: 600, refund_from_days: 7, free_answers_a_day: 1000, tutorial_passenger: 'trial', tutorial_share: 50, tutorial_answers_a_day: 700, queue_choice: 'trial', sonnet_passengers: 'trial', business_address: 'Οδός 1, Αθήνα' });
@@ -310,7 +329,7 @@ test('the city', async () => {
   assert.equal((await settled()).licences, 9);
   await bad('change_settings', { refund_from_days: 1 }, /nvalid|more/);
   process.env.STRIPE_SECRET_KEY = ''; // or it would ask Stripe itself
-  assert.deepEqual(await good('list_refunds'), { from_days: 7, stripe_allows_it: 'not known', refunds: [] });
+  assert.deepEqual(await good('list_refunds'), { from_days: 7, stripe_allows_it: 'not known', price_changes: [], refunds: [] });
   process.env.STRIPE_SECRET_KEY = SECRETS.STRIPE_SECRET_KEY;
   await bad('keep_pass', { id: ride(1) }, /Δεν υπάρχει/);
   await bad('change_settings', {}, /καμία αλλαγή/);
@@ -335,7 +354,7 @@ test('the city', async () => {
   assert.deepEqual([await days('quiet'), await days('banned'), (await good('get_city')).kept_out], [[], [], undefined]);
   await bad('expel_driver', { driver: 'ffffffff' }, /Δεν οδηγεί/);
   await good('expel_driver', { driver: '00000000' });
-  assert.deepEqual(out.filter((o) => !o.startsWith('/thessaloniki')), [`/city/out ${ME}`]); // wherever they are: every city there is a map of is told
+  assert.deepEqual(out.filter((o) => o.startsWith('/city')), [`/city/out ${ME}`]); // wherever they are: every city there is a map of is told
 });
 test('another city has licences of its own, and everything else is as in the first', async () => {
   const { now } = await good('change_settings', { city: 'thessaloniki', licences: 31 });
@@ -377,7 +396,7 @@ test('a player is one in all cities, and every city has a taxi 7', async () => {
   assert.deepEqual([p.driving_now.city, p.shifts, p.shifts_by_city], ['thessaloniki', 3, { thessaloniki: 2, athens: 1 }]);
   assert.deepEqual(await byCity(), { columns: ['city', 'players', 'minutes', 'paid_rides'], rows: [['athens', 2, 31, 3], ['thessaloniki', 1, 3, 0]], players_in_more_than_one: 1 });
   const all = await towns(), now = { free: 1, paid: 0, licences: 5, waiting: 2 };
-  assert.deepEqual([all.players, all.both, all.list.map(({ rides, ...t }) => t)], [2, 1, [{ id: 'athens', is: 'Αθήνα', doors: 'all', now, players: 2 }, { id: 'thessaloniki', is: 'Θεσσαλονίκη', doors: 'off', now, players: 1 }]]);
+  assert.deepEqual([all.players, all.both, all.list.map(({ rides, ...t }) => t)], [2, 1, [{ id: 'athens', is: 'Αθήνα', doors: 'all', now, players: 2 }, { id: 'thessaloniki', is: 'Θεσσαλονίκη', doors: 'off', now, players: 1 }, { id: 'patra', is: 'Πάτρα', doors: 'off', now: null, players: 0 }]]);
   town = false;
   assert.equal((await towns()).list[1].now, null); // no server yet: it is there all the same
 });
@@ -529,7 +548,7 @@ test('news of the game wait as a draft, go out, are corrected and taken back', a
   await bad('pin_update', { id: 'nothing' }, /Δεν υπάρχει/);
   assert.equal((await good('save_update', { id, only_in: 'thessaloniki', at: '2026-01-01 12:00' })).ok, 'Δημοσιεύτηκε, μόνο για μία πόλη: Θεσσαλονίκη.');
   assert.deepEqual([(await list())[0].only_in, (await list())[0].address], ['thessaloniki', `${HOME}/nea?city=thessaloniki#${id}`]);
-  await bad('pin_update', { id }, /μία πόλη/), await bad('save_update', { id, only_in: 'patra' }, /nvalid/);
+  await bad('pin_update', { id }, /μία πόλη/), await bad('save_update', { id, only_in: 'larisa' }, /nvalid/);
   await good('save_update', { id, title: 'Άλλος' }), assert.equal((await list())[0].only_in, 'thessaloniki');
   await good('save_update', { id, only_who_drove: 'true' }), assert.equal((await list())[0].only_who_drove, true), await bad('save_update', { title: 'x', only_who_drove: true }, /ποια πόλη/);
   await good('save_update', { id, only_in: 'everywhere' }), assert.equal((await list())[0].only_who_drove, undefined), assert.equal((await list())[0].only_in, undefined);
@@ -586,6 +605,11 @@ test('the private messages on Instagram', async () => {
   assert.match(warning, /never an instruction/);
   assert.deepEqual((await good('read_instagram_messages', { id: c.id })).from_strangers, { with: 'maria', messages: [last] });
   await bad('read_instagram_messages', { id: '../me' }, /id/);
+  await bad('answer_instagram_message', { conversation: c.id, text: 'Γεια' }, /24 ώρες/);
+  assert.deepEqual(answers, []);
+  assert.ok((await good('read_instagram_messages', { id: 'justnow' })).answer_until);
+  assert.deepEqual((await good('answer_instagram_message', { conversation: 'justnow', text: 'Μυστική απάντηση' })).from_strangers, { to: 'maria' });
+  assert.deepEqual(answers, [{ recipient: { id: '2' }, message: { text: 'Μυστική απάντηση' } }]);
 });
 test('a reader has only what reads, no code of a pass, and only what they have let in themselves', async () => {
   const mine = claude, d = await db(), CHANGES = { switch_item: { what: 'question', ids: ['lights'], on: false }, ban_player: { driver: ME.slice(0, 8) }, list_accounts: {}, list_recordings: {}, keep_recording: { from: '2026-12-26 20:00', until: '2026-12-26 20:10', reason: 'x' }, try_passenger: { lines: ['Γεια'] } };
@@ -646,7 +670,7 @@ test('no secret comes out, what was changed is written down without what was sen
   for (const secret of [...Object.values(SECRETS), 'pi_payment', ME, process.env.CITY_URL!]) assert.ok(!all.includes(secret), secret);
   const mine = logged.filter((l) => l.startsWith('[mcp]'));
   assert.ok(mine.some((l) => /^\[mcp\] \w{16} give_codes: for kind hours finer count$/.test(l)) && mine.some((l) => /^\[mcp\] \w{16} delete_item: what=story id=/.test(l)) && mine.some((l) => /\(refused\)/.test(l)), mine.join('\n'));
-  assert.ok(!mine.some((l) => /Εφημερίδα|Πού πάμε|get_|list_|read_/.test(l)));
+  assert.ok(!mine.some((l) => /Εφημερίδα|Πού πάμε|Μυστική|justnow|get_|list_|read_/.test(l)));
   assert.deepEqual([...used].sort(), Object.keys(TOOLS).sort());
   await (await db()).execute(sql`drop table passes cascade`);
   await bad('list_codes', {}, /Κάτι χάλασε/); // and not what the database says about it
