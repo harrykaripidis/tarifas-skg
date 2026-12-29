@@ -63,11 +63,20 @@ function old({ money, stars, secs, rank, spot }) {
     ${goes ? `<p class="wipe">${esc(goes)}</p>` : ''}</div>`;
 }
 
+/** The address of another city, with what the page has to carry along: in trying mode everything, otherwise ?alone if it is on and the code of whoever sent them. */
+export function cityHref(path) {
+  if (globalThis.trying || globalThis.window?.trying) return path + location.search;
+  const here = new URLSearchParams(location.search), there = new URLSearchParams(), code = friend();
+  if (here.has('alone')) there.set('alone', here.get('alone') || '');
+  if (code) there.set('f', code);
+  const query = there.toString();
+  return path + (query ? `?${query}` : '');
+}
 /** Where else one can drive: road signs over the street outside, one for each city. A link like any other: whoever wants it in a new tab gets it. The post stands in the street: street/onward.js. */
 function signs() {
   const open = onwards(CITY.id, document.documentElement.dataset.cities);
   if (!open.length) return '';
-  return `<nav class="signs" aria-label="Άλλη πόλη">${open.map(({ id, km }) => `<a href="${SIGNS[id].path}${window.trying ? esc(location.search) : friend() ? `?f=${esc(friend())}` : ''}" data-city="${id}"><b>${SIGNS[id].sign}</b> <i lang="en">${SIGNS[id].latin}</i> <em>${km}</em><svg viewBox="-29 -44 58 88"><path d="M-14 14 14-14M-8-14H14V8"/></svg></a>`).join('')}</nav>`;
+  return `<nav class="signs" aria-label="Άλλη πόλη">${open.map(({ id, km }) => `<a href="${esc(cityHref(SIGNS[id].path))}" data-city="${id}"><b>${SIGNS[id].sign}</b> <i lang="en">${SIGNS[id].latin}</i> <em>${km}</em><svg viewBox="-29 -44 58 88"><path d="M-14 14 14-14M-8-14H14V8"/></svg></a>`).join('')}</nav>`;
 }
 
 const READ = 1000; // milliseconds in which nobody has read why there is no microphone

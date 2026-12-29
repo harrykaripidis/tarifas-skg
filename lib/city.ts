@@ -15,7 +15,7 @@ export type Driver = { id: string; licence: number; since: number; at: Place | n
 export type Place = [x: number, z: number];
 /** street: where the passenger got in. name: where they want to go, in the words of our map, or empty if it is not on it. */
 export type Trip = { from: Place; to: Place; street: string; name: string };
-/** Metres from the middle of the city, to the east or the south: nobody is further out than this. The last street of the southern suburbs is at 15,152, and that of Thessaloniki at 16,552. */
+/** Metres from the middle of the city, to the east or the south: the furthest that a page may report. The last street of the southern suburbs is at 15,152, and that of Thessaloniki at 22,396 (past this bound). */
 export const EDGE = 20_000;
 /** A taxi rank where a cab or a passenger waits. key: which one (lib/ranks.ts). cabs: their numbers, the first in line first. folk: how many passengers stand there. */
 export type AtRank = { key: string; cabs: number[]; folk: number };

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { type Asked, cities, leadTo, opened } from '@/lib/cities';
+import { friendly } from '@/lib/friends';
 import { NAME, about } from '@/lib/site';
 import { PICTURES, shared } from '@/app/shared';
 import { CITIES } from '@/src/cities/all.js';
@@ -15,9 +16,15 @@ import festiveWide from './xmas-wide.avif';
 
 const { is, path } = SIGNS.thessaloniki, ABOUT = about(is), COLOURS = Object.fromEntries(Object.entries(CITIES.thessaloniki.poster).map(([k, v]) => [`--${k}`, v])); // those of its cabs
 
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata({ searchParams }: { searchParams: Asked }): Promise<Metadata> {
   const title = `${NAME}: το παιχνίδι που σας κάνει ταξιτζή στη ${is}`;
   if (!(await opened()).includes('thessaloniki')) return { title, robots: { index: false, follow: false } };
+  const { f } = await searchParams, code = typeof f === 'string' && friendly(f);
+  if (code) {
+    const where = ['Αθήνα', ...(await opened()).map((id) => SIGNS[id].is)].join(' ή ');
+    const { openGraph, twitter } = shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${where}`, 'Ένας φίλος σάς περιμένει στην πιάτσα. Δωρεάν, χωρίς κατέβασμα και χωρίς λογαριασμό.', `${path}?f=${code}`, PICTURES.called);
+    return { openGraph, twitter };
+  }
   return { ...shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${is}`, ABOUT, path, PICTURES.thessaloniki), title };
 }
 
