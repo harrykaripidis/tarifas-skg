@@ -44,7 +44,7 @@ export function Friends() {
 
   if (s === null) return <Name><h1>Αυτή η προσφορά έχει κλείσει.</h1><p>Οδηγείτε όπως πάντα, δωρεάν. <a href="/">Στο παιχνίδι</a></p></Name>;
   const friends = s?.friends || [], seated = friends.slice(0, ROOM), others = friends.slice(ROOM), { pass, late } = s || {}, done = !!pass || late;
-  const why = new Set(friends.map((f) => f.why)), phone = !!s && !!navigator.share && matchMedia('(pointer: coarse)').matches, host = s ? new URL(s.link).host : location.host;
+  const why = new Set(friends.map((f) => f.why)), phone = !!s && !!navigator.share && matchMedia('(pointer: coarse)').matches, host = s?.link ? new URL(s.link).host : typeof location === 'undefined' ? '' : location.host;
   const copied = async (text: string, what: string) => {
     if (await copy(text)) return say(what), setTimeout(() => say(''), 3000);
     if (field.current) getSelection()?.selectAllChildren(field.current); // the browser keeps the clipboard to itself: they press copy themselves
