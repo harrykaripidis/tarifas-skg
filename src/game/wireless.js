@@ -565,6 +565,7 @@ export default class Wireless {
       if (this.asking) this.drop(); // somebody was quicker: `busy` is on its way, and makes a noise of its own
       else this.click(0.1);
       this.theirs = m.licence;
+      this.g.mates?.met(m.licence);
       if (this.muted?.delete(m.licence)) hold(this.since, this.muted); // we do hear them: the city has forgotten it, or somebody else drives that taxi now
       this.speaker?.fresh(m.late);
     } else if (!this.mine) this.seat.line.say({ t: 'over' }); // we do not want to any more: nobody has to wait for us

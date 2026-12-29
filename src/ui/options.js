@@ -83,13 +83,13 @@ export class Options {
     return [];
   }
   /** sheets: where it opens (sheet.js), out of the button `from`. street: what there is only at the wheel (game/shop.js), or nothing on the first page: can: what the server says to whoever could have a pass, shop(from): the page about it, career(from): what they have done so far, news(from): what is new, unread: and they have not read it, top(from): the leaderboard, once the city has said who is on it, home(): back to the first page. */
-  show(sheets, from, street, move = street?.move) {
+  show(sheets, from, street, move = street?.move, mates = street?.mates) {
     const { hud } = this, e = sheets.show('options', from, `<div class="page"><h2>${street ? 'Μενού' : 'Ρυθμίσεις'}</h2></div>`), page = e.querySelector('.page');
     const full = CAN && { name: 'Πλήρης οθόνη', act: 'fullscreen', now: whole, turn: () => (hud.onUse?.('full screen'), void turn()) };
     const smoking = { name: 'Αυτόματο άναμμα τσιγάρου', now: () => habit.on, turn: () => (habit.on = !habit.on) };
     const tell = () => (graphics.isConnected && hud.graphics.tell(graphics), all.forEach((b) => b.tell()));
     const graphics = hud.graphics.part(!!street, () => sheets.back()), all = [full, ...(street ? this.switches() : []), smoking].filter(Boolean).map((s) => (s.set ? loudness : toggle)(s, tell)), [shift, by] = gears(hud, tell), { pad } = hud;
-    page.append(graphics, ...all, shift, ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', (b) => this.keys(sheets, b, street))] : []), ...(street?.career ? [leads('Η καριέρα σας', street.career)] : []), ...(street?.top ? [leads('Κατάταξη', street.top)] : []), ...(street ? [this.news(street)] : []), leads('Συνέχεια σε άλλη συσκευή', move), who(hud));
+    page.append(graphics, ...all, shift, ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', (b) => this.keys(sheets, b, street))] : []), ...(street?.career ? [leads('Η καριέρα σας', street.career)] : []), ...(street?.top ? [leads('Κατάταξη', street.top)] : []), ...(mates ? [leads(`Φίλοι${mates.asks ? ` <b>${mates.asks}</b>` : ''}`, mates.open)] : []), ...(street ? [this.news(street)] : []), leads('Συνέχεια σε άλλη συσκευή', move), who(hud));
     if (street) this.road(e, page, street);
     const relabel = () => page.querySelectorAll('.switch[data-act]').forEach((b) => { const k = b.querySelector('kbd'); if (k) k.textContent = keyLabel(b.dataset.act, { primary: true }); });
     const offKeys = subscribe(() => (page.isConnected ? relabel() : offKeys()));

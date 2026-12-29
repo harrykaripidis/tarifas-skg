@@ -40,6 +40,7 @@ export const Settings = z.object({
   courting: z.enum(GUARDS).catch('on'), // the same for one part of that alone, whoever goes on courting a driver who does not want it: it never does more than guard
   first: z.enum(GUARDS).catch('watch'), // whether the small Claude looks first where the large one is asked most (lib/talk/first.ts). off: the large one is asked every time. watch: both are, and it is only counted what the small one would have missed. on: only if the small one finds something
   friends: z.enum(STANDS).catch('on'), // three friends, a pass (lib/friends.ts). ending: nobody new gets a link, and those that are out there still count. off: nobody hears of it any more; passes that were earned stay good in all three
+  mates: z.enum(THIRDS).catch('on'), // whether drivers can be friends in the game (lib/mates.ts). off: nobody sees anything of it, those who are friends stay so, and whoever is blocked too
   rewards: z.number().int().min(0).max(DAILY).catch(10), // and how many of these passes there are in a day, for all together. Whoever comes later gets theirs the next day
   tastes: z.number().int().min(0).max(TASTES).catch(3000), // how many answers there are in a day, for all together, from the first passengers of those who are new and have no pass (lib/taste.ts). 0: none, and nobody hears of it
   tutorial: z.enum(TUTORIALS).catch('off'), // the first passenger of somebody new says how things are done (lib/tutorial.ts). off: nobody's. trial: that of one half of those in the trial, and it is counted how both go on. all: everybody's

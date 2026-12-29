@@ -1,7 +1,7 @@
 // Who is kept out of the city, and the addresses by which somebody is known who comes back in another browser. Reads neither lib/panel.ts nor lib/moderate.ts, which both need it.
 // An address is kept for 30 days after it was last seen, and of whoever is kept out for as long as that lasts. Whoever is off the wireless cannot get rid of it by having everything deleted: it goes when they may speak again, and after the 30 days at the latest. The page /aporrito says so. They are in no copy of the database (deploy/backup.sh), and nobody but an admin sees them.
-import { sql } from 'drizzle-orm';
-import { early, rows } from './db';
+import { type SQL, sql } from 'drizzle-orm';
+import { type Db, early, rows } from './db';
 import { home } from './guard';
 import { owe } from './owed';
 import { type Settings, hold, settled } from './settings';
@@ -48,6 +48,8 @@ export async function forget(player: string, now = Date.now()) {
 
 /** How many others with a finished ride came from the address `a.ip`. ids: whom not to count, because it is about them. */
 const strangers = (ids: ReturnType<typeof sql.param>) => sql`(select count(*) from addresses o where o.ip = a.ip and not o.player_id = any (${ids}::uuid[]) and exists (select 1 from rides r where r.player_id = o.player_id and r.outcome = 'paid'))`;
+/** Whether one of these players was at an address where this one was, unless strangers share it. those: a query for their numbers. */
+export const close = async (player: string, those: SQL, on?: Pick<Db, 'execute'>) => (await rows(sql`select 1 from addresses a join addresses b on b.ip = a.ip where b.player_id = ${player} and a.player_id <> b.player_id and a.player_id in (${those}) and ${CROWD}::int > ${strangers(ids([player]))} limit 1`, on)).length > 0;
 /** The addresses that let nobody new into the city, because somebody who is kept out was there in the last 30 days, and until when each of them does. */
 export async function shut(now = Date.now()): Promise<Map<string, number>> {
   const { banned: list } = await settled(), out = still(list, now), who = ids(out);

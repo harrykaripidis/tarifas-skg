@@ -13,6 +13,7 @@ import { moving } from '../game/moves.js';
 import { codePage } from './code.js';
 import { secret } from './secret.js';
 import { gets, gives, why } from './move.js';
+import { mates } from './mates.js';
 import { news } from './news.js';
 import { buy, early, plainOne, ticket, till } from './pay.js';
 import { Sheets } from './sheet.js';
@@ -331,6 +332,7 @@ export class Menu {
     if (kind === 'options') return this.options(from);
     if (kind === 'news') return void news(this.sheets, from, (ids) => hud.onRead?.(ids));
     if (kind === 'move') return void gives(this.sheets, from, hud.moves, (what) => hud.onUse?.(what), DEAF ? null : (b) => this.page('code', b));
+    if (kind === 'mates') return void mates(this.sheets, from);
     if (kind === 'own') return this.own(this.sheets.show('own', from, OWN));
     const e = codePage(this.sheets, from, async (text) => (moving(text) ? this.comes(from, text) : (await hud.heard, hud.onCode(text))), code);
     e.querySelector('.page').append(el('p', 'small', 'Οι πελάτες απαντούν και με δικά σας κλειδιά Anthropic και ElevenLabs. <button type="button">Βάλτε τα εδώ</button>'));
@@ -338,7 +340,7 @@ export class Menu {
   }
   /** What one sets once (options.js). Whoever has keys of their own takes them out here. Without them the way there is on the page for codes. */
   options(from) {
-    const page = this.hud.options.show(this.sheets, from, null, (b) => this.page('move', b)).querySelector('.page'), { gone } = this.sheets;
+    const page = this.hud.options.show(this.sheets, from, null, (b) => this.page('move', b), !window.trying && { open: (b) => this.page('mates', b) }).querySelector('.page'), { gone } = this.sheets;
     if (this.can?.own) page.append(el('p', 'small', '<button>Τα κλειδιά σας</button>')), (page.lastChild.firstChild.onclick = (e) => this.page('own', e.currentTarget));
     if (this.was) this.sheets.gone = () => (gone(), (this.at('.old .rank').textContent = this.was.rank)); // it has a word for him and one for her
   }

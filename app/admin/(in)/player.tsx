@@ -214,6 +214,13 @@ function About({ p, many: towns, none, small, again }: { p: Player; many: boolea
         {p.answers > 0 && <><dt>Κουβέντες</dt><dd>{many(p.answers, 'απάντηση', 'απαντήσεις')} σε πελάτες</dd></>}
         {p.friends.brought && <><dt>Έφερε</dt><dd><Link href={`/admin/players/friends?open=${p.friends.brought.code}`} onClick={small}>{many(p.friends.brought.came, 'φίλο', 'φίλους')}</Link>, {p.friends.brought.counted === 1 ? 'μετράει ο ένας' : `μετράνε ${n1(p.friends.brought.counted)}`}</dd></>}
         {p.friends.by && <><dt>Τον έφερε</dt><dd><Who id={p.friends.by.player}>{p.friends.by.player.slice(0, 8)}</Who></dd></>}
+        {p.ties && <>
+          {p.ties.friends.length > 0 && <><dt>Φίλοι στο παιχνίδι</dt><dd>{p.ties.friends.map((f, i) => <Fragment key={f.id}>{i > 0 && ', '}<Who id={f.id}>{f.id.slice(0, 8)}</Who> από {date(f.since)}</Fragment>)}</dd></>}
+          {p.ties.asked > 0 && <><dt>Ζήτησε φίλους</dt><dd>{many(p.ties.asked, 'φορά', 'φορές')}{p.ties.refused > 0 && `, δεν τον δέχονται ${n1(p.ties.refused)}`}</dd></>}
+          {p.ties.by.length > 0 && <><dt>Τον απέκλεισαν</dt><dd>{p.ties.by.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Who id={id}>{id.slice(0, 8)}</Who></Fragment>)}</dd></>}
+          {p.ties.blocks.length > 0 && <><dt>Απέκλεισε</dt><dd>{p.ties.blocks.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Who id={id}>{id.slice(0, 8)}</Who></Fragment>)}</dd></>}
+          {p.ties.shy && <><dt>Αιτήματα φίλων</dt><dd>δεν δέχεται</dd></>}
+        </>}
         {p.moves.map((m) => <Fragment key={m.at}><dt>{m.from ? 'Ήρθε από' : m.gone ? 'Σβήστηκε' : 'Πήγε σε'}</dt><dd>{m.gone ? 'για όσα έφερε ο ' : 'άλλη συσκευή, '}<Who id={(m.from || m.to)!}>{(m.from || m.to)!.slice(0, 8)}</Who>, {when(m.at)}</dd></Fragment>)}
         {p.before && <><dt>Πριν το νέο παιχνίδι</dt><dd><span className="coins">{cents(p.before.money)}</span>, {many(p.before.done, 'κούρσα', 'κούρσες')}, ως {when(p.before.at)} <Before id={p.id} done={again} /></dd></>}
         <dt>Κωδικός παίκτη</dt><dd>{p.id.slice(0, 8)}</dd>

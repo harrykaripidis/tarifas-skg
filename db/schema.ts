@@ -1,4 +1,4 @@
-import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, real, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, real, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => 'bytea', fromDriver: (b) => Buffer.from(b) });
 /** One of src/cities. What is older than the second city was in the first. */
@@ -12,7 +12,31 @@ export const players = pgTable('players', {
   country: text(), // nothing is written here any more: the server does not know it
   createdAt: now('created_at'),
   seenAt: now('seen_at'),
-});
+  shy: boolean().notNull().default(false), // nobody can ask them to be friends (lib/mates.ts)
+  went: uuid('went_id').references((): AnyPgColumn => players.id, { onDelete: 'set null' }), // under which number they go on since they went to another device. This one is still good in the browser where it was, and whoever is refused or blocked there is so here (lib/mates.ts)
+}, (t) => [index('players_went').on(t.went)]);
+
+/** Who is friends with whom in the game, who has asked, and who may not ask again. Not the friends that somebody brings by a link: those are `invites`. See lib/mates.ts. */
+export const mates = pgTable('mates', {
+  id: uuid().primaryKey().defaultRandom(), // what a page calls it: no page ever gets the number of another player
+  from: uuid('from_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  to: uuid('to_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  state: text({ enum: ['asked', 'friends', 'no', 'blocked'] }).notNull(), // no: `from` may not ask `to` again. blocked: nor does `to` hear them on the wireless
+  city: text().notNull(), // where they met, and as which taxis: it is all they know of each other
+  fromCab: integer('from_cab').notNull(),
+  toCab: integer('to_cab').notNull(),
+  fromSays: text('from_says'), toSays: text('to_says'), // what `from` calls `to`, and the other way round, once they are friends. Only whoever wrote it sees it
+  at: now('at'), // when they asked
+  since: timestamp({ withTimezone: true }), // when they became friends
+}, (t) => [uniqueIndex('mates_pair').on(t.from, t.to), index('mates_to').on(t.to)]);
+/** Every time that somebody asks, whatever comes of it: how many that are in a day, and what stands about it in their own copy. The taxi that they meant, and not who was in it. */
+export const mateAsks = pgTable('mate_asks', {
+  id: uuid().primaryKey().defaultRandom(),
+  from: uuid('from_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  cab: integer().notNull(),
+  city: text().notNull(),
+  at: now('at'),
+}, (t) => [index('mate_asks_from').on(t.from, t.at)]);
 
 /** One shift: from the start button until the page is closed. */
 export const sessions = pgTable('sessions', {

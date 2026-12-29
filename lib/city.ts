@@ -65,6 +65,15 @@ export async function reserve(id: string, city: string = FIRST): Promise<boolean
     return null;
   }
 }
+/** Which driver of a city a player means by the number of a taxi, and which one they drive themselves (`whom` in server/city.ts). is: null if they do not drive there. Null when the city does not answer. */
+export async function whom(id: string, licence: number, ago: number, city: string = FIRST): Promise<{ is: { cab: number; mum?: boolean; whom: { id: string; licence: number; deaf: boolean } | null } | null } | null> {
+  try {
+    const r = await ask(city, '/city/whom', { method: 'POST', body: JSON.stringify({ id, licence, ago }) });
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
 /** Says something to all of them, and gives what they answer. One that is not running does not matter, but one of them has to be there. enough: unless none of those who answer says that this was all. */
 async function tell<T>(path: string, id: string, enough?: (said: T) => boolean): Promise<T[]> {
   const all = await Promise.allSettled(built().map(async (city) => {

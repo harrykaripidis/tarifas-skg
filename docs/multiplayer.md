@@ -65,6 +65,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 | `dial on/off`, `heard at` | `ad {at, in, hash, secs, gain}` |
 | `stands` in `join`: this page knows of the taxi ranks | `stands [[which, cabs in line, who waits, who walks to which cab], …]` of those within 400 m, when something has changed |
 | `top` in `join`: this page knows of the leaderboard; `stars {n, mean}`, its own | `top {euros, stars}`, each `{list: [[licence, value], …], of, me: [place, value]}`, when something has changed |
+| `mates` in `join`: this page knows of friends | `mates {here: [[tie, licence, 1 if only just, what they call them], …], asks, last}`: the friends who drive here, and how many ask to be one, when something has changed |
 
 - **Who is who:** the signed `tarifas` cookie we already have. `/play/join` gives one to new players before the socket opens. The server checks `Origin`, the size of messages and how many arrive.
 - **One licence per player.** A second tab takes over from the first.
@@ -242,6 +243,23 @@ What a driver has done so far, in the menu over the street (`src/ui/career.js`):
 - **It comes from the books** (`rides`), every ten seconds. The page says what a ride has brought, so that can be made up. When a ride began and ended is our own clock: nobody gets more than 45 € at once and 2.50 € a minute, and a ride of under 15 seconds is none. Of its stars a page may say 0.3 more than the books, for the thanks of colleagues are not in there.
 - **Whoever has not touched anything for three minutes is not on it,** nor who has been cut off for more than one.
 - **One line for whoever gets into the first ten or three, or drops out** (`src/game/top.js`). In an empty cab, not for one place too few, and ten minutes apart, then twenty, then forty: three in the first hour at the most. With five minutes and each list by itself (the first evening, 26 Dec 2026) it was one in 80 minutes of driving, but one driver heard four in 26.
+
+## Friends
+
+«Φίλοι» in the menu (`lib/mates.ts`, `src/ui/mates.js`, `src/game/mates.js`). On 28 Dec 2026 three drivers who got on had no way to find each other again and began to swap Instagram names, while others on the same radio pestered one of them. So two drivers can be friends in here, and nothing goes from one to the other but when they drive, in which city and in which taxi.
+
+- **Nothing happens until the other one says yes,** and a request must not be a way to pester somebody. One asks another driver once, ever: after a no, or two weeks without an answer (`LAPSE`), only the other one can ask. Ten in 24 hours at the most (`DAILY`), also counting those that go nowhere (`mate_asks`): otherwise whoever has used them up could try every taxi and see by the answer who has refused them. No more than ten wait for the same driver (`FULL`). None before the first finished ride, none while off the wireless.
+- **Whoever asks is told the same in every case,** «Αν δεχτεί, θα το δείτε εδώ»: also when it was refused, or never arrived because the other one has muted them, takes no requests («Χωρίς αιτήματα από άλλους») or has said on the wireless that they are a child. Nobody is told that they have been removed or blocked either.
+- **Whoever runs the game sees who is friends with whom** (`lib/circles.ts`, «Φίλοι στο παιχνίδι» in `/admin/players/mates`, a player's card, `get_stats` and `get_player`), to notice somebody who pesters others. What a player calls a friend is in none of it: the privacy page says so.
+- **Nobody is told when a child plays** (`MINOR`: 15 or younger, `CHILD` in `lib/shield.ts`. Christos, 29 Dec 2026: under 16, and 16 and 17 may), also not those who were friends before we knew. Whoever has asked does not show where they are until they are friends.
+- **Whoever is refused stays so** on another device, and in the browser they left: all numbers of a player count as one (`players.went_id`). Not after they have had everything deleted: nothing of it is kept then.
+- **Whoever is blocked is not heard on the wireless any more,** on any day, and comes with no request from another browser at the same address, unless many share it.
+- **One asks by the number on the roof.** The page offers who has just spoken and who is beside the cab. It says how long ago that was, and whoever has sat down in that taxi since then is not asked (`whom` in `server/city.ts`).
+- **A friend has the number by which one met them,** and the one they drive with now. The page never gets the number of another player, only that of the tie between the two.
+- **What they call a friend is for their own eyes** (`call`): taxi 27 is taxi 4 the next day. Up to 24 letters. The page asks for it when they have said yes. It stands before the number, here and in the street, stays with a block and goes when they remove the friend.
+- **In the street it is one line in a quiet moment:** who drives now, who has said yes, and at most every ten minutes that somebody asks, all of them together. On the map a friend's cab has its colours the other way round.
+- The city reads the books every three seconds with the settings. `friends_in_the_game` in `change_settings` switches all of it off; what there is stays.
+- **Not now:** a channel of the wireless for friends. It needs somebody to moderate it.
 
 ## The radio
 

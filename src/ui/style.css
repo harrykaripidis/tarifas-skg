@@ -380,6 +380,33 @@ button.chrome { width: 100%; border: 0; text-align: left; cursor: pointer; } /* 
 .top .me, .top .me + li { border-color: transparent; }
 .top .below { margin-top: 8px; }
 .top :is(ol, p) + p { margin-top: 10px; }
+/* friends (ui/mates.js) */
+.mates section { margin-top: 24px; }
+.mates h3 { margin: 0 0 2px; font-size: 21px; line-height: 1.2; font-weight: 900; letter-spacing: -.02em; }
+.mates section > p, .mates .near p { font-size: 14px; line-height: 1.4; font-weight: 500; opacity: .85; }
+.mates ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.mates li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid rgba(243,238,224,.22); }
+.mates li p { flex: 1 1 190px; }
+.mates li b { display: block; font-size: 18px; line-height: 1.25; font-weight: 800; }
+.mates li.on b { color: var(--cab); }
+.mates li span { font-size: 14px; line-height: 1.35; font-weight: 500; }
+.mates :is(li div, .near) { display: flex; flex-wrap: wrap; gap: 8px; }
+.mates .near { margin-top: 8px; }
+.mates .near p { flex: 1 1 100%; }
+.mates :is(li, .near) button { min-height: 44px; padding: 0 14px; border: 0; background: rgba(243,238,224,.16); color: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.mates li button.main { padding: 0 22px; background: var(--cab); color: var(--ink); }
+.mates :is(li, .near) button:disabled { opacity: .6; }
+.mates li .name { flex: 1 1 100%; grid-template-columns: minmax(0, 260px) auto; margin: 2px 0 6px; }
+.mates li .name button { height: 52px; padding: 0 20px; background: var(--cab); color: var(--ink); }
+@media (hover: hover) { .mates li .name button:hover { background: var(--cab); } }
+.mates .name label { grid-column: 1 / -1; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
+.mates form { display: grid; grid-template-columns: minmax(0, 150px) auto; justify-content: start; margin: 12px 0 0; }
+.mates input { min-width: 0; height: 52px; padding: 0 14px; border: 0; border-radius: 0; background: var(--paper); color: var(--ink); font: 800 20px var(--text); }
+.mates form button { height: 52px; padding: 0 20px; border: 0; background: var(--cab); color: var(--ink); font: 900 17px var(--text); cursor: pointer; }
+.mates .add > [role=status] { min-height: 1.4em; margin-top: 8px; font-size: 15px; font-weight: 700; opacity: 1; }
+.mates .switch { margin-top: 26px; border-top: 2px solid rgba(243,238,224,.3); }
+.mates [hidden] { display: none; }
+@media (hover: hover) { .mates :is(li, .near) button:not(.main):hover { background: rgba(243,238,224,.28); } }
 /* «Η καριέρα σας»: the clock of the kilometres, the figures, and then whom they have met and what they have done */
 @media (min-width: 721px) and (min-height: 521px) { .sheet.career { --edge: max(var(--left) + var(--title) * 3.75 + 26px, min(690px, 66vw)); } }
 .career h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; font-size: 21px; line-height: 1.2; font-weight: 900; letter-spacing: -.02em; }

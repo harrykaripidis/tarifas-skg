@@ -67,6 +67,7 @@ import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Updates, brought, gifts } from './game/updates.js';
 import { Top } from './game/top.js';
+import { Mates } from './game/mates.js';
 import { Shop } from './game/shop.js';
 import { Streets } from './game/streets.js';
 import { allowed } from './allow.js';
@@ -128,6 +129,7 @@ hud.onPress = (fit) => {
 };
 const updates = new Updates(record, (what) => hud.update(what), !!was);
 const top = new Top(record, (text, secs) => hud.toast(text, secs));
+const mates = new Mates(record, (text, secs) => hud.toast(text, secs));
 record.onFriends = (news) => updates.tell(brought(news));
 hud.onRead = (ids) => updates.read(ids);
 hud.onUpdate = () => {
@@ -391,7 +393,8 @@ const sound = new Sound();
 sound.report = (what, more) => (what === 'fault' ? record.fault(more.where, more.why) : record.note(what, more));
 const map = new PaperMap(root, nav, pieces, car);
 
-const game = { record, updates, top, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, metro, touch: TOUCH, pad };
+const game = { record, updates, top, mates, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, metro, touch: TOUCH, pad };
+map.pals = mates.pals; // on the map they stand out
 const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
 const petrol = (game.petrol = new Petrol(game, ROADS.fuel, CITY.id, was?.secs));
@@ -1058,7 +1061,7 @@ const spared = (what, work, dt) => {
 const rides = (dt) => {
   fares.update(dt);
   if (map.here) return;
-  tips.update(dt), pedals(tips.blocked(dt, input.gas, input.brake)), updates.update(dt, game), top.update(dt, game, updates.on);
+  tips.update(dt), pedals(tips.blocked(dt, input.gas, input.brake)), updates.update(dt, game), mates.update(dt, game, updates.on), top.update(dt, game, updates.on);
 };
 const kerb = (dt) => street.update(dt, playing);
 /** asked: when the screen did. early: it has not, but it is time (picture/soon.js). */
