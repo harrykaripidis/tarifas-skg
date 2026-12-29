@@ -8,7 +8,7 @@
   /* Never Avenir Next: on a Mac its heavy and condensed weights have only μ, π, Δ and Ω of the Greek letters, and those stand out among the rest, which come from another font. */
   --text: Commissioner, "Helvetica Neue", Arial, sans-serif;
   --cond: var(--text);
-  --game: 'Game euro', var(--text); /* wherever the money is the game's: its € is upside down (tools/game-euro.py). What costs real money never has it */
+  --game: 'Game euro', var(--text); /* wherever the money is the game's: its € is the ordinary one (tools/game-euro.py). What costs real money never has it */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #0d1016; overflow: hidden; font-family: var(--text); color: #fff; }

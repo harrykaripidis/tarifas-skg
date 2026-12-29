@@ -9,7 +9,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: cent
 header, blockquote { width: 100%; }
 h1 { margin: 0 0 8px; font: 400 40px/.95 Oi, sans-serif; color: var(--red); }
 p { margin: 0; text-wrap: pretty; }
-.paper { font-family: 'Game euro', Commissioner, "Helvetica Neue", Arial, sans-serif; } /* its € is upside down: the money of the game */
+.paper { font-family: 'Game euro', Commissioner, "Helvetica Neue", Arial, sans-serif; } /* its € is the ordinary one: the money of the game */
 blockquote { margin: 0; }
 blockquote b { display: block; margin: 3px 0 0; font-size: 25px; font-weight: 900; line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; }
 blockquote p + b + p { margin-top: 8px; }

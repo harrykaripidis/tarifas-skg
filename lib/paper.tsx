@@ -11,7 +11,7 @@ const HOST = new URL(SITE).host.replace(/^www\./, '');
 const font = (file: string) => readFileSync(`${process.cwd()}/lib/fonts/${file}.ttf`);
 let fonts: { name: string; data: Buffer; weight: 600 | 900 }[] | undefined;
 /** Two files of the same name do not add up here: whatever the first one lacks is looked for under the next name. */
-const TEXT = 'Game euro, Greek, Latin'; // all money here is the game's, and its € is upside down (tools/game-euro.py)
+const TEXT = 'Game euro, Greek, Latin'; // all money here is the game's, with the ordinary € (tools/game-euro.py)
 const all = () => (fonts ??= [
   ...([600, 900] as const).flatMap((weight) => ['Greek', 'Latin'].map((name) => ({ name, data: font(`commissioner-${name.toLowerCase()}-${weight}`), weight }))),
   ...([600, 900] as const).map((weight) => ({ name: 'Game euro', data: font(`game-euro-${weight}`), weight })),

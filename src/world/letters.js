@@ -6,17 +6,9 @@ export const FACES = {
   tight: [0, 1.3, SANS], didot: [1, 1.08, SERIF], round: [2, 0.92, SANS], slab: [3, 0.95, SERIF], thin: [4, 1.08, SANS], soft: [5, 0.95, SANS], brush: [6, 1.12, SERIF], lady: [7, 1.05, SERIF], tech: [8, 1, SANS], comic: [9, 1, SANS], fat: [10, 0.82, SANS],
   plain: [null, 1, SANS],
 };
-/** Writes a line in whatever font is set, with every € in it upside down: the money of the game, where the font for it cannot be counted on (tools/game-euro.py) or the page is a worker. */
+/** Writes a line in whatever font is set; its € is the ordinary, upright euro sign of that font, also where the page is a worker. */
 export function coins(g, text, x, y) {
-  const parts = text.split(/(€)/), wide = parts.map((s) => g.measureText(s).width), { textAlign } = g, high = g.measureText('0').actualBoundingBoxAscent;
-  let at = textAlign === 'right' ? x - wide.reduce((a, b) => a + b, 0) : x;
-  g.textAlign = 'left';
-  parts.forEach((s, i) => {
-    if (s === '€') g.save(), g.translate(at + wide[i], y - high), g.rotate(Math.PI), g.fillText(s, 0, 0), g.restore();
-    else g.fillText(s, at, y);
-    at += wide[i];
-  });
-  g.textAlign = textAlign;
+  g.fillText(text, x, y);
 }
 let open = false;
 /** For canvas: a face at a size. weight counts only for the machine's own fonts, as the others have one. */

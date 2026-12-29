@@ -7,7 +7,7 @@ export const el = (tag, cls, html = '') => {
   return e;
 };
 export const FONT = 'Commissioner, "Helvetica Neue", Arial, sans-serif'; // --text of style.css, for what is drawn
-export const GAME = '"Game euro", '; // before any other font: the € of the game's own money, upside down (--game of style.css)
+export const GAME = '"Game euro", '; // before any other font: the ordinary € of the game's own money (--game of style.css)
 export const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 export const bare = (to) => to.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''); // a place without its article
 /** Money of the game. Where it stands has the font of --game or GAME. Real money is euros() in pay.js. */
