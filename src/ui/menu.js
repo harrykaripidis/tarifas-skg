@@ -104,7 +104,7 @@ export class Menu {
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <section class="offer"><div class="tickets two">${BLANK}${BLANK}</div></section>
         <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a>${last ? '<a href="/nea" data-page="news">Τα νέα</a>' : ''}<button data-page="code">Έχω κωδικό</button><button data-page="options">Ρυθμίσεις</button></nav>
-        <p class="foot"><a class="friends" href="/filoi" target="_blank">Φέρτε φίλους</a> <a href="/diafimistite" target="_blank">Διαφημιστείτε</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a> <span class="made">Made by <a href="https://github.com/harrykaripidis" target="_blank" rel="noopener noreferrer">Harris Karipidis</a></span></p></div>
+        <p class="foot"><a class="friends" href="/filoi" target="_blank">Φέρτε φίλους</a> <a href="/diafimistite" target="_blank">Διαφημιστείτε</a> <a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a> <span class="made">Made by <a href="https://github.com/harrykaripidis" target="_blank" rel="noopener noreferrer">Harris Karipidis</a></span> <a class="fork" href="https://github.com/christosporios/tarifas" target="_blank" rel="noopener noreferrer">Forked from christosporios/tarifas</a></p></div>
       </div>
       <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
     if (CITY.poster) m.classList.add('painted'), m.setAttribute('style', Object.entries(CITY.poster).map(([k, v]) => `--${k}: ${v}`).join('; '));

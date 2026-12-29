@@ -41,6 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Asked }) {
           <h1>{NAME}</h1>
           <p>{ABOUT_ATHENS}</p>
           <p><a href="/odigos">Πώς παίζεται</a> <a href="/nea">Τα νέα του παιχνιδιού</a></p>
+          <p className="made">Forked from <a href="https://github.com/christosporios/tarifas" target="_blank" rel="noopener noreferrer">christosporios/tarifas</a></p>
           <p className="made">Made by <a href="https://github.com/harrykaripidis" target="_blank" rel="noopener noreferrer">Harris Karipidis</a></p>
         </main>
       </div>
