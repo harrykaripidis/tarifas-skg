@@ -5,9 +5,10 @@ import array, math, os, struct
 from pathlib import Path
 from overture import rows
 
+import json
 CITY = os.environ.get('CITY_ID') or 'athens'
 # the same place and scale as in geo.mjs, and what the map covers: west, north, east, south in metres
-LAT0, LON0, (WEST, NORTH, EAST, SOUTH) = dict(athens=(37.9755, 23.7348, (-11600, -6850, 5350, 14350)), thessaloniki=(40.6325, 22.9407, (-5350, -6850, 12350, 15100)))[CITY]
+LAT0, LON0, (WEST, NORTH, EAST, SOUTH) = dict(athens=(37.9755, 23.7348, (-11600, -6850, 5350, 14350)), thessaloniki=(40.6325, 22.9407, (-7350, -6850, 12350, 19100)))[CITY]
 phi = math.radians(LAT0)
 M_LAT = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi)
 M_LON = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi)
@@ -19,12 +20,37 @@ STREET = set('''restaurant casual_eatery fast_food_restaurant cafe coffee_shop b
     sporting_goods_store gym gaming_venue animal_or_pet_service animal_and_pet_store laundry_service printing_service shipping_or_delivery_service bank_or_credit_union real_estate_service rental_service
     automotive_service vehicle_service vehicle_parts_store vehicle_dealer auto_dealer'''.split())
 
-found = {}
+FOOD = set('''restaurant casual_eatery fast_food_restaurant cafe coffee_shop bar lounge smoothie_juice_bar food_and_drink food_and_beverage_store
+    dessert_shop ice_cream_shop snack_bar food_court bakery'''.split())
+PHARMACY = 'pharmacy_and_drug_store'
+BANK = 'bank_or_credit_union'
+HOTEL = 'hotel resort'
+
+def kind_of(cat):
+    if cat == PHARMACY: return 1
+    if cat in FOOD: return 2
+    if cat == BANK: return 4
+    if cat in ('hotel', 'resort'): return 5
+    return 0
+
+found, named, by_name = {}, [], {}
 for r in rows('places', 'place', (LON0 + WEST / M_LON, LAT0 - SOUTH / M_LAT, LON0 + EAST / M_LON, LAT0 - NORTH / M_LAT), ['names', 'basic_category', 'confidence', 'operating_status', 'geometry']):
     if r['basic_category'] not in STREET or (r['confidence'] or 0) < SURE or r['operating_status'] not in (None, 'open'): continue
     lon, lat = struct.unpack_from('<dd', r['geometry'], 5)
     x, z = round((lon - LON0) * M_LON), round(-(lat - LAT0) * M_LAT)
-    found[(r['names'] or {}).get('primary'), x // 15, z // 15] = x, z # two entries for one shop
+    name = ((r['names'] or {}).get('primary') or '').strip()
+    found[(name, x // 15, z // 15)] = x, z # two entries for one shop
+    if len(name) < 2 or name != name.strip('\u200b'): continue
+    name = name[:26]
+    near = by_name.setdefault(name.casefold(), [])
+    if any((x - px) ** 2 + (z - pz) ** 2 < 15 ** 2 for px, pz in near): continue
+    near.append((x, z))
+    named.append({'x': x, 'z': z, 'name': name, 'kind': kind_of(r['basic_category'])})
 out = array.array('h', [v for at in sorted(found.values()) for v in at])
 Path(__file__).parent.parent.joinpath('src/cities', CITY, 'trades.bin').write_bytes(out.tobytes())
 print(CITY, len(found), 'trades,', len(out) * 2 >> 10, 'KB')
+if CITY != 'athens':
+    raw = Path(__file__).parent.parent / 'data/raw' / CITY
+    raw.mkdir(parents=True, exist_ok=True)
+    (raw / 'trades-named.json').write_text(json.dumps(named, ensure_ascii=False, separators=(',', ':')))
+    print(CITY, len(named), 'named trades,', (raw / 'trades-named.json').stat().st_size >> 10, 'KB')

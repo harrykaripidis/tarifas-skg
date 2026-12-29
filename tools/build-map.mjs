@@ -116,7 +116,7 @@ const boundary = stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.
 log('municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
 const GRID = JOIN ? JOIN.WHOLE : G.CENTRE, { x0: GX, z0: GZ, nx: HNX, nz: HNZ } = GRID;
 /** Which chunks are made. */
-const made = JOIN ? JOIN.ours : (i, j) => i >= 0 && j >= 0 && i < G.NCX && j < G.NCZ;
+const made = JOIN ? JOIN.ours : (i, j) => i >= G.CENTRE.i0 && j >= G.CENTRE.j0 && i < G.CENTRE.i0 + G.CENTRE.ni && j < G.CENTRE.j0 + G.CENTRE.nj;
 const chunkOf = (x, z) => [Math.floor((x - G.X0) / G.CHUNK), Math.floor((z - G.Z0) / G.CHUNK)];
 const coast = WEST ? W.INLAND : SEA && sea(RAWS.at(-1), P);
 
@@ -521,7 +521,7 @@ const { want: signposts, zebras } = signs({ els, nodes: gNodes, edges, P, neares
 const rails = asked('rail.json'), HALTS = asked('stops.json');
 if (!HALTS.length) log('no stops.json, so no bus stops: npm run fetch');
 const alongside = { near: (x, z, R) => nav.hash.query(x - R, z - R, x + R, z + R), inB: insideBuilding, nodes: nav.nodes }, railLines = railway(rails, { ...alongside, ...(WEST && { on: (x, z) => x < G.X0 && made(...chunkOf(x, z)) }) }), centreLines = railLines.length;
-const onCentre = (x, z) => x > G.X0 + 10 && z > G.Z0 + 10 && x < G.X0 + G.NCX * G.CHUNK - 10 && z < G.Z0 + G.NCZ * G.CHUNK - 10;
+const onCentre = (x, z) => x > G.CENTRE.x0 + 10 && z > G.CENTRE.z0 + 10 && x < G.CENTRE.x0 + G.CENTRE.ni * G.CHUNK - 10 && z < G.CENTRE.z0 + G.CENTRE.nj * G.CHUNK - 10;
 if (SOUTH) railLines.push(...railway(rails, { ...alongside, on: (x, z) => !onCentre(x, z) && made(...S.chunkOf(x, z)) }));
 trams = CITY.id === 'athens' && !WEST ? tram(SOUTH ? JSON.parse(fs.readFileSync(path.join(RAW, 'rail.json'), 'utf8')).elements : rails, alongside) : null;
 if (trams && !SOUTH) lay(trams.data, nav), log('tram', trams.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', trams.moved.toFixed(1), 'm');
@@ -639,16 +639,67 @@ if (PLACE.rows) for (const e of els.values()) if (e.type === 'way' && e.tags?.na
 
 // Business signs, placed on the nearest wall.
 const pois = [];
+const poiKind = (t) => t.amenity === 'pharmacy' ? 1 : /^(cafe|bar|pub|restaurant|fast_food|food_court|ice_cream|biergarten)$/.test(t.amenity || '') ? 2 : t.shop === 'kiosk' ? 3 : /^(bank|bureau_de_change)$/.test(t.amenity || '') ? 4 : /^(hotel|resort)$/.test(t.tourism || '') ? 5 : 0;
+const poiNorm = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ς/g, 'σ').replace(/[^\p{L}\p{N}]/gu, '');
+const poiSeen = new Map();
+const poiRemember = (p) => { const k = poiNorm(p.name); if (k) poiSeen.set(k, [...(poiSeen.get(k) || []), [p.x, p.z]]); };
+const poiThere = (x, z, name, r = 25) => (poiSeen.get(poiNorm(name)) || []).some(([px, pz]) => Math.hypot(px - x, pz - z) < r);
 for (const e of els.values()) {
   const t = e.tags;
   if (e.type !== 'node' || !t?.name || !(t.shop || t.amenity || t.tourism)) continue;
   if (/^(bench|parking|bicycle_parking|post_box|atm|drinking_water|fountain|waste_basket|telephone|parking_entrance|artwork|information|attraction|viewpoint)$/.test(t.amenity || t.tourism || '')) continue;
   const p = P(e);
-  const kind = t.amenity === 'pharmacy' ? 1 : /^(cafe|bar|pub|restaurant|fast_food)$/.test(t.amenity || '') ? 2 : t.shop === 'kiosk' ? 3 : t.amenity === 'bank' ? 4 : t.tourism === 'hotel' ? 5 : 0;
-  pois.push({ x: p[0], z: p[1], name: t.name.slice(0, 26), kind });
+  const poi = { x: p[0], z: p[1], name: t.name.slice(0, 26), kind: poiKind(t) };
+  pois.push(poi);
+  poiRemember(poi);
+}
+// Named business buildings mapped as ways or multipolygon relations: their middle, not the first corner.
+const POI_SKIP = /^(bench|parking|bicycle_parking|post_box|atm|drinking_water|fountain|waste_basket|telephone|parking_entrance|artwork|information|attraction|viewpoint|place_of_worship|school|university|college|kindergarten|hospital|clinic|doctors|dentist|veterinary|fuel|bus_station|marketplace|townhall|police|fire_station|post_office|library|courthouse|prison|community_centre|social_facility|childcare|nursing_home)$/;
+const repPoint = (e) => {
+  let pts;
+  if (e.type === 'way') pts = (e.geometry || []).map(P);
+  else {
+    const ways = (e.members || []).filter((m) => m.type === 'way' && m.geometry);
+    const outer = stitch(ways.filter((m) => m.role !== 'inner').map((m) => m.geometry));
+    outer.sort((a, b) => Math.abs(G.ringArea(b)) - Math.abs(G.ringArea(a)));
+    pts = outer[0] || (ways[0]?.geometry || []).map(P);
+  }
+  if (!pts || pts.length < 2) return null;
+  if (pts.length > 3 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.01) pts = pts.slice(0, -1);
+  let a = 0, cx = 0, cz = 0;
+  for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length], f = x1 * z2 - x2 * z1; a += f; cx += (x1 + x2) * f; cz += (z1 + z2) * f; }
+  if (Math.abs(a) > 1e-6) return [cx / (3 * a), cz / (3 * a)];
+  return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+};
+for (const e of els.values()) {
+  if (e.type === 'node') continue;
+  const t = e.tags;
+  if (!t?.name || t.name.trim().length < 2 || !(t.shop || t.amenity || t.tourism)) continue;
+  if (POI_SKIP.test(t.amenity || t.tourism || '')) continue;
+  const p = repPoint(e);
+  if (!p) continue;
+  const poi = { x: p[0], z: p[1], name: t.name.replace(/\s+/g, ' ').trim().slice(0, 26), kind: poiKind(t), extra: true };
+  if (!poiNorm(poi.name) || poiThere(poi.x, poi.z, poi.name)) continue;
+  pois.push(poi), poiRemember(poi);
 }
 if (PLACE.kiosks) kiosks.push(...corners({ edges, nodes: gNodes, along, inside: insideBuilding, kerb, known: [...kiosks, ...pois.filter((p) => p.kind === 3)], stops: asked('stops.json').map(P), ...PLACE.kiosks, log }));
 pois.push(...kiosks);
+// Named shops that Overture Maps knows (tools/fetch-trades.py): real names for streets whose OSM map has none. They add signs and shop fronts but do not change how busy a street is.
+{
+  const file = path.join(RAW, 'trades-named.json');
+  if (fs.existsSync(file)) {
+    let n = 0;
+    for (const row of JSON.parse(fs.readFileSync(file, 'utf8'))) {
+      const [x, z, name, kind] = Array.isArray(row) ? row : [row.x, row.z, row.name, row.kind];
+      if (![x, z, name].every((v) => v !== undefined && v !== null)) continue;
+      const clean = String(name).replace(/\s+/g, ' ').trim().slice(0, 26), k = Math.max(0, Math.min(5, Number(kind) || 0));
+      if (clean.length < 2 || poiThere(x, z, clean)) continue;
+      const poi = { x, z, name: clean, kind: k, extra: true };
+      pois.push(poi), poiRemember(poi), n++;
+    }
+    log('named trades', n);
+  }
+}
 // the houses that OpenStreetMap does not have, now that the streets are as wide as they are going to be: those on aerial pictures, and those that nobody has
 const houses = path.join(RAWS.at(-1), 'houses.json'), satellite = path.join(RAWS.at(-1), 'satellite.png');
 if (SEA) {

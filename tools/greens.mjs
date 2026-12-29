@@ -14,7 +14,7 @@ import { taken } from '../src/world/works.js';
 
 const { CHUNK, X0, Z0, rnd } = G, Q = 1 / 50, hyp = Math.hypot;
 const read = (f) => JSON.parse(fs.readFileSync(f)), COVER = fileURLToPath(new URL(`../data/raw/${CITY.files}cover.png`, import.meta.url));
-const [, , wide, long] = CITY.centre.sheet, [WEST, W, H] = CITY.south ? [-11500, 1675, 2100] : [X0, wide * SIDE, long * SIDE], NORTH = Z0; // the picture: its corner, and its squares
+const [, , wide, long] = CITY.centre.sheet, [WEST, W, H] = CITY.south ? [-11500, 1675, 2100] : [G.CENTRE.x0, wide * SIDE, long * SIDE], NORTH = CITY.south ? Z0 : G.CENTRE.z0; // the picture: its corner, and its squares
 const [TREES, SCRUB, GRASS] = [10, 20, 30], GREEN = [TREES, SCRUB, GRASS, 40, 60, 90]; // numbers of ESA WorldCover; the last three are fields, bare earth and wet ground. Not 50: what is built or paved
 const LEAST = 3, HOUSE = 9; // squares that are worth it, and metres from the middle of one to a house: closer by it is somebody's yard
 /** How far the foot of a tree is from each of these, in metres. */

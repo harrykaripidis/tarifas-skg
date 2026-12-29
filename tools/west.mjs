@@ -18,7 +18,7 @@ export const WHOLE = G.sheet([-7, 19, 9, 12]);
 /** No sea near: its coast is a rock far away. */
 export const INLAND = { ring: [[9e4, 9e4], [9.1e4, 9e4], [9e4, 9.1e4]], islands: [], piers: [], marinas: [], beaches: [] };
 
-const { i0, j0, nj } = G.WEST;
+const { i0, j0, nj } = G.WEST || { i0: 0, j0: 0, nj: 0 }; // Athens only; other cities import this file without a west sheet
 /** The first new piece of every row, from north to south: at least 300 m to each side of the avenue. */
 const ROWS = [-1, -2, -2, -3, -3, -4, -4, -5, -5, -5];
 /** Where the first download ended the centre has streets and houses in half of a piece only (see south.mjs): these are made again. */

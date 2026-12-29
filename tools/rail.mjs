@@ -285,7 +285,7 @@ export function outline(mid, run, more = 0) {
 
 /** The tracks of the railway where they lie on the ground, in pieces: not through houses, and through a street only straight across.
     near(x, z, R): the pieces { e, k } of streets round a place. on(x, z): is that on the map. */
-export function railway(els, { near, inB, on = (x, z) => x > G.X0 + 10 && z > G.Z0 + 10 && x < G.X0 + G.NCX * G.CHUNK - 10 && z < G.Z0 + G.NCZ * G.CHUNK - 10 }) {
+export function railway(els, { near, inB, on = (x, z) => x > G.CENTRE.x0 + 10 && z > G.CENTRE.z0 + 10 && x < G.CENTRE.x0 + G.CENTRE.ni * G.CHUNK - 10 && z < G.CENTRE.z0 + G.CENTRE.nj * G.CHUNK - 10 }) {
   const out = [];
   for (const w of els) {
     const t = w.tags || {};

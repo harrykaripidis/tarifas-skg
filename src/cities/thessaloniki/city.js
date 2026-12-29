@@ -6,9 +6,9 @@ export default {
   of: 'ΘΕΣΣΑΛΟΝΙΚΗΣ',
   /** The middle of the world, x = z = 0: Πλατεία Αριστοτέλους. */
   lat: 40.6325, lon: 22.9407,
-  /** Kordelio and Evosmos to Panorama, down to the airport, and east to Nea Raidestos and Filothei. One sheet, with the sea in it. See athens/city.js. */
+  /** Kordelio and Evosmos to Panorama, down to the airport, east to Nea Raidestos and Filothei, and south-west to Peraia, Nea Michaniona and Kalochori. One sheet, with the sea in it. See athens/city.js. */
   x0: -5250, z0: -6750,
-  centre: { sheet: [0, 0, 70, 87], far: [3500, 4125, 2] },
+  centre: { sheet: [-8, 0, 78, 103], far: [2500, 6125, 2] },
   south: null,
   dytika: null,
   yard: () => false,
@@ -19,11 +19,11 @@ export default {
   plates: { cars: 'NA NB NE NZ NH NI NK NM NN NO NP NT NY NX', cabs: 'N' },
   late: false,
   quarters,
-  small: { x: -11325, z: -8235, size: 25200, picture: '/icons/thessaloniki.svg' },
+  small: { x: -14500, z: -8775, size: 30000, picture: '/icons/thessaloniki.svg' },
   heart: { x: 300, z: -500, round: 2000 },
   air: { city: 'Thessaloniki', meet: 'στην Καμάρα', names: ['Εγνατία', 'Τσιμισκή', 'Καμάρα', 'Αριστοτέλους', 'Λευκός Πύργος', 'Τούμπα', 'Καλαμαριά', 'Λαδάδικα'] },
   heard: ['Εγνατία', 'Τσιμισκή', 'Νίκης', 'Καμάρα', 'Αριστοτέλους', 'Λευκός Πύργος', 'Ροτόντα', 'Άνω Πόλη', 'Τούμπα', 'Καλαμαριά', 'Λαδάδικα'],
   /** Places written on the paper map, outside the old centre: [name, x, z]. */
-  mapLabels: [['Νέα Ραιδεστός', 9453, 11942], ['Φιλοθέη', 11197, 11669], ['Αεροδρόμιο Μακεδονία', 3150, 12000]],
+  mapLabels: [['Νέα Ραιδεστός', 9453, 11942], ['Φιλοθέη', 11197, 11669], ['Αεροδρόμιο Μακεδονία', 3150, 12000], ['Καλοχώρι', -6827, -1277], ['Νέα Μηχανιώνα', -6743, 18711], ['Περαία', -1238, 14750]],
   files: 'thessaloniki/',
 };

@@ -51,7 +51,7 @@ function cut(line, closed, drawn) {
   const runs = [[]];
   at.forEach((p, k) => {
     const a = at[Math.max(0, k - 1)], b = at[Math.min(at.length - 1, k + 1)], l = hyp(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-    let q = p, ok = p[0] > G.X0 + 1 && p[1] > G.Z0 + 1 && p[1] < G.Z0 + G.NCZ * G.CHUNK - 1, seen = false;
+    let q = p, ok = p[0] > G.CENTRE.x0 + 1 && p[0] < G.CENTRE.x0 + G.CENTRE.ni * G.CHUNK - 1 && p[1] > G.CENTRE.z0 + 1 && p[1] < G.CENTRE.z0 + G.CENTRE.nj * G.CHUNK - 1, seen = false;
     for (let turn = 0; turn < 2 && ok; turn++) for (const s of around(streets, q, SEEN)) {
       const n = near(q, s), room = s.hw + s.walk + 0.12, l = hyp(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1, along = Math.abs(((s.b[0] - s.a[0]) * d[0] + (s.b[1] - s.a[1]) * d[1]) / l) > 0.8;
       if (n.d < SEEN && !s.small) seen = true;
