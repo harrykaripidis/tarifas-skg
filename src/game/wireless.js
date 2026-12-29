@@ -206,7 +206,10 @@ body:not(.touch) .playing:has(> .air .ways:not([hidden])) > .toast { bottom: 132
 @media (prefers-reduced-motion: reduce) { .menu .ear-to button::before { animation: none !important; } }
 `;
 /** Whether a dialog, a sheet, the teleport or a strike is over the street, so the keys belong to it. The teleport keeps aria-modal even while hidden. */
-const modal = () => !!document.querySelector?.('.teleport.on, [aria-modal="true"]:not(.teleport)');
+const modal = () => {
+  const e = document.querySelector?.('.teleport.on, [aria-modal="true"]:not(.teleport)');
+  return !!e && !e.closest?.('[hidden]') && e.checkVisibility?.() !== false;
+};
 const FRESH = 16000; // milliseconds that the button stands out for somebody new
 const ANEW = 5; // seconds in which whoever has refused the rules can press again to read them
 const LATELY = 180_000; // milliseconds: what is not read by then is about nothing any more

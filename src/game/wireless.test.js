@@ -418,7 +418,12 @@ test('the wireless keys stand aside for modifiers, cards, the map, dialogs and c
   const doc = {
     createElement: node,
     head: { appendChild: (e) => e },
-    querySelector: (sel) => (state.overlay === 'teleport' ? sel.includes('.teleport.on') : state.overlay === 'sheet' ? sel.includes('[aria-modal="true"]:not(.teleport)') : null),
+    querySelector: (sel) => {
+      if (state.overlay === 'teleport') return sel.includes('.teleport.on');
+      if (state.overlay === 'sheet') return sel.includes('[aria-modal="true"]:not(.teleport)') ? {} : null;
+      if (state.overlay === 'hiddenDialog') return sel.includes('[aria-modal="true"]:not(.teleport)') ? { closest: (s) => (s === '[hidden]' ? {} : null) } : null;
+      return null;
+    },
   }, win = { addEventListener: (what, fn) => (handlers[what] ??= []).push(fn) };
   globalThis.document = doc;
   globalThis.window = win;
@@ -463,6 +468,8 @@ test('the wireless keys stand aside for modifiers, cards, the map, dialogs and c
     key('keydown', { code: 'KeyC' }), key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), [], 'teleport');
     state.overlay = 'sheet';
     key('keydown', { code: 'KeyC' }), key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), [], 'another dialog');
+    state.overlay = 'hiddenDialog';
+    key('keydown', { code: 'KeyC' }), key('keydown', { code: 'KeyL' }), assert.deepEqual(take(), ['press', 'turn true'], 'a hidden dialog does not block the wireless');
     state.overlay = null;
     key('keydown', { code: 'KeyC' }), assert.deepEqual(take(), ['press'], 'plain C works again');
     H.bind('airTalk', 'KeyI');

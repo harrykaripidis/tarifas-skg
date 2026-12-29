@@ -909,7 +909,14 @@ canvas.addEventListener('pointermove', (e) => {
   if (drag) drag.far += Math.abs(dx) + Math.abs(dy);
   turnHead(dx, dy);
 });
-addEventListener('resize', () => view.resize());
+let resizeAsk = 0;
+addEventListener('resize', () => {
+  if (resizeAsk) return;
+  resizeAsk = requestAnimationFrame(() => {
+    resizeAsk = 0;
+    view.resize();
+  });
+});
 
 const pedals = (stuck) => touch && (touch.back(car.v, stuck, car.manual ? car.gear : undefined), touch.park(car.v, handbrake.on), touch.go(first.still && !input.gas));
 function readInput(dt) {
@@ -1125,6 +1132,11 @@ const kerb = (dt) => street.update(dt, playing);
 function frame(asked, early) {
   if (gone) return; // the card may be back before the page has started over, but what we have let go of cannot be sent to it again
   if (film) return licence.update(), readInput(0); // the city still hears where we stand, and whoever steps on the gas wants to drive
+  if (document.hidden) {
+    soon?.drop();
+    then = performance.now();
+    return;
+  }
   const self = wasReady && soon, busy = !!self && stats.page > OURS, now = busy ? performance.now() : asked; // that long after it was asked, the screen's own time says little
   if (costs?.late && (undone ??= new Ahead(renderer.getContext())).count(performance.now()) >= MOST && costs.part === 'third' && now - then < ENOUGH) return soon.retry();
   if (!view.due(now, early === true ? null : asked, busy)) return void (self && self.ask(view.pace.drawn, busy));
@@ -1343,7 +1355,7 @@ function tick(dt, now, real = dt) {
 
   spared('street', kerb, dt);
   sunlight();
-  if (!warm || ((door.open || covered()) && wasReady)) return; // nobody sees it
+  if (!warm || ((door.open || covered() || phone.isOpen) && wasReady)) return; // nobody sees it, and behind the phone the last picture stays as it is
   renderer.info.reset();
   const from = performance.now();
   view.render(dt, mirror);

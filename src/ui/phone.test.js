@@ -61,6 +61,10 @@ class FakeElement {
     if (name === 'class') return this.className || null;
     return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
   }
+  removeAttribute(name) {
+    delete this.attrs[name];
+    if (name === 'hidden') this.hidden = false;
+  }
   append(...nodes) { for (const node of nodes) this.appendChild(node); }
   appendChild(node) {
     if (!node) return node;
@@ -293,6 +297,16 @@ test('open, close and toggle: overlay, aria state, callbacks, focus and the veil
   phone.closeBtn.fire('click');
   assert.equal(phone.isOpen, false);
   assert.equal(events.close, 3);
+});
+
+test('the phone is aria-modal only while it is open, so a hidden phone never blocks the wireless keys', () => {
+  const { phone } = setup();
+  assert.equal(phone.phone.getAttribute('aria-modal'), null);
+  phone.open();
+  assert.equal(phone.phone.getAttribute('aria-modal'), 'true');
+  phone.close();
+  assert.equal(phone.phone.getAttribute('aria-modal'), null);
+  phone.destroy();
 });
 
 test('launcher badge follows an active request even while the phone is closed', () => {

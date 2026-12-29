@@ -13,8 +13,10 @@ export const MBPS = (() => {
   const bytes = sum((e) => e.transferSize), ms = Math.max(...all.map((e) => e.responseEnd)) - Math.min(...all.map((e) => e.startTime));
   return bytes > 3e5 && ms > 0 ? (bytes * 8) / 1000 / ms : Infinity;
 })();
-/** Pixels across. All of them are sixteen megabytes, and the small ones four: on a slow line that is the difference between a street and a closed tab. */
-const N = tile ?? (MBPS < 7 ? 512 : 1024);
+/** Pixels across. All of them are sixteen megabytes, and the small ones four: on a slow line that is the difference between a street and a closed tab.
+ * Most desktops stay on the four megabyte sheet too: the difference in a photographed wall is small, the 12 MB saved at the door is not. */
+const connection = globalThis.navigator?.connection;
+const N = tile ?? (MBPS >= 30 && !connection?.saveData && !/^(slow-2g|2g|3g)$/.test(connection?.effectiveType || '') ? 1024 : 512);
 const GROUND = ['asphalt', 'walk', 'ped', 'grass', 'forest', null, null, 'rock', 'plain', 'kerb', 'asphalt_cracked', 'asphalt_worn'];
 const WALL = ['roughcast', 'stucco', 'plaster_cracked', 'plaster_mottled', 'weathered', 'ruined', 'concrete', 'marble_slabs', 'marble', 'travertine', 'granite', 'shutter', 'wood', 'tiles', 'roof'];
 /** What some houses are faced with (tools/walls.py). They follow the others in the same picture, and cost a computer sixty megabytes of its card: only the strong ones have them. */

@@ -250,7 +250,6 @@ export class Phone {
 
     this.phone = el('div', 'phone');
     this.phone.setAttribute('role', 'dialog');
-    this.phone.setAttribute('aria-modal', 'true');
     this.phone.setAttribute('aria-label', 'Κινητό');
     this.phone.setAttribute('data-screen', 'home');
 
@@ -428,6 +427,8 @@ export class Phone {
   setOpenUi() {
     const open = this.open_;
     this.layer.hidden = !open;
+    if (open) this.phone.setAttribute('aria-modal', 'true');
+    else this.phone.removeAttribute('aria-modal');
     this.launcher.setAttribute('aria-expanded', open ? 'true' : 'false');
     this.launcher.setAttribute('aria-pressed', open ? 'true' : 'false');
     // Everything else behind the phone is inert while it is open: no clicks or tab stops escape the dialog.

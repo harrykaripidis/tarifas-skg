@@ -51,6 +51,7 @@ $Root = Split-Path -Parent $FriendsDir
 $CacheDir = Join-Path $FriendsDir '.cache'
 $LogDir = Join-Path $FriendsDir '.logs'
 $RunFile = Join-Path $CacheDir 'run.json'
+$LockFile = Join-Path $CacheDir 'start.lock'
 $CloudflaredExe = Join-Path $CacheDir 'cloudflared.exe'
 $CloudflaredUrl = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe'
 $Launcher = Join-Path $FriendsDir 'with-env.mjs'
@@ -69,7 +70,7 @@ $FriendsBlankEnv = @(
   'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
   'ANTHROPIC_FEDERATION_RULE_ID', 'ANTHROPIC_IDENTITY_TOKEN', 'ANTHROPIC_IDENTITY_TOKEN_FILE',
   'ANTHROPIC_ORGANIZATION_ID', 'ANTHROPIC_PROFILE',
-  'ELEVENLABS_API_KEY', 'TYPESAFE_API_KEY',
+  'ELEVENLABS_API_KEY', 'TYPESAFE_API_KEY', 'TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET',
   'ADMIN_PASSWORD', 'SESSION_SECRET',
   'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PUBLISHABLE_KEY',
   'RESEND_API_KEY', 'INSTAGRAM_TOKEN', 'SELLER'
@@ -82,9 +83,51 @@ function Set-FriendsSafeEnv {
 }
 
 $script:Children = New-Object System.Collections.Generic.List[hashtable]
+$script:SessionId = [guid]::NewGuid().ToString('N')
+$script:StartLock = $null
 
 function Say([string]$Message, [string]$Color = 'Gray') { Write-Host $Message -ForegroundColor $Color }
 function Step([string]$Message) { Write-Host "==> $Message" -ForegroundColor Cyan }
+
+# One launcher per checkout at a time, before anything touches the databases or map files. The lock is an open
+# file handle (FileShare.Read): Windows releases it automatically if the process dies, so a stale start.lock
+# left by a killed window never blocks the next try. Two simultaneous starts cannot pass this point.
+function Enter-StartLock {
+  $stream = $null
+  try {
+    $stream = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::Read)
+  } catch {
+    $who = ''
+    try {
+      $fs = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+      try {
+        $sr = New-Object System.IO.StreamReader($fs)
+        $txt = $sr.ReadToEnd()
+        $sr.Dispose()
+      } finally { $fs.Dispose() }
+      if ($txt) { $who = ($txt.Trim() -replace '\s+', ' ') }
+    } catch {}
+    $message = 'Another friends mode start is already in progress'
+    if ($who) { $message += " ($who)" }
+    throw "$message. Wait for it to finish, then try again."
+  }
+  $script:StartLock = $stream
+  try {
+    $info = "pid=$PID session=$($script:SessionId) started=$((Get-Date).ToString('o'))`n"
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($info)
+    $stream.SetLength(0)
+    $stream.Write($bytes, 0, $bytes.Length)
+    $stream.Flush()
+  } catch {}
+}
+
+function Exit-StartLock {
+  if ($script:StartLock) {
+    try { $script:StartLock.Dispose() } catch {}
+    $script:StartLock = $null
+    try { Remove-Item -LiteralPath $LockFile -Force -ErrorAction SilentlyContinue } catch {}
+  }
+}
 
 function Test-PortBusy([int]$Port) {
   foreach ($addr in @('127.0.0.1', '::1')) {
@@ -105,8 +148,30 @@ function Save-RunState {
   foreach ($c in $script:Children) {
     if ($c.Process -and -not $c.Process.HasExited) { $pids[$c.Name] = $c.Process.Id }
   }
-  $state = [ordered]@{ startedAt = (Get-Date).ToString('o'); root = $Root; owner = $PID; pids = $pids }
-  try { $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $RunFile -Encoding UTF8 } catch {}
+  $state = [ordered]@{ sessionId = $script:SessionId; startedAt = (Get-Date).ToString('o'); root = $Root; owner = $PID; pids = $pids }
+  $tmp = "$RunFile.$PID.tmp"
+  try {
+    $json = $state | ConvertTo-Json -Depth 5
+    [System.IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding($false)))
+    for ($i = 0; $i -lt 3; $i++) {
+      try { Move-Item -LiteralPath $tmp -Destination $RunFile -Force -ErrorAction Stop; break }
+      catch { if ($i -eq 2) { throw }; Start-Sleep -Milliseconds 50 }
+    }
+  } catch {
+    try { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } catch {}
+  }
+}
+
+function Test-RunStateOwned {
+  if (-not (Test-Path -LiteralPath $RunFile)) { return $false }
+  try {
+    $st = Get-Content -LiteralPath $RunFile -Raw -ErrorAction Stop | ConvertFrom-Json
+    return [bool]($st -and $st.sessionId -and $st.sessionId -eq $script:SessionId)
+  } catch { return $false }
+}
+
+function Remove-RunStateIfOwned {
+  if (Test-RunStateOwned) { Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue }
 }
 
 function Stop-ChildProcess($child) {
@@ -483,6 +548,9 @@ function Invoke-Selftest([string]$Url) {
 # ---------------------------------------------------------------------------------------------------------
 $exitCode = 0
 try {
+  # 0. One start at a time (before leftover check, ports, map pieces or databases are touched)
+  Enter-StartLock
+
   # 1. Basics: Node 24+, no leftover session, free ports, dependencies, map pieces, build, secrets, DBs
   $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
   if (-not $nodeCmd) { throw "Node.js is not installed. Install Node.js 24 from https://nodejs.org/ and run this again." }
@@ -612,7 +680,7 @@ try {
   # 2. Public tunnel first, so SITE_URL and the proxy know the public hostname.
   # Watchdog: if the window is closed by force the script's finally never runs. This detached watcher then stops
   # the recorded child processes and turns the public tunnel off, so nothing is left running or reachable.
-  $null = Start-Child -Name 'watch' -FilePath 'node' -ArgumentList @('friends/watch.mjs', "$PID") -LogBase 'watch'
+  $null = Start-Child -Name 'watch' -FilePath 'node' -ArgumentList @('friends/watch.mjs', "$PID", 'friends/.cache/run.json', $script:SessionId) -LogBase 'watch'
 
   $public = $null
   if ($NoTunnel -or $Tunnel -eq 'none') {
@@ -738,6 +806,7 @@ try {
   if ($public) {
     if ($public.Provider -eq 'cloudflared') { $providerName = 'Cloudflare quick tunnel (free, no account)' }
     elseif ($public.Provider -eq 'serveo') { $providerName = 'serveo.net SSH tunnel (free, no account)' }
+    elseif ($public.Provider -eq 'tailscale') { $providerName = 'Tailscale Funnel (free, stable link)' }
   }
   $licencesShown = 20
   if ($Licences -gt 0) { $licencesShown = $Licences }
@@ -773,12 +842,29 @@ try {
   }
 
   # 6. Supervise until Ctrl+C, a child dies, or another terminal runs -Stop
-  while ($true) {
+  $stateMissingSince = $null
+  $stopSupervising = $false
+  while (-not $stopSupervising) {
     Start-Sleep -Milliseconds 1000
-    if (-not (Test-Path -LiteralPath $RunFile)) { break } # stopped with -Stop
+    if (-not (Test-RunStateOwned)) {
+      # -Stop removes run.json and then kills the children, so a dead child means a real stop. If every child
+      # is still healthy, wait a little for a transient state glitch before recreating our state or exiting.
+      $anyExited = $false
+      foreach ($c in @($script:Children)) { if ($c.Process.HasExited) { $anyExited = $true } }
+      if ($anyExited) { break }
+      if (-not $stateMissingSince) {
+        $stateMissingSince = Get-Date
+      } elseif (((Get-Date) - $stateMissingSince).TotalSeconds -ge 3) {
+        Save-RunState
+        if (Test-RunStateOwned) { $stateMissingSince = $null; continue }
+        break
+      }
+      continue
+    }
+    $stateMissingSince = $null
     foreach ($c in @($script:Children)) {
       if ($c.Process.HasExited) {
-        if (-not (Test-Path -LiteralPath $RunFile)) { break }
+        if (-not (Test-RunStateOwned)) { $stopSupervising = $true; break } # stopped with -Stop
         throw "The $($c.Name) process stopped unexpectedly (exit code $($c.Process.ExitCode)). $(Get-ChildExitTail $c)"
       }
     }
@@ -794,6 +880,7 @@ try {
   if ($script:FunnelEnabled) {
     try { $ts = Get-TailscaleExe; if ($ts) { & $ts funnel reset *> $null } } catch {}
   }
-  Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
+  Remove-RunStateIfOwned
+  Exit-StartLock
 }
 exit $exitCode

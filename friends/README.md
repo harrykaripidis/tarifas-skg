@@ -93,7 +93,7 @@ The script uses PowerShell (`pwsh` if installed, otherwise Windows PowerShell 5.
   saved player progress in the local database. Extras that depend on the production Postgres or paid AI keys
   (paid passes/codes, leaderboard sync, admin settings) are off or limited in friends mode.
 - **Sensitive keys and routes are off in friends mode.** The launcher blanks `ANTHROPIC_API_KEY`,
-  `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`,
+  `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`,
   `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY`, `RESEND_API_KEY`, `INSTAGRAM_TOKEN` and `SELLER` (plus
   `ANTHROPIC_AUTH_TOKEN` and other Anthropic credential variables, with `ANTHROPIC_CONFIG_DIR` pointed at the
   empty `.data\friends-empty` folder) in the web app, city server and build, even when `.env.keys` on this PC

@@ -160,8 +160,13 @@ try {
   const after = await json('/city');
   const baseDriving = before?.driving ?? 0;
   const baseWaiting = before?.waiting ?? 0;
-  const ok = (after.body?.driving ?? -1) === baseDriving && (after.body?.waiting ?? -1) === baseWaiting;
-  check(ok, 'players left cleanly (licences released)', `driving=${after.body?.driving}, waiting=${after.body?.waiting}`);
+  const driving = after.body?.driving ?? -1, waiting = after.body?.waiting ?? -1;
+  // A real player may be driving or waiting while the launcher checks (the host reloads then): allow for one more
+  // overall as well as per counter, so a live session does not fail the check or stop friends mode, while two
+  // leaked simulated players (even one driving + one waiting) still fail it.
+  const extra = (driving - baseDriving) + (waiting - baseWaiting);
+  const ok = driving >= 0 && waiting >= 0 && driving <= baseDriving + 1 && waiting <= baseWaiting + 1 && extra <= 1;
+  check(ok, 'players left cleanly (licences released)', `driving=${driving} (base ${baseDriving}), waiting=${waiting} (base ${baseWaiting})${baseDriving + baseWaiting ? ' (other players were online)' : ''}`);
 } catch (e) { check(false, 'players left cleanly', e.message); }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll friends checks passed.');

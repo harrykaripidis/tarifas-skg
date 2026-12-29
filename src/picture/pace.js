@@ -227,8 +227,9 @@ export class Pace {
     return this.choice ? beat : Math.max(beat, scale > 0.8 ? 14.5 : 18.6);
   }
   rescale(scale) {
+    const changed = scale !== this.scale;
     Object.assign(this, { scale, good: 0, bad: 0, rest: 1, last: [], ours: [] });
-    this.on.rescale();
+    if (changed) this.on.rescale();
   }
   coarser(mean) {
     this.good = 0;

@@ -536,7 +536,7 @@ export class View {
   rest(on) {
     if (on === !!this.rests) return;
     this.rests = on;
-    if (on) this.renderer.setPixelRatio(1), this.renderer.setSize(8, 8, false), this.targets(8, 8, 8, 8);
+    if (on) (this.appliedKey = null), this.renderer.setPixelRatio(1), this.renderer.setSize(8, 8, false), this.targets(8, 8, 8, 8);
     else this.resize();
   }
   resize() {
@@ -547,13 +547,18 @@ export class View {
     if (!film) this.pace.upTo(this.q.sharp ? Math.min(full, upTo(this.q.sharp)) / base : 1);
     const pr = film ? Math.min(base, scale) : base * scale, sharp = scale > 1;
     const out = scale < 0.79 && !film ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
+    // the more it is enlarged, the less, or edges break into dashes; edges put together from many pictures hold
+    const k = this.rebuild ? 1 : THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7);
+    // Above what the level says the street itself has no more pixels than there: it is put together finer. Down to the last of them, as the canvas is counted, or it is enlarged for nothing.
+    const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = this.q.fine ? Math.min(Math.max(0.96, this.q.fine), this.q.fine / scale ** (sharp ? 1 : 0.6)) : 1, w2 = Math.round(W * fine), h2 = Math.round(H * fine), samples = scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa;
+    const key = `${film ? film.join(',') : ''}|${w}|${h}|${scale}|${pr}|${out}|${fine}|${samples}|${this.rebuild ? 1 : 0}`;
+    if (this.appliedKey === key) return; // the same picture as the one already made: no new GPU targets for nothing
+    this.appliedKey = key;
     this.renderer.setPixelRatio(out);
     this.renderer.setSize(w, h, false);
-    // the more it is enlarged, the less, or edges break into dashes; edges put together from many pictures hold
-    this.sharpen.material.uniforms.k.value = this.rebuild ? 1 : THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7);
-    // Above what the level says the street itself has no more pixels than there: it is put together finer. Down to the last of them, as the canvas is counted, or it is enlarged for nothing.
-    const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = (this.fine = this.q.fine ? Math.min(Math.max(0.96, this.q.fine), this.q.fine / scale ** (sharp ? 1 : 0.6)) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
-    this.targets(W, H, w2, h2, scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa); // finer pixels, half as many samples in each: about as many in all
+    this.sharpen.material.uniforms.k.value = k;
+    this.fine = fine;
+    this.targets(W, H, w2, h2, samples); // finer pixels, half as many samples in each: about as many in all
     for (const cam of [this.camera, this.cabinCamera]) {
       if (!cam) continue;
       cam.aspect = w / h;
