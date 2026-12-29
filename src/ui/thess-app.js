@@ -1,6 +1,6 @@
 // The ThessTarifas app of the in-game phone: pickup requests from passengers nearby.
 // It takes plain state and callbacks; the game decides what a request is and for how long.
-import { esc } from './bits.js';
+import { bare, esc } from './bits.js';
 
 export const APP_NAME = 'ThessTarifas';
 const TAGLINE = 'Ειδοποιήσεις για επιβάτες κοντά σας';
@@ -51,7 +51,10 @@ export function thessHtml(state = {}) {
     body = '<p class="thess-status waiting" role="status">Αναμονή για νέο επιβάτη…</p>';
   } else {
     const name = shown(req.name, 'Επιβάτης'), street = shown(req.street, 'Άγνωστη διεύθυνση'), left = seconds(req.remaining);
-    body = `<article class="request on" role="alert"><p class="who">${name}</p><p class="where">${street}</p><p class="remaining"><b>${left}</b> δευτ.</p><p class="accept-note">${PICKUP_NOTE}</p><button type="button" class="cancel">Ακύρωση</button></article>`;
+    const dest = req.dest && typeof req.dest === 'object' ? req.dest : null;
+    const place = dest && dest.el != null ? bare(String(dest.el)).trim() : '';
+    const to = dest ? shown(place, 'Άγνωστος προορισμός') : 'Καθορίζεται…';
+    body = `<article class="request on" role="alert"><p class="who">${name}</p><p class="leg-label">Παραλαβή</p><p class="where">${street}</p><p class="leg-label">Προορισμός</p><p class="to${dest ? '' : ' pending'}">${to}</p><p class="remaining"><b>${left}</b> δευτ.</p><p class="accept-note">${PICKUP_NOTE}</p><button type="button" class="cancel">Ακύρωση</button></article>`;
   }
   return `<section class="thess-app${enabled ? ' on' : ''}" data-enabled="${enabled}" aria-label="${APP_NAME}">${head}${body}</section>`;
 }

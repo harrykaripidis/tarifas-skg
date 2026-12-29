@@ -19,7 +19,7 @@ export function other({ here, free, pass, go }, leads, within) {
   b.tell = () => {
     const to = others(free(), here), says = to?.length ? `Πηγαίνετε ${where(to[0])}` : '';
     b.disabled = !says;
-    b.hidden = !!to && !says && !SIGNS[here].like;
+    b.hidden = !says && !SIGNS[here].like;
     if (small.textContent !== says) small.textContent = says;
   };
   return b;

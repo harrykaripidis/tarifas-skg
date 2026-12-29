@@ -22,7 +22,7 @@ function cab({ done = 5, met = [] } = {}) {
     t: 100, state: 'free', stopFor: 0, freeAt: 90, hush: 0, queue: [], heard: [], stars: [], money: 10, done, good: 0, shift: 1, empty: 0, signFor: 0, outside: 0, lately: [], asking: null, hail: [], known: [['στο Σύνταγμα', 'Syntagma', 0, 0]], stuck: () => false,
     ways: { plan: () => null }, detour: { update: none }, tape: new Tape(), save: none, guide: none, startTalk: () => said.push('small talk'),
     g: {
-      car, nav, people: { setRider: none, send: none, enter: none, path: () => null, walkers: [], actors: [] }, touch: false, first: { on: false }, map: { ride: none }, clock: { hour: 12, now: 0 }, weather: { rain: 0 }, cabin: { drawMeter: none },
+      car, nav, people: { setRider: none, send: none, enter: none, path: () => null, walkers: [], actors: [] }, touch: false, first: { on: false }, map: { ride: none, pins: [], thess(mark) { this.pins.push(mark); } }, clock: { hour: 12, now: 0 }, weather: { rain: 0 }, cabin: { drawMeter: none },
       sound: { cash: () => said.push('cash'), meter: none, door: none, hushNow: none, preload: none, left: 0, recorded: () => true, say(text) { said.push(text); return 2; } },
       hud: { prompt: (s) => s && said.push(s), toast: (s) => toasts.push(s), receipt: (r) => r && (f.paper = r), job: none, stats: none, choices: none, runs: none, subtitle: none, promise: none, thirst: none, rider: (name, special) => riders.push([name, !!special]) },
       record: { note: (n, m) => notes.push([n, m]), board: (R) => { R.from = { t: 0, km: 0, lines: 0 }; }, end: (R, how, paid, last, then) => ends.push([how, paid, then]) },
@@ -162,6 +162,10 @@ test('ThessTarifas announces its passenger, puts them on the pickup street and t
   assert.deepEqual([r.f.thessHail.thess, r.f.thessHail.street, r.f.thessHail.woman], [req.id, req.streetId, false]);
   assert.ok(r.f.hail.includes(r.f.thessHail));
   assert.ok(r.toasts.some((t) => t.includes('ThessTarifas') && t.includes(req.name) && t.includes(req.street)));
+  assert.ok(req.dest && req.dest.el && typeof req.dest === 'object', 'the destination is chosen with the request');
+  assert.deepEqual(Object.keys(req.dest).sort(), ['el', 'en', 'px', 'pz', 'x', 'z']);
+  assert.ok(Object.values(req.dest).every((v) => typeof v !== 'object'), 'only plain values, no nav internals');
+  assert.deepEqual(r.f.g.map.pins.at(-1), { x: req.dest.px, z: req.dest.pz, el: 'Προορισμός' }, 'the destination pin is on the map');
   r.car.x = req.x - 12;
   r.car.z = req.z;
   r.f.update(0.1);
@@ -169,6 +173,7 @@ test('ThessTarifas announces its passenger, puts them on the pickup street and t
   assert.equal(r.f.state, 'boarding');
   assert.equal(r.f.p.name, req.name);
   assert.equal(r.f.thessHail, null);
+  assert.equal(r.f.g.map.pins.at(-1), null, 'the pending pin becomes the ride mark');
   assert.ok(!r.f.hail.some((p) => p.thess === req.id));
   assert.ok(r.said.some((t) => t.startsWith('ThessTarifas:')));
 });
@@ -189,6 +194,8 @@ test('ThessTarifas: pulling away while boarding drops the app passenger and neve
   assert.equal(r.f.state, 'free');
   assert.equal(r.f.p, null);
   assert.equal(r.f.thessHail, null);
+  assert.equal(r.f.thessDest, null, 'the chosen destination is forgotten too');
+  assert.equal(r.f.g.map.pins.at(-1), null, 'and its pin goes');
   assert.ok(!r.f.hail.some((p) => p.thess === req.id));
   assert.ok(!r.f.g.people.actors.some((p) => p.thess === req.id), 'no actor is left standing for a consumed request');
   // the next request brings its own passenger and cannot be consumed by an old one
@@ -196,6 +203,124 @@ test('ThessTarifas: pulling away while boarding drops the app passenger and neve
   r.f.update(0.1);
   assert.equal(r.f.thessHail?.thess, 'thess-2');
   assert.deepEqual(r.f.hail.filter((p) => p.thess).map((p) => p.thess), ['thess-2']);
+});
+
+test('ThessTarifas chooses the destination before pickup, and the same destination is given to the ride', () => {
+  const r = cab(), req = { id: 'thess-1', name: 'Γιώργος Παπαδόπουλος', woman: false, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0, remaining: 80, total: 90 };
+  r.f.addHailer = () => null;
+  const app = { request: req, update() {}, picked() { this.request = null; return req; } };
+  r.f.thess = app;
+  r.f.state = 'free';
+  r.f.update(0.1);
+  const dest = req.dest, chosen = r.f.thessDest.to;
+  assert.ok(dest.el && Number.isFinite(dest.px) && Number.isFinite(dest.pz));
+  assert.deepEqual(r.f.g.map.pins.at(-1), { x: dest.px, z: dest.pz, el: 'Προορισμός' });
+  r.car.x = req.x - 12;
+  r.car.z = req.z;
+  r.f.update(0.1);
+  assert.equal(r.f.state, 'boarding');
+  assert.equal(r.f.g.map.pins.at(-1), null);
+  r.f.board(r.f.p);
+  assert.equal(r.f.ride.dest.el, dest.el);
+  assert.equal(r.f.ride.dest.px, dest.px);
+  assert.equal(r.f.thessDest, null);
+  assert.equal(chosen.el, dest.el);
+  assert.equal(r.f.g.map.pins.at(-1), null);
+});
+
+test('ThessTarifas destination waits for map pieces, is cleared on cancel, and stale results are ignored', async () => {
+  const wait = () => new Promise((ok) => setTimeout(ok, 0));
+  const r = cab(), req = { id: 'thess-1', name: 'Γιώργος', woman: false, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0, remaining: 80, total: 90 };
+  r.f.addHailer = () => null;
+  const app = { request: req, update() {}, picked() { this.request = null; return req; } };
+  r.f.thess = app;
+  r.f.state = 'free';
+  const holds = [], pending = [];
+  const pieces = {
+    along: (dest, legs) => ({ dest, legs }),
+    hold(name, spots) {
+      holds.push([name, spots]);
+      if (name !== 'thess' || spots === null) return Promise.resolve();
+      return new Promise((resolve, reject) => pending.push({ resolve, reject }));
+    },
+    doors: async () => [],
+  };
+  r.f.g.pieces = pieces;
+  r.f.choosing = function* (far) {
+    assert.equal(far, true);
+    yield [{ x: 1500, z: 0 }];
+    return { el: 'στη Βουλή', en: 'Parliament', x: 150, z: 0, px: 152, pz: 4, ask: ['Πηγαίνετε στη Βουλή.', 'Parliament, please.'] };
+  };
+  r.f.update(0.1);
+  assert.equal(req.dest, undefined, 'not yet, while the streets are coming');
+  assert.equal(r.f.g.map.pins.at(-1), null);
+  assert.equal(pending.length, 1);
+  assert.equal(holds.at(-1)[0], 'thess');
+  pending[0].resolve();
+  await wait();
+  assert.equal(pending.length, 2, 'the final streets are held too');
+  assert.equal(req.dest, undefined);
+  pending[1].resolve();
+  await wait();
+  assert.equal(req.dest.el, 'στη Βουλή');
+  assert.equal(req.dest.px, 152);
+  r.f.update(0.1);
+  assert.deepEqual(r.f.g.map.pins.at(-1), { x: 152, z: 4, el: 'Προορισμός' });
+
+  // cancel while the first streets are still coming: drop the plan and ignore the late answer
+  const r2 = cab(), req2 = { id: 'thess-2', name: 'Γιώργος', woman: false, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0, remaining: 80, total: 90 };
+  r2.f.addHailer = () => null;
+  const app2 = { request: req2, update() {}, picked() { this.request = null; return req2; } };
+  r2.f.thess = app2;
+  r2.f.state = 'free';
+  const pending2 = [], holds2 = [];
+  r2.f.g.pieces = {
+    along: (dest, legs) => ({ dest, legs }),
+    hold(name, spots) {
+      holds2.push([name, spots]);
+      if (name !== 'thess' || spots === null) return Promise.resolve();
+      return new Promise((resolve) => pending2.push(resolve));
+    },
+    doors: async () => [],
+  };
+  r2.f.choosing = function* () { yield [{ x: 1500, z: 0 }]; return { el: 'στη Βουλή', en: 'Parliament', x: 150, z: 0, px: 152, pz: 4 }; };
+  r2.f.update(0.1);
+  app2.request = null;
+  r2.f.update(0.1);
+  assert.equal(r2.f.thessPlan, null);
+  assert.ok(holds2.some(([name, spots]) => name === 'thess' && spots === null), 'the piece hold is released');
+  assert.equal(r2.f.g.map.pins.at(-1), null);
+  pending2[0]();
+  await wait();
+  assert.equal(req2.dest, undefined, 'the late choice does not land on a cancelled request');
+  assert.equal(r2.f.thessDest, null);
+});
+
+test('ThessTarifas destination failure releases the hold and retries later', async () => {
+  const wait = () => new Promise((ok) => setTimeout(ok, 0));
+  const r = cab(), req = { id: 'thess-1', name: 'Γιώργος', woman: false, street: 'Οδός Αριστοτέλους', streetId: 7, s: 50, side: 1, x: 150, z: 0, remaining: 80, total: 90 };
+  r.f.addHailer = () => null;
+  const app = { request: req, update() {}, picked() { this.request = null; return req; } };
+  r.f.thess = app;
+  r.f.state = 'free';
+  const holds = [];
+  r.f.g.pieces = {
+    along: (dest, legs) => ({ dest, legs }),
+    hold(name, spots) {
+      holds.push([name, spots]);
+      if (name !== 'thess') return Promise.resolve();
+      if (spots === null) return Promise.resolve();
+      return Promise.reject(new Error('bad piece'));
+    },
+    doors: async () => [],
+  };
+  r.f.choosing = function* () { yield [{ x: 1500, z: 0 }]; return { el: 'στη Βουλή', en: 'Parliament', x: 150, z: 0, px: 152, pz: 4 }; };
+  r.f.update(0.1);
+  await wait();
+  assert.equal(r.f.thessPlan, null);
+  assert.ok(r.f.thessRetry > r.f.t);
+  assert.ok(holds.some(([name, spots]) => name === 'thess' && spots === null));
+  assert.equal(req.dest, undefined);
 });
 
 test('switching to a lawful tariff or night cancels a pending double-fare catch', () => {

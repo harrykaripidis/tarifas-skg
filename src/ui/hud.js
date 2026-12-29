@@ -676,6 +676,7 @@ export class PaperMap {
     for (const b of [this.spot.lastChild, this.shut]) b.onclick = b.onpointerdown = () => this.toggle(false);
     root.append(this.c, this.spot, this.shut);
     this.view = null;
+    this.thessTo = null; // { x, z, el } destination of an open ThessTarifas request, before boarding
     this.cabsAt = 0;
     this.guide = null; // the GPS, for whoever has bought one: see game/gps.js
     let tap = null; // where a finger went down that has not moved since
@@ -722,7 +723,7 @@ export class PaperMap {
     this.atlas?.show();
     if (this.pinned?.el) this.pinned = null; // that no street goes there they have read
     if (this.car) this.turn();
-    this.view ??= this.mark ? this.both() : { ...this.part, k: openZoom() };
+    this.view ??= this.mark || this.thessTo ? this.both() : { ...this.part, k: openZoom() };
     this.draw();
     this.onOpen?.();
   }
@@ -741,7 +742,7 @@ export class PaperMap {
   turn() {
     const { ring, view } = this, now = this.where();
     if (now && now !== ring && view && (Math.abs(now.x - view.x) * view.k > (this.c.clientWidth || innerWidth * 0.86) / 2 || Math.abs(now.z - view.z) * view.k > (this.c.clientHeight || innerHeight * 0.86) / 2)) this.view = null;
-    if (this.mark) return;
+    if (this.mark || this.thessTo) return;
     const { part: was } = this, part = (this.part = partOf(this.car, CITY.heart));
     if (!this.here && was && (part.x !== was.x || part.z !== was.z)) this.view = null;
   }
@@ -808,12 +809,26 @@ export class PaperMap {
   }
   /** A ride: its two ends. The next time the map opens, both are on it, and so is the circle that they are in. */
   ride(from, mark) {
+    this.thessTo = null;
     Object.assign(this, { from: from && { ...from, el: 'Αφετηρία' }, mark: mark && { ...mark, el: 'Προορισμός' } });
     if (mark) this.view = null, from && void this.fetch(this.both());
     if (this.open) this.toggle(true);
   }
+  /** The destination of an open ThessTarifas request: a pin until they get in; null clears it. */
+  thess(mark) {
+    const next = mark && Number.isFinite(mark.x) && Number.isFinite(mark.z) ? { x: mark.x, z: mark.z, el: mark.el || 'Προορισμός' } : null;
+    const old = this.thessTo;
+    if (!!old === !!next && (!old || (old.x === next.x && old.z === next.z && old.el === next.el))) return;
+    this.thessTo = next;
+    if (next) this.view = null; // fit the cab and the destination on the next open
+    if (this.open) {
+      if (next) this.view = this.both();
+      this.draw();
+    }
+  }
   both() {
-    const { from: a, mark: b } = this, c = this.where(), W = (this.c.clientWidth || innerWidth * 0.86) - 150, H = (this.c.clientHeight || innerHeight * 0.86) - 150;
+    const { from, mark, thessTo, car } = this, a = from || (thessTo && car ? car : null), b = mark || thessTo, c = this.where(), W = (this.c.clientWidth || innerWidth * 0.86) - 150, H = (this.c.clientHeight || innerHeight * 0.86) - 150;
+    if (!a || !b) return this.about(a || b || { x: 0, z: 0 });
     const ends = (n) => [a[n], b[n], ...(c ? [c[n] - c.r, c[n] + c.r] : [])], [[l, r], [t, u]] = ['x', 'z'].map((n) => [Math.min(...ends(n)), Math.max(...ends(n))]);
     const k = Math.min(0.7, Math.max(LEAST, Math.min(W / (r - l || 1), H / (u - t || 1))));
     return { x: (l + r) / 2, z: (t + u) / 2 - 28 / k, k }; // a little lower than the middle: the button that closes the map is at the top
@@ -957,6 +972,17 @@ export class PaperMap {
       g.fill();
       g.stroke();
       this.label(g, this.from.el, a, b + (under ? 30 : -28), '#16150f');
+    }
+    if (this.thessTo) {
+      const a = X(this.thessTo.x), b = Z(this.thessTo.z);
+      g.strokeStyle = PEN;
+      g.lineWidth = 3;
+      g.beginPath(), g.moveTo(a, b), g.lineTo(a, b - 24), g.stroke();
+      g.fillStyle = PEN;
+      g.beginPath(), g.arc(a, b - 28, 9, 0, 7), g.fill();
+      g.fillStyle = '#fff';
+      g.beginPath(), g.arc(a - 2.5, b - 31, 2.6, 0, 7), g.fill();
+      this.label(g, this.thessTo.el, a, b - 54, PEN);
     }
     folds(g, W, H);
     g.fillStyle = 'rgba(61,52,35,.7)';

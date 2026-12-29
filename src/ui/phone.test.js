@@ -465,6 +465,11 @@ test('ThessTarifas app: toggle, request countdown refresh, cancel and request ar
   assert.ok(phone.screenEl.innerHTML.includes('Εγνατία 12'));
   assert.match(phone.screenEl.innerHTML, /<p class="remaining"><b>42<\/b> δευτ\.<\/p>/);
   assert.equal(phone.launchBadge.hidden, false);
+  // the destination arrives a moment later: redraw at once, even within the same countdown second
+  service.request.dest = { el: 'στη Βουλή', en: 'Parliament', x: 1500, z: 0, px: 1500, pz: 0 };
+  phone.update();
+  assert.ok(phone.screenEl.innerHTML.includes('Βουλή'));
+  assert.ok(phone.screenEl.innerHTML.includes('Προορισμός'));
   const shown = phone.screenEl.htmlWrites;
 
   service.request.remaining = 42.4;

@@ -1808,7 +1808,10 @@ body:not(.padded) .for-pad, .padded :is(.for-keys, .for-touch) { display: none !
   box-shadow: 0 8px 22px rgba(0, 0, 0, .3);
 }
 .phone .request .who { display: block; margin: 0; padding: 0; border-bottom: 0; font-size: 24px; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; color: #fff; overflow-wrap: anywhere; }
+.phone .request .leg-label { margin: 2px 0 0; color: rgba(243, 238, 224, .62); font-size: 11px; line-height: 1.2; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .phone .request .where { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--phone-cab); overflow-wrap: anywhere; }
+.phone .request .to { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 700; color: var(--phone-cab); overflow-wrap: anywhere; }
+.phone .request .to.pending { color: rgba(243, 238, 224, .70); font-weight: 600; }
 .phone .request .remaining { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 0; color: rgba(243, 238, 224, .8); font-size: 13px; line-height: 1; font-weight: 600; }
 .phone .request .remaining b { font: 900 34px/1 var(--phone-text); color: #fff; font-variant-numeric: tabular-nums; }
 .phone .request .accept-note { margin: 2px 0 0; color: rgba(243, 238, 224, .85); font-size: 13px; line-height: 1.4; font-weight: 500; }

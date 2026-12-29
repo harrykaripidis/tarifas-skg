@@ -67,6 +67,26 @@ test('on with a request: the card says who, where, how long and what to do, with
   assert.doesNotMatch(html, /42\.9/);
 });
 
+test('on with a request: shows pickup street and chosen destination, and waits for the destination when not chosen yet', () => {
+  const html = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία 12', remaining: 30, woman: true, dest: { el: 'στη Βουλή', en: 'Parliament', x: 1500, z: 0, px: 1500, pz: 0 } } });
+  assert.match(html, /<p class="leg-label">Παραλαβή<\/p><p class="where">Εγνατία 12<\/p>/);
+  assert.match(html, /<p class="leg-label">Προορισμός<\/p><p class="to">Βουλή<\/p>/);
+  assert.ok(!html.includes('Καθορίζεται'));
+  const waiting = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία 12', remaining: 30 } });
+  assert.match(waiting, /<p class="leg-label">Προορισμός<\/p><p class="to pending">Καθορίζεται…<\/p>/);
+  assert.match(thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining: 3, dest: {} } }), /<p class="to">Άγνωστος προορισμός<\/p>/);
+  assert.match(thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining: 3, dest: { el: '   ' } } }), /<p class="to">Άγνωστος προορισμός<\/p>/);
+});
+
+test('a destination with markup stays text, and missing destination pieces never say undefined or NaN', () => {
+  const html = thessHtml({ enabled: true, request: { name: 'Μαρία', street: 'Εγνατία', remaining: 5, dest: { el: '<img src=x onerror=alert(1)> & "q"; στη <b>πλατεία</b>' } } });
+  assert.doesNotMatch(html, /<img src=x|<b>πλατεία/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt; &amp; "q"; στη &lt;b&gt;πλατεία&lt;\/b&gt;/);
+  const text = thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining: 0, dest: { el: null, en: undefined, x: NaN, z: null } } });
+  assert.doesNotMatch(text, /undefined|NaN/);
+  assert.match(text, /<p class="to">Άγνωστος προορισμός<\/p>/);
+});
+
 test('remaining is whole seconds, never below zero, and bad numbers are zero', () => {
   const left = (remaining) => {
     const html = thessHtml({ enabled: true, request: { name: 'Α', street: 'Β', remaining } });

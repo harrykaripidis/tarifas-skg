@@ -156,6 +156,10 @@ export class Fares {
     this.thess = thess; // the phone app that sends a cab to somebody nearby
     this.thessSeen = null; // the request we have already announced
     this.thessHail = null; // the passenger of that request, once they stand in the street
+    this.thessPlan = null; // destination being chosen for the request: { id, req }
+    this.thessDest = null; // chosen destination for board(): { id, to }
+    this.thessP = null; // the passenger made once for a request: { id, p }
+    this.thessRetry = 0; // this.t before which a failed destination choice is not tried again
     this.known = [...game.nav.places.famous.filter((f) => !unrecorded(f[1])).map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known, game.city);
     this.tape = new Tape();
@@ -190,6 +194,7 @@ export class Fares {
     this.thessSeen = null;
     this.p = null;
     this.thess?.cancel?.();
+    this.forgetThess();
     this.talk.forget();
     this.rare.forget();
     bought.clear();
@@ -646,6 +651,7 @@ export class Fares {
   }
   /** Somebody waves, and the cab slows down. Where they want to go is settled now, for the streets there have to come first. It holds for whoever gets in around here, unless only this voice can say it. */
   async expect(p) {
+    if (p.thess && (this.thessDest?.id === p.thess || this.thessPlan?.id === p.thess)) return;
     const { car, pieces } = this.g, { bound } = this;
     if (!pieces) return;
     voiceFor(p, this.fresh);
@@ -681,6 +687,76 @@ export class Fares {
     h = Math.atan2(-dx * (req.side || 1), dz * (req.side || 1));
     return { x, z, h, look: dressed(l, quarter(x, z), theirs(x, z).wear), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true, street: req.streetId, thess: req.id, name: req.name, woman: !!req.woman, tourist: false };
   }
+  /** Throws away the chosen (or half-chosen) destination of a ThessTarifas request, and its pin and map pieces. */
+  forgetThess() {
+    this.thessPlan = this.thessDest = this.thessP = null;
+    this.g?.pieces?.hold?.('thess', null);
+    this.g?.map?.thess?.(null);
+  }
+  /** Chooses where a ThessTarifas passenger goes as soon as the request arrives, so the app and the map can show it. */
+  async planThess(req) {
+    if (!req || this.thessPlan || this.thessDest?.id === req.id) return;
+    const old = this.thessHail?.thess === req.id ? this.thessHail : this.thessP?.id === req.id ? this.thessP.p : null;
+    const p = old || this.thessPassenger(req);
+    this.thessP = { id: req.id, p };
+    const mine = (this.thessPlan = { id: req.id, req });
+    voiceFor(p, this.fresh);
+    const active = () => this.thess?.request === req || (this.state === 'boarding' && this.p?.thess === req.id);
+    const settle = (to) => {
+      if (this.thessPlan !== mine) return false;
+      if (!to || !active()) {
+        if (this.thessPlan === mine) {
+          this.thessPlan = null;
+          if (!to) this.thessRetry = this.t + 3;
+        }
+        return false;
+      }
+      this.thessDest = { id: req.id, to };
+      req.dest = Object.freeze({
+        el: String(to.el ?? ''),
+        en: String(to.en ?? ''),
+        x: to.x,
+        z: to.z,
+        px: Number.isFinite(to.px) ? to.px : to.x,
+        pz: Number.isFinite(to.pz) ? to.pz : to.z,
+      });
+      this.thessPlan = null;
+      return true;
+    };
+    const { car, pieces } = this.g;
+    if (!pieces) {
+      let to = null;
+      try {
+        to = atOnce(this.choosing(false, !!p.tourist, p.voice, p));
+      } catch {
+        if (this.thessPlan === mine) (this.thessPlan = null), (this.thessRetry = this.t + 3);
+        return;
+      }
+      settle(to);
+      return;
+    }
+    const work = this.choosing(true, !!p.tourist, p.voice, p);
+    try {
+      for (let given; this.thessPlan === mine; ) {
+        const { done, value } = work.next(given);
+        if (done) {
+          if (value) {
+            await pieces.hold('thess', pieces.along(value, this.ways.plan(car, value)?.legs));
+            if (this.thessPlan !== mine) return;
+            settle(value);
+          } else settle(null);
+          return;
+        }
+        given = await (value.doors ? pieces.doors(value.doors) : pieces.hold('thess', value.flatMap((o) => pieces.along(o))));
+      }
+    } catch {
+      if (this.thessPlan === mine) {
+        this.thessPlan = null;
+        pieces.hold('thess', null);
+        this.thessRetry = this.t + 3;
+      }
+    }
+  }
   // ---------------------------------------------------------------- one tick
   update(dt) {
     const { car, nav, people, hud, sound, weather, cabin, clock } = this.g;
@@ -699,6 +775,7 @@ export class Fares {
     const req = app.request;
     if (req && req.id !== this.thessSeen) {
       this.thessSeen = req.id;
+      this.forgetThess();
       hud.toast(`ThessTarifas: ${req.name}, ${req.street}. Πηγαίνετε να ${req.woman ? 'την' : 'τον'} παραλάβετε!`, 7);
     }
     if (!req) {
@@ -707,17 +784,25 @@ export class Fares {
         if (this.hail.includes(this.thessHail)) this.drop(this.thessHail);
         this.thessHail = null;
       }
+      if (!(this.state === 'boarding' && this.p?.thess)) this.forgetThess();
     } else if (!this.ride && this.state === 'free') {
       if (this.thessHail && (this.thessHail.thess !== req.id || !this.hail.includes(this.thessHail))) {
         this.drop(this.thessHail);
         this.thessHail = null;
       }
+      if (this.thessHail && this.thessP?.id !== req.id) {
+        this.drop(this.thessHail);
+        this.thessHail = null;
+      }
       if (!this.thessHail && Math.hypot(req.x - car.x, req.z - car.z) <= 260) {
-        const p = (this.thessHail = this.thessPassenger(req));
+        const p = (this.thessHail = this.thessP?.id === req.id ? this.thessP.p : this.thessPassenger(req));
+        this.thessP = { id: req.id, p };
         this.hail.push(p);
         this.g.people.actors?.push(p);
       }
     }
+    if (req && !this.thessDest && !this.thessPlan && this.t >= (this.thessRetry ?? 0)) void this.planThess(req);
+    this.g.map?.thess?.(this.state === 'free' && req?.dest ? { x: req.dest.px, z: req.dest.pz, el: 'Προορισμός' } : null);
 
     const easy = this.stranger || this.second, W = easy ? FIRST : this.done >= EASY ? SCARCE : SPARSE, quiet = easy ? FIRST.quiet : Math.max(this.level.quiet * (W.more || 1), W.least || 0), rank = this.g.street?.piatsa, free = this.state === 'free', few = free ? W.free : W.ride;
     for (const p of [...this.hail]) {
@@ -750,6 +835,7 @@ export class Fares {
           app.picked();
           this.thessSeen = null;
           if (this.thessHail === comes) this.thessHail = null;
+          this.g.map?.thess?.(null);
         }
         this.state = 'boarding';
         this.p = comes;
@@ -775,6 +861,7 @@ export class Fares {
         // drove off: they stay on the pavement, unless their app request was already consumed
         if (p.thess) {
           if (this.thessHail === p) this.thessHail = null;
+          this.forgetThess();
           this.drop(p);
         } else if (!p.rank) this.hail.push(p); // or by the sign of the rank
         this.p = null;
@@ -789,7 +876,7 @@ export class Fares {
         p.z += (dz / d) * Math.min(v, d);
         p.h = Math.atan2(dz, dx);
         walk(p, dt);
-      } else if (!this.g.pieces || this.bound?.to || this.wait > 14) this.board(p); // the way there is not here yet: they stand at the door for a moment
+      } else if (!this.g.pieces || this.bound?.to || (p.thess && this.thessDest?.id === p.thess) || this.wait > 14) this.board(p); // the way there is not here yet: they stand at the door for a moment
     } else if (this.state === 'ride') this.riding(dt, speed);
     else if (this.state === 'paying') this.paying(dt, speed);
     else if (this.state === 'leaving') {
@@ -890,7 +977,8 @@ export class Fares {
     if (!p.name) p.name = p.guest ? GUESTS[p.guest]?.person?.name || randomName(p.woman, Math.random) : randomName(p.woman, Math.random);
     const muted = sound.mute ? 'Οι φωνές είναι κλειστές. Με το K ανοίγουν.' : '';
     this.tourist = p.tourist;
-    const dest = was?.dest || this.asked(this.bound?.to) || this.destination();
+    const planned = !was && p.thess && this.thessDest?.id === p.thess ? this.thessDest.to : null;
+    const dest = was?.dest || this.asked(planned || this.bound?.to) || this.destination();
     if (!dest) return void (this.wait = 10); // nothing around here either: in a few seconds once more
     this.learn(dest);
     if (!was) this.leaves(dest);
@@ -904,6 +992,7 @@ export class Fares {
     const streetAt = p.street == null && this.g.nav.nearest?.(car.x, car.z, 50, (e) => e.name && this.g.nav.names?.[e.name]?.[0])?.e?.name;
     const pickup = was?.pickup || bare(this.g.nav.names?.[p.street ?? streetAt]?.[0] || '') || 'Άγνωστη οδός';
     this.g.pieces?.hold('ride', this.g.pieces.along(dest, plan?.legs)); // also when it is not where they first wanted to go
+    if (p.thess) this.forgetThess();
     this.ride = {
       p, dest, plan, dist, left: dist, best: dist, expect: dist / this.level.pace + 35, t: 0, held: 0, km: 0, wait: 0, hits: 0, hurt: 0, asks: 0, help: 0, lead: 0, mood: 0, tourist: this.tourist, pickup,
       moan: 0, chat: SMALL[0] + Math.random() * 8, chats: 0, missed: 0, guide: 3, said: new Set(), travel: car.travel, wet: weather.rain > 0.1,

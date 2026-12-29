@@ -517,7 +517,8 @@ export class Phone {
     if (!on || !req) return `${on ? 1 : 0}|`;
     const remaining = Number(req.remaining);
     const left = Number.isFinite(remaining) && remaining > 0 ? Math.floor(remaining) : 0;
-    return `1|${req.id ?? ''}|${req.name ?? ''}|${req.street ?? ''}|${left}`;
+    const dest = req.dest && typeof req.dest === 'object' ? req.dest : null;
+    return `1|${req.id ?? ''}|${req.name ?? ''}|${req.street ?? ''}|${left}|${dest?.el ?? ''}|${dest?.px ?? ''}|${dest?.pz ?? ''}`;
   }
 
   syncThess() {

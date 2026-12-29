@@ -24,9 +24,9 @@ export async function cities(): Promise<Id[]> {
 }
 /** Who may drive in each of the others. */
 const ways = handy('doors', async () => new Map(await Promise.all(built().filter((id) => id !== FIRST).map(async (id) => [id, doors(id, await settled(id))] as const))), new Map<Id, Doors>());
-/** Those in which everybody may drive, besides the first one: search engines and the guide (/odigos) speak of them. This fork keeps every built city open, and the second Athens is not one of them. */
+/** Those in which everybody may drive, besides the first one: search engines and the guide (/odigos) speak of them. This fork keeps every built city open, and the second Athens and second Thessaloniki are not among them. */
 export const opened = async () => built().filter((id) => id !== FIRST && mapOf(id) === id);
-/** All city servers on which everybody may drive, the first one first: this fork keeps every built city open, and the second Athens is not one of them. */
+/** All city servers on which everybody may drive, the first one first: this fork keeps every built city open, and the twins are not among them. */
 export const running = async (): Promise<Id[]> => [FIRST, ...(await opened())];
 /** Whether somebody may drive there who has a pass, or has none. For an admin: cities(). */
 export const lets = async (id: Id, paid: boolean) => { const is = id === FIRST ? 'all' : (await ways()).get(id); return is === 'all' || (is === 'pass' && paid); };
