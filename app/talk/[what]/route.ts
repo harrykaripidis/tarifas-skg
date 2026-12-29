@@ -19,12 +19,14 @@ import { priced, wanted } from '@/lib/passes';
 import { place as roomFor } from '@/lib/rooms';
 import { place, seat, sells, soon, testing, wallet } from '@/lib/pay';
 import { Turn, city, heard, judged, line, replied, said } from '@/lib/play';
-import { settled } from '@/lib/settings';
+import { hostOf, pass } from '@/lib/straight';
+import { SITE } from '@/lib/site';
+import { current, settled } from '@/lib/settings';
 import { TRIES, trying } from '@/lib/trying';
 import { free } from '@/lib/tutorial';
 import { keep, named, take } from '@/lib/takes';
 import { CITIES } from '@/src/cities/all.js';
-import { isCity } from '@/src/cities/signs.js';
+import { isCity, twins } from '@/src/cities/signs.js';
 import { decode } from '@/src/game/adpcm.js';
 import * as FINE from '@/src/game/fine.js';
 import { scribe } from '@/src/game/scribe.js';
@@ -140,7 +142,9 @@ async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
   if (!id) jar.set(PLAYER, seal((id = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
   const early = !paid && (await (friend ? bind(id, friend, 'link', req.headers) : Promise.resolve()).then(() => first(id, req.headers)).catch((e) => void console.warn('[talk] friend:', why(e))));
   const room = typeof says?.at === 'string' && isCity(says.at) ? await roomFor(id, { at: says.at as Id, was: String(says.room || ''), paid: !!paid, friend }).catch((e) => void console.warn('[talk] room:', why(e))) : undefined; // a page from before there was a second Athens does not say where it is, and could not go there
-  return json({ ...(paid && { paid: seat(id, paid) }), ...(early && { first: place(id) }), ...(room && { room }) });
+  // the cities with these streets that have a door of their own, and what to show there (lib/straight.ts). A page from before knows nothing of it and calls by the front
+  const own = typeof says?.at === 'string' && isCity(says.at) ? await current().then(({ direct }) => twins(says.at).filter((c) => direct.includes(c)), () => []) : [];
+  return json({ ...(paid && { paid: seat(id, paid) }), ...(early && { first: place(id) }), ...(room && { room }), ...(own.length && { doors: Object.fromEntries(own.map((c) => [c, hostOf(c, SITE)])), me: pass(id) }) });
 }
 const LONGEST = 2e6; // bytes, which is a minute. The page stops after 45 seconds
 /** What was said, from a browser that something keeps from ElevenLabs, or whose line is too slow for the size in which they take it: then it comes in a quarter of that (`fine`). It brings the one-time pass that it was given for this story (`ear`), so it has been counted, and we only pass it on. Nothing of it is kept. */

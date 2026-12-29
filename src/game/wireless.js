@@ -80,14 +80,14 @@ body:not(.touch) .playing:has(> .air .ways:not([hidden])) > .toast { bottom: 132
 .air[data-fresh] .key { box-shadow: 0 0 0 2.5px #ffc400, 0 0 26px rgba(255,196,0,.6); }
 @keyframes lit { from { transform: scale(.86); } }
 @media (prefers-reduced-motion: reduce) { .air[data-now=lit] .key, .air[data-now=lit] .key::before { animation: none; } }
-.touch .air { right: auto; left: 24px; bottom: 100px; }
+.touch .air { right: auto; left: 24px; bottom: 124px; } /* over the indicators */
 .touch .air .mute { position: absolute; left: calc(100% + 12px); height: 100%; } /* before the others it would push them away from under the thumb */
 .touch .air .off { margin-left: 6px; }
 .touch .air .ways { right: auto; left: 0; }
 .touch .air .ways b { min-width: 25px; padding: 7px 0; }
 .touch .air .ways[data-of="3"] b { min-width: 34px; } /* here a thumb has to hit one of them */
 @media (orientation: portrait) {
-  .touch .air { bottom: 118px; } /* above the brake: whoever braked at its top used to switch this off */
+  .touch .air { bottom: 124px; } /* above the brake: whoever braked at its top used to switch this off */
   .touch .air .mute { left: 0; bottom: calc(100% + 8px); }
   .touch .air .ways:not([hidden]) ~ .mute { bottom: calc(200% + 16px); } /* and beside this one the button for the passenger */
 }

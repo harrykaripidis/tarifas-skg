@@ -12,6 +12,7 @@ import { ELLINIKO } from './elliniko.mjs';
 import { FALIRO } from './faliro.mjs';
 import { POLYTECHNEIO } from './polytechneio.mjs';
 import { METRO } from './works.mjs';
+import { MINISTRIES } from './ministries.mjs';
 import { OAKA } from './oaka.mjs';
 import { PANEPISTIMIO } from './panepistimio.mjs';
 import { SMYRNI } from './smyrni.mjs';
@@ -813,6 +814,7 @@ export const MORE = [
   ...OAKA,
   ...POLYTECHNEIO,
   ...PANEPISTIMIO,
+  ...MINISTRIES,
 ];
 // and houses that stood in what the map already has as a famous building: the tower of the winds
 export const TWICE = [['r11199493', [-683, 145], 12]];

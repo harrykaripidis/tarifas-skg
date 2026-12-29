@@ -97,3 +97,8 @@ export function around({ x, z }, was, chance = Math.random) {
   const turn = chance() * 2 * Math.PI, off = ROUGH * Math.sqrt(0.1 + 0.65 * chance());
   return { x: x + Math.cos(turn) * off, z: z + Math.sin(turn) * off, r: ROUGH };
 }
+/** What a button does, by whatever it is pressed. A second finger makes no click: with a thumb on the wheel or the gas these did nothing at all until 29 Dec 2026, the arrow for the lost among them. */
+export const presses = (b, does) => {
+  b.onclick = () => (b.blur(), does());
+  b.onpointerup = (e) => e.isPrimary || does();
+};

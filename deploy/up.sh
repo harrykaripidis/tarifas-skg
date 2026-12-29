@@ -200,10 +200,10 @@ USER node" || return 1
   return 1
 }
 
-# A city server has a version of its own: whatever it is made of, and what it is told
+# A city server has a version of its own: whatever it is made of, and what it is told, but for what only the web reads
 made() { # <city> <the files of its map>
   { git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile deploy/compose.yaml \
-    src/breathe.js src/files.js src/version.js src/game/{adpcm,agenda,asks,bays,blame,breath,cars,check,clock,decks,doors,errands,fine,flow,lens,lines,nav,onair,out,saved,season,sheets,shut,squares,stands,tales,tram,turns,walls,wire}.js src/world/{halfup,looks}.js src/here/node.js src/cities/signs.js src/cities/"$1"/{city,closed,dark,doors,fuel-map,garages-map,lanes-map,lifts,lines,narrow,port,quarters,roads,stands-map}.js tools/{geo,grid}.mjs "${@:2}"; cat "$SRV/env"; } | sha256sum | cut -c1-12
+    src/breathe.js src/files.js src/version.js src/game/{adpcm,agenda,asks,bays,blame,breath,cars,check,clock,decks,doors,errands,fine,flow,lens,lines,nav,onair,out,saved,season,sheets,shut,squares,stands,tales,tram,turns,walls,wire}.js src/world/{halfup,looks}.js src/here/node.js src/cities/signs.js src/cities/"$1"/{city,closed,dark,doors,fuel-map,garages-map,lanes-map,lifts,lines,narrow,port,quarters,roads,stands-map}.js tools/{geo,grid}.mjs "${@:2}"; sed "/^TWITCH_/d" "$SRV/env"; } | sha256sum | cut -c1-12
 }
 
 # The other cities, each with a server of its own next to that of Athens. They change after it and by themselves: when one of them does not start, everything else is online already, and it stays as it was.
@@ -326,6 +326,15 @@ outpost() { # <city>
   gate=$(cat "$SRV/front") near=$(near) old=$(cat "$SRV/colour" 2> /dev/null || true)
   door=$gate; [ "$id" = athens ] || door=$gate/$id
   export NEAR=$near CITY_ID=$id
+  # The city's own door for pages, where $SRV/door has its name. Before anything else, and whatever happens below: it only passes people on, to whichever one here is the city
+  if [ -s "$SRV/door" ]; then
+    export DOOR_HOST DOOR_PATH=/city
+    DOOR_HOST=$(cat "$SRV/door"); [ "$id" = athens ] || DOOR_PATH=/city/$id
+    if [ "$(docker inspect -f '{{.State.Running}}' "${PROJECT:-tarifas}-door-1" 2> /dev/null)" != true ]; then
+      systemctl disable --now hello 2> /dev/null || true # the page of the first hour has port 80
+      oc --profile door up -d --no-deps door > /dev/null && say "the door of $id is open at $DOOR_HOST"
+    else oc --profile door exec -T door caddy reload --config /etc/caddy/Caddyfile > /dev/null 2>&1 || say "the door of $id could not read its file again: it goes on with the one it has"; fi
+  fi
   if [ -f "$SRV/retired" ]; then say "$id has gone to another machine. To bring it back here: rm $SRV/retired"; return 0; fi
   # Ours is no longer the city, and somebody else's is: it has moved. Without this the next release would take it back
   if [ -n "$old" ] && [ "$(obox "$old" State.Running)" = true ] && ! is_city "$near:$(port "$old")" && curl -fsS -m 5 -o /dev/null "$door/city/open"; then
@@ -393,7 +402,7 @@ outpost() { # <city>
   docker builder prune -af > /dev/null
 }
 
-# Every night a copy of the database goes elsewhere: deploy/backup.sh
+# Every hour, and every night, a copy of the database goes elsewhere: deploy/backup.sh
 nightly() {
   local unit fresh=''
   for unit in service timer; do
@@ -490,7 +499,7 @@ deploy() {
   change "$web" "$city"
   towns "$web"
   far || say "the cities on other machines: not looked at"
-  nightly || say "no copy of the database at night: its timer could not be set"
+  nightly || say "no new times for the copies of the database: their timer could not be set"
   steady || say "follow stays as it was"
 
   sweep

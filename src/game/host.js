@@ -21,8 +21,8 @@ export const LINES = {
 export const COUNTS = [[200, 'Πάνω από διακόσιοι παίζουν τώρα.', 'Over two hundred are playing now.'], [100, 'Πάνω από εκατό παίζουν τώρα.', 'Over a hundred are playing now.'], [50, 'Πάνω από πενήντα παίζουν τώρα.', 'Over fifty are playing now.']];
 /** What the driver could ask, on the note beside the button to talk, and how: whoever has never done it does not know that the button is for this. how: what they talk with, null for the button on a phone. */
 export const ask = (how) => [[how ? `Κρατήστε το ${how} και ρωτήστε ό,τι θέλετε.` : 'Πατήστε «Μιλήστε στον πελάτη» και ρωτήστε ό,τι θέλετε.'], ['Πώς βγάζω πιο πολλά λεφτά;']];
-/** How far they go: metres as the crow flies, and by road. Their lines and the silence between them take about a hundred seconds. The first passenger of all others goes as near as possible, and whoever drove well was there after forty, with half of it unsaid and no moment to ask anything (the owner's first try, 28 Dec 2026). */
-export const FAR = { least: 750, span: [830, 1500], road: [1100, 1700] };
+/** How far they go: metres as the crow flies, and by road. Their lines and the silence between them take about a hundred seconds. The first passenger of all others goes as near as possible, and whoever drove well was there after forty, with half of it unsaid and no moment to ask anything (the owner's first try, 28 Dec 2026). From then until the next evening it was 1100 to 1700 metres by road, and fewer got to the end of it than of any other first ride, above all on phones. */
+export const FAR = { least: 480, span: [560, 1100], road: [750, 1200] };
 const START = 2; // seconds into the ride
 const PEACE = { ai: 2, earn: 14, pass: 8, city: 9, others: 9, radio: 4, find: 9, more: 9 }, AFTER = 3; // seconds of silence before each of them: the longest is the driver's, right after they were told that they can talk. And before the one about the pass once they have had an answer
 const NEAR = 320, END = 90; // metres before the end where the last one is due, and where nothing new begins

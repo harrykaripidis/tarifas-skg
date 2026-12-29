@@ -411,6 +411,7 @@ function fit(e, trees = false) {
   // Narrow one-way streets have cars left along the right-hand side, nearly everywhere: metres they take.
   e.park = e.one && !(e.lanes > 1) && !e.priv && e.cls >= 3 && e.cls <= 5 && e.hw >= 2.5 && e.hw < 3.1 && e.len > 18 && G.rnd(dieOf(names[e.name][0], e.name, e.i), 71) < 0.8 ? 1.9 : 0;
   if (e.lined && e.one && e.hw >= 3 && e.len > 18) e.park = 2;
+  if (e.one && e.hw >= 4.15 && e.len > 18 && PLACE.left?.test(names[e.name][0])) e.park = 200; // two lanes, and cars along the left-hand kerb: in graph.json those are the hundreds
 }
 for (const e of edges) fit(e);
 
@@ -859,7 +860,7 @@ for (const e of edges) {
   const a = gNodes[e.a], b = gNodes[e.b];
   bin(...bbOf(e.pts), 'edges', {
     i: e.i, pts: e.pts, cls: e.cls, hw: e.hw, walk: e.walk, one: e.one, lanes: e.lanes, len: e.len, gap: e.gap, park: e.park,
-    ta: e.opens?.[0] ? 0 : trim(a), tb: e.opens?.[1] ? 0 : trim(b), sa: +(a.sig && a.deg > 2), sb: +(b.sig && b.deg > 2), name: e.name, da: a.deg, db: b.deg, bus: e.bus, wire: e.wire, tree: treeOf(names[e.name][0], e.cls, e.i), leafy: !!PLACE.leafy?.test(names[e.name][0]), die: dieOf(names[e.name][0], e.name, e.i),
+    ta: e.opens?.[0] ? 0 : trim(a), tb: e.opens?.[1] ? 0 : trim(b), sa: +(a.sig && a.deg > 2), sb: +(b.sig && b.deg > 2), name: e.name, da: a.deg, db: b.deg, bus: e.bus, wire: e.wire, tree: treeOf(names[e.name][0], e.cls, e.i), treeless: e.one && !!PLACE.treeless?.test(names[e.name][0]), leafy: !!PLACE.leafy?.test(names[e.name][0]), die: dieOf(names[e.name][0], e.name, e.i),
     ...(e.fast && { fast: true }), ...(e.up && { up: e.up, roof: !!e.tags?.tunnel && e.tags.tunnel !== 'no' }), ...forWorker(e, edges),
   });
 }

@@ -30,6 +30,7 @@ import { mirrored } from './round.js';
 import { between } from './between.js';
 import { buildMaterial } from './build.js';
 import { carried } from './carry.js';
+import { over } from './over.js';
 
 /** Who builds the pieces. They are asked for as soon as the page runs, before the files: only the browser can fetch them, and where a connection falls silent it goes on waiting
     for half a minute, while files.js takes another one. */
@@ -57,6 +58,7 @@ const still = (group) => group.traverse((o) => (o.updateMatrix(), (o.matrixAutoU
 /** Squares of the whole map, both sheets of it, as the shaders ask for them. */
 const spot = (i, j) => (j - WHOLE.j0) * WHOLE.ni + i - WHOLE.i0;
 const IN = `- vec2(${WHOLE.x0}., ${WHOLE.z0}.)) / vec2(${WHOLE.ni * CHUNK}., ${WHOLE.nj * CHUNK}.)`;
+const UNDER = 45; // metres that the ground of the far view sinks under the pieces that are there: deeper than any tunnel (the hill over Αγία Βαρβάρα in Patra is 37 m)
 const OPEN_SEA = 7; // in cover.bin
 const LATE = 30; // metres: so much nearer than the pieces come are the first trees seen. At 30 m/s a piece takes that long to be built
 const ROUND = 45; // metres: up to there one sees on a phone that a trunk is round
@@ -127,7 +129,9 @@ export class City {
     const [hb, index, cover] = await Promise.all([get('height.bin'), get('index.json', 'json'), get('cover.bin')]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     const here = makeHeight(this.grid);
-    this.H = (x, z) => (this.dytika && dytika(x, z) ? this.dytika.H(x, z) : !this.south || central(x, z) ? here(x, z) : this.south.H(x, z));
+    this.lies = () => (this.ground = over(here, this.south?.H, this.dytika?.H)); // whenever a sheet comes or goes
+    this.lies();
+    this.H = (x, z) => this.ground(x, z);
     this.exists = new Map(index.map(([i, j]) => [i + '_' + j, 'map'])); // and which sheet has it
     this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, sheet: this.q.sheet && [this.q.sheet, this.q.signs ?? 2 * this.q.sheet], fine: !SMALL, few: LIGHT, poor: this.q.detail <= 80, letters: true, summer: hot(this.moment) };
     this.workers = [];
@@ -170,6 +174,7 @@ export class City {
     const south = { grid, H: makeHeight(grid, SOUTH), meshes: [], was: [], message: { type: 'south', height } };
     for (const w of this.workers) w.say(south.message);
     this.south = south;
+    this.lies();
     for (const [i, j] of index) this.sheet(i + '_' + j, 'south', south);
     await breathe();
     const had = this.scene.children.length;
@@ -185,6 +190,7 @@ export class City {
     const { south } = this;
     if (!south) return;
     this.south = null;
+    this.lies();
     for (const w of this.workers) w.say({ type: 'south' });
     for (const [k, was] of south.was) this.sheet(k, was);
     for (const m of south.meshes) this.scene.remove(m), m.geometry.dispose();
@@ -200,6 +206,7 @@ export class City {
     const west = { grid, H: makeHeight(grid, DYTIKA), meshes: [], was: [], message: { type: 'dytika', height } };
     for (const w of this.workers) w.say(west.message);
     this.dytika = west;
+    this.lies();
     for (const [i, j] of index) this.sheet(i + '_' + j, 'dytika', west);
     await breathe();
     const had = this.scene.children.length;
@@ -213,6 +220,7 @@ export class City {
     const west = this.dytika;
     if (!west) return;
     this.dytika = null;
+    this.lies();
     for (const w of this.workers) w.say({ type: 'dytika' });
     for (const [k, was] of west.was) this.sheet(k, was);
     for (const m of west.meshes) this.scene.remove(m), m.geometry.dispose();
@@ -378,13 +386,13 @@ export class City {
     await breathe();
     if (wet) await this.trim(g, blocks, [...rough.values()].flat()); // half of its points are in the sea
     g.setAttribute('normal', attr(await inSteps(normals(g.attributes.position.array, blocks)), 3));
-    // under the chunks that are there it sinks, or one would see it in the stairs of the metro
+    // under the chunks that are there it sinks, or one would see it in the stairs of the metro and in the tunnels
     const mat = (this.near ??= this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, color: new THREE.Color(0.5, 0.52, 0.5) }), (s) => { // one sees it between houses far away, where little light gets to it
       thinner(s);
       s.uniforms.tMask = { value: this.maskTex };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vec2 at = position.xz;
-        transformed.y -= 8. * min(min(texture2D(tMask, (at + 1. ${IN}).r, texture2D(tMask, (at - 1. ${IN}).r), min(texture2D(tMask, (at + vec2(1., -1.) ${IN}).r, texture2D(tMask, (at + vec2(-1., 1.) ${IN}).r));`);
+        transformed.y -= ${UNDER.toFixed(1)} * min(min(texture2D(tMask, (at + 1. ${IN}).r, texture2D(tMask, (at - 1. ${IN}).r), min(texture2D(tMask, (at + vec2(1., -1.) ${IN}).r, texture2D(tMask, (at + vec2(-1., 1.) ${IN}).r));`);
     })), v = new THREE.Vector3(), span = new THREE.Box3();
     const index = new Uint32Array([...blocks, ...[...rough.values()].flat().map((l) => l.idx)].reduce((n, b) => n + b.length, 0)), parts = [], ball = new THREE.Sphere();
     let from = 0;

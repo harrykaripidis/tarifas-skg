@@ -1,5 +1,6 @@
-# One city on a machine of its own, an outpost: `outpost` in deploy/up.sh starts it where /srv/role says «city <id>». It has no web, no Caddy and no database here:
+# One city on a machine of its own, an outpost: `outpost` in deploy/up.sh starts it where /srv/role says «city <id>». It has no web and no database here:
 # /srv/env leads to the database with DATABASE_URL, and the front, the machine with Caddy, sends this city's people to the port below over our private network.
+# Where /srv/door has a name, <city>.city.<the game's>, pages may also call the city here themselves, and `door` is the Caddy for that (deploy/door/Caddyfile).
 # Blue and green as on the front: one is the city and the other one is the next, or the one before. Each has a port of its own, because the front has to find both.
 name: ${PROJECT:-tarifas}
 x-city: &city
@@ -15,3 +16,14 @@ services:
   # NEAR: this machine's address in the private network. Nobody outside gets to these ports
   city-blue: { <<: *city, ports: ["${NEAR:-127.0.0.1}:${PORT_BLUE:-5181}:5181"] }
   city-green: { <<: *city, ports: ["${NEAR:-127.0.0.1}:${PORT_GREEN:-5182}:5181"] }
+  # Only where $SRV/door says at which name: ports 80 and 443 are the only ones here that anybody outside gets to. It is never made anew with a version, or everybody would be cut off
+  door:
+    profiles: [door]
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOOR_HOST: "${DOOR_HOST:-localhost}", DOOR_PATH: "${DOOR_PATH:-/city}" }
+    volumes: ["./door:/etc/caddy:ro", "door:/data"]
+    logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+volumes:
+  door:

@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { warn } from '../lib/alarm';
 import { came, newcomers, played, seen, shut } from '../lib/bans';
+import { passed } from '../lib/straight';
 import { PLAYER, count as use, reopened, seal, signed } from '../lib/guard';
 import { lent, look as machine, meter, pulse, stroll, ticks } from '../lib/box';
 import { DESK, FRESH, type OnAir, WEB, stamp } from '../lib/city';
@@ -191,6 +192,12 @@ function ours(req: IncomingMessage) {
   return URL.canParse(from) && URL.canParse(host) && new URL(from).hostname === new URL(host).hostname;
 }
 
+/** At our own name the page is one of the game's all the same. */
+function home(req: IncomingMessage) {
+  const from = req.headers.origin || '', site = process.env.SITE_URL || '';
+  return URL.canParse(from) && URL.canParse(site) && new URL(from).origin === new URL(site).origin;
+}
+
 /** The web knows who has paid (lib/pay.ts), with which payment, until when their cab is a finer one, and whether it was money. A page that was opened before 26 Dec 2026 does not say the last: then we know at the next look into the books. */
 function bought(paid: unknown, id: string): Bought | null {
   const [until, which, fine, at, money] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
@@ -240,12 +247,14 @@ const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessa
 server.on('upgrade', async (req, socket, head) => {
   socket.on('error', () => socket.destroy());
   const refuse = (why: string) => socket.end(`HTTP/1.1 ${why}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  // by the front with the cookie of the game, or at our own name with a pass from the web in its place (lib/straight.ts)
+  const { pathname, searchParams } = new URL(req.url || '/', 'http://city'), shown = searchParams.get('who');
   let id: string | null = null;
   try {
-    id = player(req);
+    id = shown === null ? player(req) : passed(shown);
   } catch {} // a cookie that cannot be read is none
-  if (req.url !== DOOR.path) return refuse('404 Not Found');
-  if (!ours(req) || !id) return refuse('403 Forbidden');
+  if (pathname !== DOOR.path || (shown === null && req.url !== DOOR.path)) return refuse('404 Not Found');
+  if (!(shown === null ? ours(req) : home(req)) || !id) return refuse('403 Forbidden');
   if (!open) await ready();
   if (socket.destroyed) return;
   if (closing || lines.size >= CROWD || [...lines.values()].filter((l) => l.player === id).length >= EACH) return refuse('503 Service Unavailable');

@@ -1,7 +1,7 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
 import { GROUND } from '#ground';
-import { X0, Z0, CHUNK, CELL, SOUTH, DYTIKA, central, dytika, makeHeight, pointInRing, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, SOUTH, DYTIKA, central, makeHeight, pointInRing, rnd, TINTS, tintIndex, yard } from '../../tools/geo.mjs';
 import { apace } from '../apace.js';
 import { arriving, load as fetched } from '../files.js';
 import { FACES, openLetters, type } from './letters.js';
@@ -57,6 +57,7 @@ import { trade as sold } from './trade.js';
 import { kept as reserved } from '../game/bays.js';
 import { aside } from '../street/late.js';
 import { PICTURES, within, beside, kept, forsaken, homely, aloof, works, flats, lived, rooftop, sideWalls, scaffold, recess, church } from './houses.js';
+import { over } from './over.js';
 
 const KERB = 0.14;
 const PARISH = [0xf0ebe0, 0xf0ebe0, 0xf0e6cd, 0xe9d8b4, 0xe6cfae, 0xe4c9b4]; // what churches are painted
@@ -1890,13 +1891,15 @@ function transfers(o, out = []) {
 
 const heights = (b) => Float32Array.from(new Int16Array(b), (h) => h / 10);
 let there = null, west = null; // how high the ground is in the south, and in the western suburbs, while they are here
+let lies; // looks at both again
 let told = 0; // which way to the server the page last told us of
 let letters = null, written; // when the letters for the signs are here, or nobody waits for them any longer
 /** What city.js asks for. post(message, what goes along instead of being copied): the answer. */
 export async function work(data, post) {
   if (data.type === 'init') {
     const here = makeHeight(heights(data.height));
-    H = (x, z) => (west && dytika(x, z) ? west(x, z) : !there || central(x, z) ? here(x, z) : there(x, z));
+    lies = () => (H = over(here, there, west));
+    lies();
     NEW = data.look;
     FINE = !!data.fine;
     FEW = !!data.few;
@@ -1909,8 +1912,8 @@ export async function work(data, post) {
     return post({ up: true });
   }
   if (data.type === 'letters') return openLetters(data.data).catch(() => {}).then(written);
-  if (data.type === 'dytika') return void (west = data.height && makeHeight(heights(data.height), DYTIKA));
-  if (data.type === 'south') return void (there = data.height && makeHeight(heights(data.height), SOUTH));
+  if (data.type === 'dytika') return (west = data.height && makeHeight(heights(data.height), DYTIKA)), void lies();
+  if (data.type === 'south') return (there = data.height && makeHeight(heights(data.height), SOUTH)), void lies();
   const { i, j, type, from, way = 0 } = data;
   if (way !== told) arriving.way = told = way;
   try {

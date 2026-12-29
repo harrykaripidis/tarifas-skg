@@ -158,3 +158,34 @@ test('a listener stays with the city that it was made for', async () => {
   assert.equal(line.city, 'athens');
   line.stop();
 });
+test('a city with a door of its own is called there, with what the web gave us to show', async () => {
+  const asks = web(), { line } = stranger();
+  line.join(), await settle();
+  asks[0].says({ doors: { athens: 'athens.city.x' }, me: 'a b.c' }), await settle();
+  assert.equal(line.ws.at, 'wss://athens.city.x/city?who=a%20b.c');
+  const first = line.ws;
+  first.open(), first.cut(1012), await settle(); // and again after it has moved
+  assert.deepEqual([line.ws !== first, line.ws.at], [true, 'wss://athens.city.x/city?who=a%20b.c']);
+  line.stop();
+});
+test('two calls there that do not get through, one of them only silent, and we go by the front as before, for five minutes', async () => {
+  const asks = web(), { line } = stranger();
+  line.join(), await settle();
+  asks[0].says({ doors: { athens: 'athens.city.x' }, me: 'me' }), await settle();
+  line.ws.cut(1006), await settle(); // refused
+  mock.timers.tick(1000), await settle();
+  assert.equal(line.ws.at, 'wss://athens.city.x/city?who=me');
+  mock.timers.tick(4000), await settle(); // nobody answers, and nothing says so
+  mock.timers.tick(1000), await settle();
+  assert.equal(line.ws.at, 'wss://x/city');
+  line.ws.open(), line.ws.cut(1012), await settle();
+  assert.equal(line.ws.at, 'wss://x/city'); // still
+  line.stop();
+});
+test('a city without one is called by the front, also when another one has it', async () => {
+  const asks = web(), { line } = stranger();
+  line.join(), await settle();
+  asks[0].says({ doors: { athens2: 'athens2.city.x' }, me: 'me' }), await settle();
+  assert.equal(line.ws.at, 'wss://x/city');
+  line.stop();
+});

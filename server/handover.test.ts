@@ -214,3 +214,29 @@ test('two city servers: the page is told to call again, and the new one has ever
     for (const p of all) p.kill();
   }
 });
+
+test('at its own name the city takes a pass from the web in place of the cookie, from pages of the game alone', { timeout: 60_000 }, async () => {
+  process.env.SESSION_SECRET ||= 'a secret for the tests, which nobody else has';
+  const { PLAYER, seal } = await import('../lib/guard'), { pass, passed, hostOf } = await import('../lib/straight');
+  const port = 20_000 + ((process.pid + 7) % 20_000), site = 'https://www.game.example';
+  const p = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, DATABASE_URL: '', SITE_URL: site, CITY_PORT: `${port}`, CITY_HOST: '127.0.0.1', CITY_FROM: '', CITY_LICENCES: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    for (let text = ''; ; ) if ((text += (await once(p.stdout!, 'data'))[0]).includes(`:${port},`)) break;
+    const ring = async (path: string, origin: string, headers = {}) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { origin, headers: { host: 'athens.city.game.example', ...headers } });
+      return Promise.race([once(ws, 'open').then(() => (ws.close(), 'in')), once(ws, 'unexpected-response').then(([, r]) => r.statusCode), once(ws, 'error').then(() => 'error')]);
+    };
+    const who = encodeURIComponent(pass('a'));
+    assert.equal(hostOf('athens', site), 'athens.city.game.example');
+    assert.deepEqual([passed(pass('a')), passed(pass('a', Date.now() - 2 * 86400e3)), passed(pass('a') + 'x'), passed(seal('a 99999999999999', 'player'))], ['a', null, null, null]);
+    assert.equal(await ring(`/city?who=${who}`, site), 'in');
+    assert.equal(await ring(`/city?who=${who}`, 'https://elsewhere.example'), 403); // another site's page, with a pass that it got somehow
+    assert.equal(await ring(`/city?who=${who}`, 'https://athens.city.game.example'), 403); // nor one at our own name: there is no page there
+    assert.equal(await ring(`/city?who=${encodeURIComponent(pass('a', Date.now() - 2 * 86400e3))}`, site), 403); // from the day before yesterday
+    assert.equal(await ring('/city?who=', site), 403);
+    assert.equal(await ring('/city', site, { cookie: `${PLAYER}=${seal('a', 'player')}` }), 403); // the cookie does not count from another name than the page's
+    assert.equal(await ring(`/city/look?who=${who}`, site), 404);
+  } finally {
+    p.kill();
+  }
+});

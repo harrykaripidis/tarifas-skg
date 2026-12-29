@@ -688,6 +688,12 @@ body:not(.touch) .thumbs { display: none; }
 .new b { font: 600 14px/1.3 var(--text); white-space: nowrap; }
 .new i { font: 600 13px/1.3 var(--text); color: #a02c22; white-space: nowrap; }
 .new i:empty { display: none; }
+.new svg { flex: none; width: 20px; height: 20px; overflow: visible; }
+.new path { fill: var(--cab); stroke: var(--ink); stroke-width: 9; stroke-linejoin: round; }
+/* on a phone there is no key for it, so it has to look like a button: on 29 Dec 2026 several asked on the wireless how to get the arrow, with this line before their eyes */
+.touch .job .new { border-top: 0; background: var(--ink); color: #fff; }
+.touch .new i { color: var(--cab); }
+.touch .new path { stroke: none; }
 .new kbd { border-color: var(--ink); }
 .job .new[hidden] { display: none; }
 .job .kick { display: none; }
@@ -786,9 +792,16 @@ body:not(.gps) .with-gps { display: none !important; }
 .touch .menu { position: fixed; padding-left: max(24px, env(safe-area-inset-left)); }
 .pads > * { position: absolute; touch-action: none; }
 .wheel { left: 0; bottom: 0; width: 42%; height: 52%; pointer-events: auto; }
-.wheel b { position: absolute; left: 24px; bottom: 26px; width: 190px; height: 62px; border-radius: 31px; background: rgba(10,14,22,.42); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4); }
+.wheel b { position: absolute; left: 24px; bottom: 14px; width: 190px; height: 62px; border-radius: 31px; background: rgba(10,14,22,.42); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4); }
 .wheel i { position: absolute; left: calc(50% - 31px); top: 0; width: 62px; height: 62px; border-radius: 50%; background: rgba(255,255,255,.88); box-shadow: 0 2px 9px rgba(0,0,0,.45); }
 .wheel i::before { content: ''; position: absolute; inset: 19px 25px; border: solid var(--ink); border-width: 0 2px; }
+/* the indicators, over the wheel: only a tap is for them (touch.js), and a thumb that comes down there and stays has the wheel as before */
+.stalk { position: absolute; left: 24px; bottom: 82px; width: 190px; display: flex; justify-content: space-between; pointer-events: none; }
+.stalk button { width: 44px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: rgba(10,14,22,.62); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.4); }
+.stalk svg { display: block; width: 22px; margin: auto; fill: #fff; }
+.stalk [aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px #ffb000; }
+.stalk .lit { background: #ffb000; }
+.stalk .lit svg { fill: var(--ink); }
 .pedal { bottom: 18px; border: 0; border-radius: 10px; background: rgba(10,14,22,.62); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.5); color: #fff; font: 600 14px var(--text); }
 .pedal b { position: absolute; inset: auto 0 9px; text-align: center; font-weight: 600; }
 .pedal::before { content: ''; position: absolute; inset: 12px 16px 34px; background: repeating-linear-gradient(rgba(255,255,255,.6) 0 3px, transparent 3px 11px); }
@@ -967,7 +980,7 @@ body:not(.geared) .with-gears { display: none !important; }
   /* side by side with the pedals, never under them: whoever pressed on the right end of the wheel used to brake */
   .touch .talkbar { bottom: 168px; } /* above the button of the wireless, which reaches this far to the right */
   .touch .wheel { width: calc(100% - 192px); height: 220px; }
-  .touch .wheel b { left: 14px; width: min(190px, 100% - 22px); }
+  .touch .wheel :is(b, .stalk) { left: 14px; width: min(190px, 100% - 22px); }
   .touch .pedal.gas { right: 12px; width: 78px; }
   .touch :is(.pedal.brake, .park) { right: 100px; width: 84px; }
   .geared.touch .pedal.gas { width: 62px; }
@@ -1130,11 +1143,29 @@ body:not(.geared) .with-gears { display: none !important; }
   .others .athens { display: block; order: -1; width: 74%; } /* there is only sea at its corners */
   .others figcaption { max-width: 9em; margin-top: 2px; text-align: center; text-wrap: balance; }
 }
+/* somebody streams the game: it comes when the page is there already, and moves nothing. Over the blue disc, over the name on upright phones (Menu.high), and where neither has room among the small links at the foot */
+.tv { --twitch: #7c35ea; background: var(--twitch); color: #fff; text-decoration: none; }
+.tv b { font-weight: 800; }
+.tv b::before { content: ''; display: inline-block; width: .6em; height: .6em; margin-right: .5em; border-radius: 50%; background: #fff; animation: live 1.6s ease-in-out infinite; }
+@keyframes live { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .tv b::before { animation: none; } }
+@media (hover: hover) { .tv:hover { background: #5c16c5; } }
+.menu .tv:focus-visible { outline-color: #fff; }
+.city .tv { order: 1; padding: 12px 18px; font-size: 18px; line-height: 1.15; white-space: nowrap; }
+.foot .tv { padding: 0 6px; color: #fff; }
+.about .tv { display: none; }
 @keyframes pop { from { transform: scale(0); } }
 @media (max-width: 1079px), (max-height: 520px) {
   .city { right: max(14px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); flex-direction: row-reverse; align-items: center; }
   .others { padding: 6px 11px; }
   .others figcaption { font-size: 14px; }
+  .city .tv { display: none; }
+}
+@media (min-width: 1080px) and (min-height: 521px) { .foot .tv { display: none; } }
+@media (max-width: 720px) and (min-height: 521px) {
+  .about { position: relative; }
+  .high .about .tv:not([hidden]) { display: block; position: absolute; left: 0; bottom: calc(100% + 16px); padding: 10px 15px; font-size: 17px; line-height: 1.2; }
+  .high .foot .tv { display: none; }
 }
 @media (max-width: 720px) and (min-height: 521px) { .city { position: absolute; left: 14px; right: 14px; justify-content: space-between; } }
 @media (max-width: 359px) and (min-height: 521px) { .others { padding-inline: 9px; } .others figcaption { font-size: 12.5px; } }
@@ -1206,7 +1237,8 @@ body:not(.geared) .with-gears { display: none !important; }
 .door .pick p { color: #cfc9b8; line-height: 1.4; }
 .door .pick p:empty { display: none; }
 .door .pick p a { color: inherit; }
-.door .pick .small { margin-top: 8px; font-size: 13.5px; }
+.door .pick .once { margin-top: 10px; color: #fff; font-size: 15.5px; font-weight: 700; text-wrap: balance; }
+.door .pick .small { margin-top: 4px; font-size: 13.5px; }
 .door .pick .wrong { margin-bottom: 12px; color: #fff; font-size: 17px; font-weight: 800; }
 .door .pick .friends { margin-top: 16px; font-size: 17px; }
 .door .pick + .also { margin-top: 18px; }
@@ -1218,7 +1250,7 @@ body:not(.geared) .with-gears { display: none !important; }
 @media (max-width: 720px) and (max-height: 760px) and (min-height: 521px) {
   .door > div:has(.pick:not([hidden])) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; align-items: center; } /* the place beside what it says, so that all of the choice is on the first page */
   .door > div:has(.pick:not([hidden])) > :not(.sign, h2) { grid-column: 1 / -1; justify-self: start; }
-  .door > div:has(.pick:not([hidden])) > :is(.pick, .also) { justify-self: stretch; }
+  .door > div:has(.pick:not([hidden])) > :is(.pick, .also, .tv) { justify-self: stretch; }
   .door:has(.pick:not([hidden])) .sign { margin-bottom: 0; }
   .door:has(.pick:not([hidden])) h2 { font-size: 24px; }
   .door .pick ul { margin-bottom: 14px; font-size: 16px; }
@@ -1247,6 +1279,10 @@ body:not(.geared) .with-gears { display: none !important; }
 .door h2:empty { display: none; }
 .door .town { display: block; margin-top: 18px; padding: 4px 0; border: 0; background: none; color: #f3eee0; font-size: 17px; font-weight: 600; text-align: left; text-decoration: underline; text-underline-offset: 4px; }
 .door .town:hover { color: #fff; }
+.door .tv { display: block; box-sizing: border-box; width: 100%; margin-top: 20px; padding: 15px 20px; font-size: 20px; line-height: 1.25; }
+.door .tv small { display: none; margin-top: 2px; font-size: 14.5px; font-weight: 600; }
+.touch .door .tv small { display: block; }
+.door:not([data-look=waiting]) .tv { display: none; }
 .door .code { margin-top: 20px; font-size: 17px; }
 .door .town:not([hidden]) + .code { margin-top: 12px; }
 .door .code summary::-webkit-details-marker { display: none; }
@@ -1262,16 +1298,18 @@ body:not(.geared) .with-gears { display: none !important; }
 @media (min-width: 1000px) and (min-height: 501px) {
   .door[data-look=waiting] > div { width: min(100%, 980px); display: grid; grid-template-columns: minmax(0, 590px) 330px; column-gap: 60px; align-content: center; }
   .door[data-look=waiting] > div > * { grid-column: 1; justify-self: start; }
-  .door[data-look=waiting] :is(.go, .now, .pick, .also) { justify-self: stretch; }
+  .door[data-look=waiting] :is(.go, .now, .pick, .also, .tv) { justify-self: stretch; }
   .door[data-look=waiting] .athens { grid-area: 1 / 2 / 10 / 3; align-self: center; width: 100%; margin: 0; }
 }
 @media (max-height: 520px) { /* a phone lying down: everything on one page */
   .door { --pay: 14px; padding-block: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-bottom)); }
   .door > div { width: min(100%, 680px); display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: center; }
   .door .sign { margin: 0 0 8px; font-size: 44px; }
-  .door .sign:empty + h2, .door .says, .door .go, .door .now, .door .pick, .door .also, .door .town, .door .code, .door .back { grid-column: 1 / -1; }
+  .door .sign:empty + h2, .door .says, .door .go, .door .now, .door .pick, .door .also, .door .town, .door .tv, .door .code, .door .back { grid-column: 1 / -1; }
   .door .code { margin-top: 10px; font-size: 15px; }
   .door .town { justify-self: start; margin-top: 8px; font-size: 15px; }
+  .door .tv { margin: 4px 0 0; padding: 7px 16px; font-size: 17px; }
+  .touch .door .tv small { margin: 0; font-size: 13px; }
   .door[data-look=waiting] :is(.also, .code, .back) { order: 1; } /* it is above the edge of the picture then */
   .door .town:not([hidden]) + .code { margin-top: 6px; }
   .door .also { margin-top: 8px; padding: 10px 20px; font-size: 16px; }
@@ -1290,7 +1328,7 @@ body:not(.geared) .with-gears { display: none !important; }
   .door .pick .pay { margin-top: 8px; padding-block: 11px; font-size: 19px; }
   .door .back { margin-top: 10px; justify-self: start; }
   .door[data-look=waiting] > div { grid-template-columns: auto 1fr auto; }
-  .door[data-look=waiting] .says, .door[data-look=waiting] :is(.go, .now, .pick), .door[data-look=waiting] :is(.also, .town), .door[data-look=waiting] .code, .door[data-look=waiting] .back { grid-column: 1 / 3; }
+  .door[data-look=waiting] .says, .door[data-look=waiting] :is(.go, .now, .pick), .door[data-look=waiting] :is(.also, .town, .tv), .door[data-look=waiting] .code, .door[data-look=waiting] .back { grid-column: 1 / 3; }
   .door[data-look=waiting] .athens { grid-area: 1 / 3 / 7 / 4; width: min(34vw, 66vh); margin: 0; }
 }
 

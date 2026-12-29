@@ -114,7 +114,7 @@ function lay(kind, seed, runs) {
   for (const r of runs) { for (let k = 1; k < r.length; k++) put(drawn, r[k - 1], r[k], { a: r[k - 1], b: r[k] }, 1.6); out.lines.push([KINDS.indexOf(kind), seed, ...steps(r)]); sum[kind] = (sum[kind] || 0) + long(r); }
 }
 const seedOf = (id) => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 32749, 7) % 997;
-for (const b of barriers) {
+for (const b of [...barriers, ...(PLACE.fences || [])]) {
   const line = b.line.map(W), closed = hyp(line[0][0] - line.at(-1)[0], line[0][1] - line.at(-1)[1]) < 0.01, high = parseFloat(b.height);
   const kind = b.kind === 'retaining_wall' || (b.kind === 'wall' && high < 1) ? 'low' : b.kind;
   lay(kind, seedOf(b.id), cut(line, closed, drawn));

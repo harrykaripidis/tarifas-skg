@@ -9,6 +9,7 @@ import { ease, putGround, still, theGround, under } from './camber.mjs';
 import { gentle, under as halves } from './gentle.mjs';
 import { patcher, piecesOf, write } from './patch.mjs';
 import { inPublic } from './whole.mjs';
+import { bores } from './tunnels.mjs';
 import { liftAt } from '../src/game/decks.js';
 
 const STEP = 10, LONG = 3; // metres between two places looked at, and how many of those are between the three that say how quickly a road bends up or down
@@ -110,6 +111,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   putGround(all, solid, dry);
   console.log(moved.length, 'bridges and cuttings stand on ground that moved');
   if (!dry) {
+    for (const { all: through } of bores(nav)) for (const { e } of through) e.roof = e.bore = true; // or a tunnel through a hill comes back with holes in its roof: the map does not say which streets are one
     const patch = patcher(nav, H, (e) => again.has(e.i));
     let pieces = 0;
     for (const name of piecesOf(nav, moved)) {

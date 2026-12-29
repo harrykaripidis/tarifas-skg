@@ -145,6 +145,22 @@ test('nobody drives round and round a small roundabout until it is full', () => 
   }
   assert.ok(came > 150 && through > came * 0.9 && !long, `${through} of ${came} got through, ${long / 10} s of waiting too long`);
 });
+test('buses and coaches leave a small roundabout as well, and take another way out where they cannot get into the first', () => {
+  // the same as above, with streets that a bus may use. At Καραολή και Δημητρίου in Thessaloniki they went round until three of them filled it, on 29 December, and nobody moved any more
+  const circle = (n, r) => [...Array(n)].map((_, k) => [Math.round(r * Math.cos((-k * 2 * Math.PI) / n)), Math.round(r * Math.sin((-k * 2 * Math.PI) / n))]), N = [...circle(6, 130), ...circle(12, 3600)];
+  const street = (a, b, one) => [a, b, 2, 0, one, 90, 50, 1, 2 - one, [N[a], N[b]].flat(), 15, 0, 0];
+  const town = new Nav().read({ names: [['', '']], boundary: [], nodes: N, edges: [...circle(6, 1).map((_, k) => street(k, (k + 1) % 6, 1)), ...[0, 2, 4].map((k) => street(k, 6 + 2 * k, 0)), ...circle(12, 1).map((_, k) => street(k + 6, ((k + 1) % 12) + 6, 0))] });
+  const flow = new Flow(town, 0), L = flow.lane(town.edges[5], 1, 0), out = (o) => o.e.i > 5;
+  assert.equal(flow.ring(L.e)?.length, 6);
+  seed = 5;
+  for (const kind of [BUS, COACH]) {
+    const c = flow.make(L, 1, { kind }), left = [...Array(400)].filter(() => out(flow.after(L, c))).length;
+    assert.ok(left > 320, `${left} of 400 leave it at the first way out`);
+    c.shun = 6; // the street out, as `rethink` notes it
+    const shy = [...Array(400)].filter(() => out(flow.after(L, c))).length;
+    assert.ok(shy < 40, `${shy} of 400 still want to go where they could not get in`);
+  }
+});
 test('a longer way round is a square only where it is one street all the way', () => {
   // Πλατεία Καραϊσκάκη is 257 metres round, and it filled up until nobody moved. Four one-way streets round a block of houses can be as long, and are none
   const N = [...Array(8)].map((_, k) => [Math.round(410 * Math.cos((-k * Math.PI) / 4)), Math.round(410 * Math.sin((-k * Math.PI) / 4))]);
@@ -396,6 +412,22 @@ test('where a slip road runs into a big road and lies over it before the junctio
     }
     assert.equal(met, 0, `${kinds}: they drive through each other`);
     assert.ok(all.every((c) => c.x > 40), `${kinds}: somebody waits for ever`);
+  }
+});
+test('a bus with its tail still in the junction before lets the one go first that comes in from the side, and does not keep the junction from it', () => {
+  // Αρδηττού where it comes from Συγγρού. Two lanes run into each other before a junction: the bus let the car go first, and held the junction that the car needed. On 29 December they stood there for good, with all of Συγγρού and Βουλιαγμένης behind them
+  const first = nav.edges.find((e) => e.main && e.cls === 1 && e.one && (([x, z]) => Math.hypot(x + 75, z - 929) < 8)(nav.at(e, e.len)));
+  for (const s of [2.5, 3.7, 5]) for (const from of [10, 12]) {
+    const flow = new Flow(nav, 0), step = () => ((flow.time += 0.1), flow.step(0.1, [{ x: -60, z: 927, h: 0, has: 0, want: 99 }], 0)), L = flow.lane(first, 1, 1);
+    const bus = put(flow, first, 1, L.len - 3, BUS), at = bus.route.findIndex((P, i) => i > 0 && P.lane && flow.joins(P).length), on = bus.route[at];
+    bus.v = 6;
+    for (let k = 0; k < 200 && !(bus.i === at && bus.s >= s); k++) step();
+    assert.ok(bus.i === at && bus.boxes.length === 3, 'it has its tail in one junction, and both of the next ones');
+    bus.v = bus.a = 0; // somebody ahead has stopped
+    const [i, dir, k] = flow.joins(on)[0].key.split(':').map(Number), car = put(flow, nav.edges[i], k, from, 0, dir);
+    let left = 400;
+    for (; left && !(bus.x > 0 && car.x > 0); left--) step(), assert.ok(!touch(bus, car));
+    assert.ok(left, `the bus at ${s} m stands there, because of ${bus.why}, and the car at ${from} m, because of ${car.why}`);
   }
 });
 test('a page takes streets away one at a time: whoever still drives there goes with them, and the slip road is known again once it is back', () => {

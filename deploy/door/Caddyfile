@@ -1,0 +1,28 @@
+# The door of a city that runs on a machine of its own (deploy/city.yaml), for the pages of the game themselves: they call the city here, at its own name, and not through the front,
+# which then has none of this city's traffic to pass on. Only the city's line is here. Who somebody is, the city reads from what the web gave their page to show (lib/straight.ts),
+# and it takes that from pages of the game alone. Everything else about a city, what the web and the other machines ask it, stays in the private network.
+# Blue and green as at the front: Caddy asks both twice a second which one is the city, and sends people to that one. While neither says yes, for the second that a new version takes,
+# whoever calls waits. A page that does not get through here twice calls by the front as before (src/game/line.js).
+{
+	servers {
+		timeouts {
+			read_header 10s
+		}
+	}
+}
+{$DOOR_HOST} {
+	handle {$DOOR_PATH} {
+		reverse_proxy city-blue:5181 city-green:5181 {
+			lb_policy first
+			lb_try_duration 4s
+			lb_try_interval 200ms
+			health_uri /city/open
+			health_interval 500ms
+			health_timeout 2s
+			stream_close_delay 48h # who is in the city stays there when this file is read again
+		}
+	}
+	handle {
+		respond 404
+	}
+}

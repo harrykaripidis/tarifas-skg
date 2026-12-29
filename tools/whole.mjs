@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CITY } from '#here';
 import { both, SHEETS } from '../src/game/sheets.js';
-import { central, CENTRE, DYTIKA, dytika, makeHeight, SOUTH } from './geo.mjs';
+import { CENTRE, DYTIKA, makeHeight, SOUTH } from './geo.mjs';
+import { over } from '../src/world/over.js';
 
 /** Where a file of the city is that players download: map/graph.json. */
 export const inPublic = (f) => fileURLToPath(new URL(`../public/${CITY.files}${f}`, import.meta.url));
@@ -22,7 +23,7 @@ export const whole = () => both(...SHEETS.map(sheet));
 export function ground(wide = true) {
   const own = (name, sheet) => { const b = readFileSync(inPublic(`${name}/height.bin`)); return makeHeight(Float32Array.from(new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), (v) => v / 10), sheet); };
   const centre = own('map', CENTRE), south = SOUTH && own('south', SOUTH), west = wide && DYTIKA && own('dytika', DYTIKA);
-  return (x, z) => (west && dytika(x, z) ? west : south && !central(x, z) ? south : centre)(x, z);
+  return over(centre, south, west);
 }
 /** The groups of traffic lights that have a post somewhere, in the pieces of the map that people see. */
 export function lit() {

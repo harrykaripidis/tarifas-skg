@@ -9,45 +9,14 @@ import { quarterPictures } from './quarter-pictures.js';
 import { LAYERS as SHOPS, paintShops } from './shop-pictures.js';
 import { breathe } from '../breathe.js';
 import { free, once } from './free.js';
+import { lattice, N } from './dots.js';
+import { summed, sums } from './sums.js';
 import { spent } from './photo.js';
 
-const N = 512;
-
-function lattice(seed) {
-  let s = seed * 9301 + 49297;
-  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
-}
-
-/** Tileable fractal noise, values 0..1. */
-async function fbm(seed, base, octaves) {
-  const out = new Float32Array(N * N);
-  let amp = 1, sum = 0;
-  for (let o = 0; o < octaves; o++) {
-    const p = base << o;
-    if (p > N) break;
-    const r = lattice(seed + o * 17);
-    const g = Float32Array.from({ length: p * p }, r);
-    for (let y = 0; y < N; y++, await breathe()) {
-      const fy = (y / N) * p, j = Math.floor(fy), v = fy - j, sv = v * v * (3 - 2 * v);
-      for (let x = 0; x < N; x++) {
-        const fx = (x / N) * p, i = Math.floor(fx), u = fx - i, su = u * u * (3 - 2 * u);
-        const i1 = (i + 1) % p, j1 = (j + 1) % p;
-        const a = g[j * p + i], b = g[j * p + i1], c = g[j1 * p + i], d = g[j1 * p + i1];
-        out[y * N + x] += amp * ((a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv);
-      }
-    }
-    sum += amp;
-    amp *= 0.5;
-  }
-  for (let i = 0; i < out.length; i++) out[i] /= sum;
-  return out;
-}
 let soft, mid, grit;
 /** What all the others are painted with: first of all. */
 export async function noises() {
-  soft = await fbm(3, 4, 6);
-  mid = await fbm(11, 16, 5);
-  grit = await fbm(23, 128, 3);
+  [soft, mid, grit] = await sums('noises');
 }
 
 function layerCanvas(w = N, h = N) {
@@ -523,32 +492,8 @@ const FACADE = [
   },
 ];
 
-/** Called for some six million dots before the start, so nothing in here is made anew for each of them. */
-function normalInto(hd, i, x, y, strength, out, o) {
-  const E = N - 1, row = y * N; // N is a power of two: & E goes round at the edges
-  const dx = (hd[(row + ((x + 1) & E)) * 4] - hd[(row + ((x - 1) & E)) * 4]) * strength;
-  const dy = (hd[(((y + 1) & E) * N + x) * 4] - hd[(((y - 1) & E) * N + x) * 4]) * strength;
-  const l = 127 / Math.sqrt(dx * dx + dy * dy + 255 * 255);
-  out[o] = 128 - dx * l;
-  out[o + 1] = 128 + dy * l;
-}
-
-/** The same layers at half the size, in place of the others. */
-function halved(data, layers) {
-  const M = N / 2, out = new Uint8Array(layers * M * M * 4);
-  for (let l = 0, o = 0; l < layers; l++)
-    for (let y = 0; y < M; y++)
-      for (let x = 0; x < M; x++) {
-        const i = ((l * N + y * 2) * N + x * 2) * 4;
-        for (let k = i; k < i + 4; k++) out[o++] = (data[k] + data[k + 4] + data[k + N * 4] + data[k + N * 4 + 4]) / 4;
-      }
-  free(data);
-  return out;
-}
-
-function arrayTex(data, layers, srgb, half = false) {
-  const size = half ? N / 2 : N;
-  const t = new THREE.DataArrayTexture(half ? halved(data, layers) : data, size, size, layers);
+function arrayTex(data, layers, srgb, size = N) {
+  const t = new THREE.DataArrayTexture(data, size, size, layers);
   t.format = THREE.RGBAFormat;
   t.type = THREE.UnsignedByteType;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -561,67 +506,37 @@ function arrayTex(data, layers, srgb, half = false) {
   return once(t);
 }
 
-/** Lets the page breathe between two pictures, so that the menu answers and the photographs unpack. */
-/** Gives what is clear the colour of what is not, or everything would have a black edge from further away. */
-function edged(dots) {
-  let n = 0, r = 0, g = 0, b = 0;
-  for (let i = 0; i < dots.length; i += 7) if (dots[i] >>> 24 > 200) n++, (r += dots[i] & 255), (g += (dots[i] >> 8) & 255), (b += (dots[i] >> 16) & 255);
-  const mean = n ? Math.round(r / n) | (Math.round(g / n) << 8) | (Math.round(b / n) << 16) : 0;
-  for (let i = 0; i < dots.length; i++) if (!(dots[i] >>> 24)) dots[i] = mean;
-}
-
 /** Where the pictures begin that only this city has, for its own kind of houses (LOOK.folk), and after them the shops in the colours: they have no other picture. */
 export const FOLK = FACADE.length;
 export let SHOP = FOLK;
 export async function facadeTextures() {
   if (LOOK.folk && SHOP === FOLK) SHOP = FACADE.push(...LOOK.folk.pictures({ Painter, glass, PL, N }));
-  const L = FACADE.length, S = N * N * 4;
+  const L = FACADE.length, size = SMALL ? N / 2 : N, S = size * size * 4;
   const col = new Uint8Array((L + SHOPS) * S), mat = new Uint8Array(L * S);
-  for (const [l, make] of FACADE.entries()) {
-    await breathe();
-    const p = make();
-    await breathe();
-    const c = p.c.getImageData(0, 0, N, N).data;
-    const h = p.h.getImageData(0, 0, N, N).data;
-    const m = p.m.getImageData(0, 0, N, N).data;
-    for (let y = 0; y < N; y++, await breathe())
-      for (let x = 0; x < N; x++) {
-        // canvas rows run downwards, texture rows upwards
-        const i = (y * N + x) * 4, o = l * S + ((N - 1 - y) * N + x) * 4, k = y * N + x;
-        const pl = m[i] > 200 ? 1 : 0;
-        const g = 1 - pl * (0.12 * mid[k] + 0.1 * grit[k]);
-        col[o] = c[i] * g;
-        col[o + 1] = c[i + 1] * g;
-        col[o + 2] = c[i + 2] * g;
-        col[o + 3] = m[i];
-        normalInto(h, i, x, y, 1.6, mat, o);
-        if (pl) mat[o] += (grit[k] - 0.5) * 16;
-        mat[o + 2] = m[i + 2];
-        mat[o + 3] = h[i];
-      }
-    free(p.c, p.h, p.m, c, h, m);
-  }
-  for (let l = 0; l < SHOPS; l++) {
-    await breathe();
-    const g = layerCanvas();
-    paintShops(g, l, N, lattice);
-    await breathe();
-    const c = new Uint32Array(g.getImageData(0, 0, N, N).data.buffer), out = new Uint32Array(col.buffer, (L + l) * S, N * N);
-    for (let y = 0; y < N; y++) out.set(c.subarray((N - 1 - y) * N, (N - y) * N), y * N);
-    free(g, c);
-    if (l >= SHOPS / 2) edged(out);
-  }
-  return { map: arrayTex(col, L + SHOPS, true, SMALL), mat: arrayTex(mat, L, false, SMALL) };
+  const dots = (g) => { const { data } = g.getImageData(0, 0, N, N); free(g); return data; };
+  await few(FACADE, async (make, l) => {
+    const [c, m] = await sums('wall', () => { const p = make(); return { c: dots(p.c), h: dots(p.h), m: dots(p.m), half: SMALL }; });
+    col.set(c, l * S), mat.set(m, l * S);
+    free(c, m);
+  });
+  await few([...Array(SHOPS).keys()], async (l) => {
+    const [c] = await sums('sheet', () => { const g = layerCanvas(); paintShops(g, l, N, lattice); return { c: dots(g), half: SMALL, edge: l >= SHOPS / 2 }; });
+    col.set(c, (L + l) * S);
+    free(c);
+  });
+  return { map: arrayTex(col, L + SHOPS, true, size), mat: arrayTex(mat, L, false, size) };
+}
+/** One after the other, three at a time: while the worker is at one of them the next is painted, and no more than that wait in memory. The menu answers in between. */
+async function few(list, work) {
+  let next = 0; // taken only when it is painted: several share one row of chances, so the order has to stay
+  await Promise.all([1, 2, 3].map(async () => { for (;;) { await breathe(); if (next >= list.length) return; const i = next++; await work(list[i], i); } }));
 }
 
 export const SURF = { asphalt: 0, walk: 1, ped: 2, grass: 3, forest: 4, pitch: 5, water: 6, rock: 7, ground: 8, kerb: 9 };
 export const SURF_SCALE = [5, 4, 4, 6, 6, 5, 9, 9, 7, 2]; // metres per repeat
 
-/** Ground surfaces: each entry returns [r, g, b, roughness, height]. */
-function surfacePainters() {
-  const slab = lattice(77);
-  const slabs = Float32Array.from({ length: 64 }, slab);
-  const bricks = Float32Array.from({ length: 256 }, slab);
+/** `photographed(l)`: layers that a photograph replaces anyway, not worth painting. */
+export async function surfaceTextures(photographed = () => false) {
   const crack = layerCanvas();
   crack.fillStyle = '#000';
   crack.fillRect(0, 0, N, N);
@@ -640,74 +555,9 @@ function surfacePainters() {
     }
     crack.stroke();
   }
-  const cd = crack.getImageData(0, 0, N, N).data;
-  return [
-    (x, y, k) => {
-      const g = 104 + (grit[k] - 0.5) * 50 + (soft[k] - 0.5) * 20 - (cd[k * 4] / 255) * 34;
-      return [g * 1.01, g, g * 0.985, 0.86 - (mid[k] - 0.5) * 0.18, 120 + (grit[k] - 0.5) * 130 - (cd[k * 4] / 255) * 60];
-    },
-    (x, y, k) => {
-      const s = N / 8, i = Math.floor(x / s), j = Math.floor(y / s), u = x % s, v = y % s;
-      const joint = u < 2 || v < 2;
-      const g = 158 + (slabs[j * 8 + i] - 0.5) * 26 + (grit[k] - 0.5) * 20 - (soft[k] > 0.6 ? (soft[k] - 0.6) * 110 : 0) - (joint ? 48 : 0);
-      return [g * 1.01, g * 0.985, g * 0.94, 0.88, joint ? 60 : 150 + (grit[k] - 0.5) * 24];
-    },
-    (x, y, k) => {
-      const j = Math.floor(y / 32), xo = (x + (j % 2) * 32) % N, i = Math.floor(xo / 64), u = xo % 64, v = y % 32;
-      const joint = u < 2 || v < 2;
-      const g = 164 + (bricks[(j * 8 + i) % 256] - 0.5) * 44 + (grit[k] - 0.5) * 20 - (joint ? 50 : 0);
-      return [g * 1.02, g * 0.96, g * 0.86, 0.8, joint ? 60 : 150];
-    },
-    (x, y, k) => {
-      const t = mid[k] * 0.6 + soft[k] * 0.4, f = grit[k];
-      return [70 + t * 88 + (f - 0.5) * 60, 82 + t * 62 + (f - 0.5) * 56, 40 + t * 40 + (f - 0.5) * 34, 0.98, 90 + f * 130];
-    },
-    (x, y, k) => {
-      const t = mid[k], f = grit[k];
-      return [96 + t * 46 + (f - 0.5) * 52, 80 + t * 36 + (f - 0.5) * 44, 56 + t * 26 + (f - 0.5) * 34, 0.98, 90 + f * 130];
-    },
-    (x, y, k) => [52 + grit[k] * 26, 96 + grit[k] * 34, 58 + grit[k] * 22, 0.92, 120 + grit[k] * 20],
-    (x, y, k) => [44 + soft[k] * 22, 74 + soft[k] * 26, 74 + soft[k] * 24, 0.08, soft[k] * 255],
-    (x, y, k) => {
-      const g = 142 + (soft[k] - 0.5) * 100 + (mid[k] - 0.5) * 60 + (grit[k] - 0.5) * 22;
-      return [g * 1.02, g * 0.98, g * 0.9, 0.95, soft[k] * 150 + mid[k] * 90];
-    },
-    (x, y, k) => {
-      // cast concrete plates
-      const s = N / 8, i = Math.floor(x / s), j = Math.floor(y / s), u = x % s, v = y % s, joint = u < 2 || v < 2;
-      const g = 140 + (slabs[(j * 8 + i + 13) % 64] - 0.5) * 22 + (soft[k] - 0.5) * 34 + (grit[k] - 0.5) * 34 - (joint ? 46 : 0);
-      return [g * 1.02, g * 0.985, g * 0.925, 0.93, joint ? 60 : 130 + grit[k] * 40];
-    },
-    (x, y, k) => {
-      const g = 184 + (mid[k] - 0.5) * 38 + (grit[k] - 0.5) * 20 - (x < 3 ? 60 : 0);
-      return [g, g * 0.985, g * 0.95, 0.8, x < 3 ? 60 : 150];
-    },
-  ];
-}
-
-/** `photographed(l)`: layers that a photograph replaces anyway, not worth painting. */
-export async function surfaceTextures(photographed = () => false) {
-  const painters = surfacePainters();
-  const L = painters.length, S = N * N * 4;
-  const col = new Uint8ClampedArray(L * S), mat = new Uint8ClampedArray(L * S);
-  const hd = new Uint8ClampedArray(S);
-  for (const [l, paint] of painters.entries()) {
-    if (photographed(l)) continue;
-    for (let y = 0, k = 0; y < N; y++, await breathe())
-      for (let x = 0; x < N; x++, k++) {
-        const o = l * S + k * 4;
-        const v = paint(x, y, k);
-        col[o] = v[0];
-        col[o + 1] = v[1];
-        col[o + 2] = v[2];
-        col[o + 3] = 255;
-        mat[o + 2] = v[3] * 255;
-        mat[o + 3] = 255;
-        hd[k * 4] = v[4];
-      }
-    for (let y = 0; y < N; y++, await breathe()) for (let x = 0; x < N; x++) normalInto(hd, 0, x, y, 0.75, mat, l * S + (y * N + x) * 4);
-  }
-  return { map: arrayTex(new Uint8Array(col.buffer), L, true), mat: arrayTex(new Uint8Array(mat.buffer), L, false) };
+  const [map, mat] = await sums('ground', () => ({ cracks: crack.getImageData(0, 0, N, N).data, without: Object.values(SURF).filter((l) => photographed(l)) }));
+  free(crack);
+  return { map: arrayTex(map, map.length / (N * N * 4), true), mat: arrayTex(mat, map.length / (N * N * 4), false) };
 }
 
 /** Large-scale dirt and wear, sampled at several scales to hide tiling. */
@@ -878,17 +728,15 @@ export async function propTextures() {
     ...groundPictures(lattice(61)),
     ...quarterPictures(lattice(29)),
   ];
-  const S = N * N * 4;
+  const size = LIGHT ? N / 2 : N, S = size * size * 4;
   const data = new Uint8Array(make.length * S);
-  for (const [l, f] of make.entries()) {
-    await breathe();
-    const g = layerCanvas();
-    f(g);
-    const d = g.getImageData(0, 0, N, N).data;
-    for (let y = 0; y < N; y++) data.set(d.subarray(y * N * 4, (y + 1) * N * 4), l * S + (N - 1 - y) * N * 4);
-    free(g, d);
-  }
-  return arrayTex(data, make.length, true, LIGHT);
+  await few(make, async (paint, l) => {
+    const [c] = await sums('sheet', () => { const g = layerCanvas(); paint(g); const { data: c } = g.getImageData(0, 0, N, N); free(g); return { c, half: LIGHT }; });
+    data.set(c, l * S);
+    free(c);
+  });
+  summed(); // these are the last
+  return arrayTex(data, make.length, true, size);
 }
 
 /** Leaf clusters for trees: 0 nerantzia (bitter orange), 1 broadleaf, 2 pine. A corner is kept white for bark-less bits such as fruit. */

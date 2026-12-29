@@ -1,9 +1,9 @@
 // Small things that happen on the road: children with carols, an alcohol test, a street market in the way. The notes of a shift tell of them (lib/log.ts).
 // Here each gets a row of its own as the notes come in, so that /admin can say how many met them without reading any notes again.
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { events, type Note } from '../db/schema';
 import { PRICES } from '../src/game/bought.js';
-import { db, rows } from './db';
+import { type Db, db, rows } from './db';
 import { today } from './guard';
 import { TODAY, period } from './period';
 
@@ -113,15 +113,25 @@ export async function note(visit: string, items: Note[]) {
   if (list.length) await (await db()).insert(events).values(list.map((e) => ({ visit, ...e }))).onConflictDoNothing(); // the same report may come twice
 }
 
+const LONGEST = 15_000; // milliseconds that one question of these may take, waiting for its turn included: everybody who plays needs the same database
+/** For questions that go through all of these notes: one at a time, also from the other copies of the web. */
+const heavy = async <T>(work: (t: Pick<Db, 'execute'>) => Promise<T>): Promise<T> => (await db()).transaction(async (t) => {
+  await t.execute(sql`set local statement_timeout = ${sql.raw(String(LONGEST))}`);
+  await t.execute(sql`select pg_advisory_xact_lock(hashtext('events'))`);
+  return work(t);
+});
+/** Who it was, once for each visit, and only then joined: Postgres cannot guess how many a 'limit 1' for each note brings, and went through all of them again for every driver. */
+const VISITS = sql`v as materialized (select distinct on (visit) visit, player_id as who from sessions where visit is not null)`;
+
 export type Met = { what: Kind; players: number; times: number; yesterday: number; wait: number | null; since: number; how: { how: string; players: number; times: number }[]; days: { day: string; players: number; times: number }[] };
 /** How many met each of them in the last days, today included, or in the last 24 hours (lib/period.ts). since: the first time in those days. yesterday: how many players until this time of day, 0 for the last 24 hours. wait: seconds, for half of them it was less. */
 export async function met(days: number): Promise<Met[]> {
-  const { of, name, start } = period(days), list = await rows<{ what: Kind; how: string | null; day: string | null; players: number; times: number; yesterday: number; wait: number | null; since: number }>(sql`
+  const { of, name, start } = period(days), list = await heavy((t) => rows<{ what: Kind; how: string | null; day: string | null; players: number; times: number; yesterday: number; wait: number | null; since: number }>(sql`
     with e as (
       select what, how, secs, at, who, early, ${name('slot')} as day from (
         select e.what, e.how, e.secs, e.at, s.player_id as who, ${period(TODAY).inside('e.at', 1)} as early, ${of('e.at')} as slot from events e join sessions s on s.visit = e.visit where e.at >= ${start} and e.what not in ('cut', 'host')) m)
     select what, how, day, count(distinct who)::int as players, count(*)::int as times, count(distinct who) filter (where early)::int as yesterday, (percentile_cont(0.5) within group (order by secs))::float as wait, (extract(epoch from min(at)) * 1000)::float8 as since
-    from e group by grouping sets ((what), (what, how), (what, day)) order by day desc, players desc`);
+    from e group by grouping sets ((what), (what, how), (what, day)) order by day desc, players desc`, t));
   return (Object.keys(KINDS) as Kind[]).flatMap((what) => {
     const mine = list.filter((r) => r.what === what), all = mine.find((r) => r.how === null && r.day === null);
     if (!all) return [];
@@ -136,29 +146,33 @@ export type Talk = { since: number | null; yesterday: Until | null; week: Until 
 export type Until = { people: number; back: number; minutes: number };
 /** The last days, today included, and the last 24 hours one by one; for 1 those are in `days` too, up to this minute (lib/period.ts). A report brings what was said in the half minute before it, so the times are that exact. */
 export async function talk(days: number): Promise<Talk> {
-  const said = sql`select e.how, e.at, e.at at time zone 'Europe/Athens' as t, s.who from events e join lateral (select player_id as who from sessions where visit = e.visit limit 1) s on true where e.what = 'air'`, { each, hourly, name, of, start } = period(days);
-  const { inside } = period(TODAY), [byDay, hours, [all], [first], then] = await Promise.all([
-    rows<Talk['days'][number]>(sql`
-      with e as (${said} and e.how = 'spoke' and e.at >= ${start}), five as (select ${of('at')} as d, floor(extract(epoch from at) / 300) as n from e group by 1, 2 having count(distinct who) > 1),
-           f as (select who, min(${of('at')}) as d from (${said} and e.how = 'spoke') a group by 1)
-      select ${name('g.at')} as day, count(distinct e.who)::int as people, count(distinct e.who) filter (where f.d < g.at)::int as back, count(e.who)::int as times, (select count(*) * 5 from five where five.d = g.at)::int as minutes
-      from ${each} g left join e on ${of('e.at')} = g.at left join f on f.who = e.who group by g.at order by g.at`),
-    rows<Talk['hours'][number]>(sql`
-      with e as (${said} and e.how = 'spoke' and e.at > now() - interval '25 hours')
-      select (extract(epoch from h) * 1000)::float8 as at, count(distinct who)::int as people, count(who)::int as times
-      from generate_series(date_trunc('hour', now()) - interval '23 hours', date_trunc('hour', now()), interval '1 hour') h left join e on date_trunc('hour', e.at) = h group by h order by h`),
-    rows<{ people: number; heard: number; again: number }>(sql`
-      with e as (${said} and e.at >= ${start}), p as (select who, bool_or(how = 'heard') as heard, bool_or(how = 'spoke') as spoke from e group by who),
-           d as (select who, count(distinct t::date) as days from ${hourly ? sql`(${said})` : sql`e`} a where how = 'spoke' group by who)
-      select count(*) filter (where spoke)::int as people, count(*) filter (where heard)::int as heard, count(*) filter (where spoke and days > 1)::int as again from p left join d using (who)`),
-    rows<{ since: number | null }>(sql`select (extract(epoch from min(at)) * 1000)::float8 as since from events where what = 'air'`),
-    hourly ? [] : rows<Until & { ago: number }>(sql`
-      with s as (${said} and e.how = 'spoke'), f as (select who, min(t::date) as d from s group by 1), e as (select 1 as ago, * from s where ${inside('at', 1)} union all select 7, * from s where ${inside('at', 7)}),
-           five as (select ago, floor(extract(epoch from at) / 300) as n from e group by 1, 2 having count(distinct who) > 1)
-      select a.ago, count(distinct e.who)::int as people, count(distinct e.who) filter (where f.d < e.t::date)::int as back, (select count(*) * 5 from five where five.ago = a.ago)::int as minutes
-      from (values (1), (7)) a(ago) left join e using (ago) left join f using (who)
-      where (select min(at) from events where what = 'air') < (${today} - a.ago)::timestamp at time zone 'Europe/Athens' group by 1`),
-  ]);
+  const { each, hourly, name, of, start } = period(days), { inside } = period(TODAY);
+  // every time somebody spoke, with the day of their first time beside it
+  const said = (day: SQL) => sql`${VISITS}, s as materialized (select a.*, min(day) over (partition by who) as first from (select e.at, v.who, ${day} as day from events e join v using (visit) where e.what = 'air' and e.how = 'spoke') a)`;
+  const { byDay, hours, all, first, then } = await heavy(async (t) => {
+    const byDay = await rows<Talk['days'][number]>(sql`
+      with ${said(of('e.at'))}, e as (select * from s where at >= ${start}), sums as (select day, count(distinct who) as people, count(distinct who) filter (where first < day) as back, count(*) as times from e group by day),
+           five as (select day, count(*) * 5 as minutes from (select day, floor(extract(epoch from at) / 300) as n from e group by 1, 2 having count(distinct who) > 1) f group by day)
+      select ${name('g.at')} as day, coalesce(people, 0)::int as people, coalesce(back, 0)::int as back, coalesce(times, 0)::int as times, coalesce(minutes, 0)::int as minutes
+      from ${each} g left join sums on sums.day = g.at left join five on five.day = g.at order by g.at`, t);
+    const hours = await rows<Talk['hours'][number]>(sql`
+      with ${VISITS}, sums as (select date_trunc('hour', e.at) as h, count(distinct v.who) as people, count(*) as times from events e join v using (visit) where e.what = 'air' and e.how = 'spoke' and e.at > now() - interval '25 hours' group by 1)
+      select (extract(epoch from h) * 1000)::float8 as at, coalesce(people, 0)::int as people, coalesce(times, 0)::int as times
+      from generate_series(date_trunc('hour', now()) - interval '23 hours', date_trunc('hour', now()), interval '1 hour') h left join sums using (h) order by h`, t);
+    const [all] = await rows<{ people: number; heard: number; again: number }>(sql`
+      with ${VISITS}, p as (
+        select v.who, bool_or(e.how = 'heard' and e.at >= ${start}) as heard, bool_or(e.how = 'spoke' and e.at >= ${start}) as spoke, count(distinct (e.at at time zone 'Europe/Athens')::date) filter (where e.how = 'spoke') as days
+        from events e join v using (visit) where e.what = 'air' ${hourly ? sql`` : sql`and e.at >= ${start}`} group by v.who)
+      select count(*) filter (where spoke)::int as people, count(*) filter (where heard)::int as heard, count(*) filter (where spoke and days > 1)::int as again from p`, t);
+    const [first] = await rows<{ since: number | null }>(sql`select (extract(epoch from min(at)) * 1000)::float8 as since from events where what = 'air'`, t);
+    const then = hourly ? [] : await rows<Until & { ago: number }>(sql`
+      with ${said(sql`(e.at at time zone 'Europe/Athens')::date`)}, e as (select 1 as ago, * from s where ${inside('at', 1)} union all select 7, * from s where ${inside('at', 7)}),
+           sums as (select ago, count(distinct who) as people, count(distinct who) filter (where first < day) as back from e group by ago),
+           five as (select ago, count(*) * 5 as minutes from (select ago, floor(extract(epoch from at) / 300) as n from e group by 1, 2 having count(distinct who) > 1) f group by ago)
+      select a.ago, coalesce(people, 0)::int as people, coalesce(back, 0)::int as back, coalesce(minutes, 0)::int as minutes from (values (1), (7)) a(ago) left join sums using (ago) left join five using (ago)
+      where (select min(at) from events where what = 'air') < (${today} - a.ago)::timestamp at time zone 'Europe/Athens'`, t);
+    return { byDay, hours, all, first, then };
+  });
   const until = (ago: number) => { const r = then.find((d) => d.ago === ago); return r ? { people: r.people, back: r.back, minutes: r.minutes } : null; };
   return { ...first, ...all, days: byDay, hours, yesterday: until(1), week: until(7) };
 }

@@ -1,6 +1,6 @@
 import { CITY } from '#here';
 import { sign } from './atlas.js';
-import { FONT, GAME, SIDES, around, bare, cap, el, esc, euro, partOf, sideOf } from './bits.js';
+import { FONT, GAME, SIDES, around, bare, cap, el, esc, euro, partOf, presses, sideOf } from './bits.js';
 import { Graphics } from './graphics.js';
 import { LOUD, knob } from './knob.js';
 import { Menu } from './menu.js';
@@ -33,6 +33,7 @@ const FLAT = (to) => `<p>Ο browser σας δεν χρησιμοποιεί τη�
 /** What the receipt's button offers. A phone that keeps only the way draws a map of six seconds: «το βίντεο της κούρσας» on it was taken for one that did not come out (26 Dec 2026). */
 const SENDS = { clip: 'Στείλτε το βίντεο της κούρσας', way: 'Στείλτε τη διαδρομή στον χάρτη', slip: 'Στείλτε την σε φίλο' };
 const DOOR = 'M4 3h9v2H6v14h7v2H4zM15.6 7.4 20.2 12l-4.6 4.6-1.4-1.4 2.2-2.2H9v-2h7.4l-2.2-2.2z'; // the way out
+const ARROW = 'M50 2 86 44H63V98H37V44H14Z';
 export class Hud {
   constructor(root) {
     this.root = root;
@@ -56,21 +57,21 @@ export class Hud {
     this.who.hidden = true;
     this.who.setAttribute('role', 'status');
     this.who.setAttribute('aria-live', 'polite');
-    this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 2 86 44H63V98H37V44H14Z"/></svg><b></b>');
+    this.ar = el('div', 'arrow', `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${ARROW}"/></svg><b></b>`);
     this.note = el('button', 'note');
-    this.new = el('button', 'new', `${cap('up', keyLabel('arrow', { primary: true }))}<span><b>Βέλος προς τα εκεί</b><i>μισή κούρσα</i></span>`);
+    this.new = el('button', 'new', `${cap('up', keyLabel('arrow', { primary: true }))}<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${ARROW}"/></svg><span><b>Βέλος προς τα εκεί</b><i>μισή κούρσα</i></span>`);
     this.ch = el('div', 'choices');
     this.plate = el('div', 'plate');
     this.fl = el('div', 'flag', '<i>Ταξί!</i>');
-    this.new.onclick = () => (this.new.blur(), this.onArrow?.());
+    presses(this.new, () => this.onArrow?.());
+    presses(this.note, () => this.onNote?.());
     this.tk = el('div', 'talkbar', `<button class="hold">${cap('lb')}<b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button><button class="off" hidden>Οι φωνές είναι κλειστές. <u>Ανοίξτε τες</u></button>`);
-    this.tk.lastChild.onclick = () => (this.tk.lastChild.blur(), this.onVoices?.());
+    presses(this.tk.lastChild, () => this.onVoices?.());
     this.ad = el('div', 'advice');
     root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.credit, this.jb, this.ar, this.ch, this.plate);
     this.kick = el('button', 'kick', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DOOR}"/></svg>`);
     this.kick.ariaLabel = 'Κατεβάστε τον πελάτη';
-    this.kick.onclick = () => (this.kick.blur(), this.onKick?.());
-    this.kick.onpointerup = (e) => e.isPrimary || this.onKick?.(); // see choices
+    presses(this.kick, () => this.onKick?.());
     this.jb.append(this.who, this.note, this.kick, this.new);
     // A hidden button in the top left corner: nothing is drawn for it, and whoever knows it is there opens the teleport.
     this.secret = el('button', 'secret');

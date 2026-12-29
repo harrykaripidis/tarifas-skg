@@ -26,7 +26,7 @@ import { Aid, RIDES } from './cab/aid.js';
 import { Turning } from './cab/turning.js';
 import { CELL, CENTRE, DYTIKA, SOUTH } from '../tools/geo.mjs';
 import { Dytika, heads, South } from './south.js';
-import { westward } from './game/south.js';
+import { away as southward, westward } from './game/south.js';
 import { Nav } from './game/nav.js';
 import { Pieces } from './game/pieces.js';
 import { PRICES, bought, called } from './game/bought.js';
@@ -541,12 +541,13 @@ function asItWas({ x, z, h }) {
 /** One of the city's starting points, on the main road there. */
 const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name && !nav.shut.off(q)) || nav.nearest(x, z, 300, (q) => q.main && !nav.shut.off(q)));
 const south = (game.south = new South(game, Q.further ?? Q.radius)), dytika = (game.dytika = new Dytika(game, Q.further ?? Q.radius));
+const BESIDE = 300; // metres: from here one sees into the next part of town, and without it the street ends at the line between the two
 /** What there is to see down there, for a cab that stands there or has a passenger for it. gone: whether nobody waits for it any more. */
 async function toSouth(spot, gone) {
   if (heads({ x: spot.x, z: spot.z })) await south.stand(gone);
-  else if (heads(spot)) await south.want();
+  else if (heads(spot) || southward(spot) < BESIDE) await south.want();
   if (heads({ x: spot.x, z: spot.z }, westward)) await dytika.stand(gone);
-  else if (heads(spot, westward)) await dytika.want();
+  else if (heads(spot, westward) || westward(spot) < BESIDE) await dytika.want();
 }
 if (was?.spot) await toSouth({ ...start, ride: was.spot.ride }); // where it will stand: a cab that had left the map comes back into the south, and was itself not in it
 if (was?.spot) asItWas(was.spot);
@@ -706,13 +707,15 @@ hud.options.switches = () => {
   ];
 };
 const toggleWindow = () => (record.use('window'), smoke.toggleWindow(), true);
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, window: toggleWindow, freddo: sip, palm: () => moutza?.ask(), gear: (by) => change(by), hand: () => (tips.used('hand'), pull()), menu, wheel: (end) => record.use(end ? 'wheel end' : 'wheel'), slid: () => record.use('slid'), tap: (e) => presses(e, FINGER) });
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), radioButton()), smoke: light, window: toggleWindow, freddo: sip, palm: () => moutza?.ask(), gear: (by) => change(by), hand: () => (tips.used('hand'), pull()), menu, wheel: (end) => record.use(end ? 'wheel end' : 'wheel'), slid: () => record.use('slid'), flash: (side) => (tips.used('flash'), side ? flash.press(side) : hazard()), tap: (e) => presses(e, FINGER) });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const flash = (game.flash = new Flash(sound));
+/** Both indicators, with one press: a thumb has no two keys to press at once. */
+const hazard = () => (flash.set(flash.side === BOTH ? 0 : BOTH), flash.side === BOTH && record.use('hazard'));
 const last = new Last(game);
 hud.onVisit = () => onair.opened();
-hud.note.onclick = () => (tips.used('address'), fares.repeat());
+hud.onNote = () => (tips.used('address'), fares.repeat());
 hud.onKick = () => fares.kick('button');
 const input = { gas: 0, brake: 0, steer: 0, hand: false }, handbrake = new Handbrake(), foot = new Pedal();
 const phone = (game.phone = new Phone(root, {
@@ -1311,6 +1314,7 @@ function tick(dt, now, real = dt) {
   if (shop.paying) record.input = performance.now();
   people.update(dt, car, weather.rain);
   flash.update(dt, now, car);
+  if (touch) touch.flash(flash.side, flash.lit);
   licence.update();
   map.update(others.all);
   if (fares.ride) {

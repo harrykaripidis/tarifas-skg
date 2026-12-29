@@ -50,7 +50,8 @@ export class Licence {
       if (!to) return location.reload();
       this.travel(to);
     };
-    this.towns = new Towns(() => this.state === 'wait' && !this.last.soon && !this.last.pass, (to) => this.room(to), (free) => this.over(free));
+    this.towns = new Towns(() => this.state === 'wait' && !this.last.soon && !this.last.pass, (to) => this.room(to), (free) => this.over(free), (n) => door.streams(n));
+    door.onWatch = () => game.hud.onUse?.('twitch queue');
     door.onTown = () => this.state === 'wait' && !this.paying && this.hop(this.towns.to);
     const from = place()?.id;
     if (from) game.record.note('other city', { from }); // they come out of the queue of that one

@@ -202,6 +202,8 @@ test('the rules of the last word on the wireless stay for an hour too, and each 
   await S.referee(said, []), await S.appeal(said, said.text, []), await S.insults([{ ...said, mine: true }], said.text);
   assert.deepEqual(asked.map((a) => [a.model, a.system[0].cache_control]), [['claude-haiku-5-5', { type: 'ephemeral', ttl: '5m' }], ...[1, 2].map(() => ['claude-opus-5-6', { type: 'ephemeral', ttl: '1h' }])]);
   assert.deepEqual([of('ruling'), of('appeal'), of('list')], [{ 'for:ruling': 45, 'asked:ruling': 1 }, { 'for:appeal': 1200, 'asked:appeal': 1 }, { 'for:list': 1200, 'asked:list': 1 }]);
+  await S.doubted(said, []);
+  assert.deepEqual([used['again:none'], used['again:missed'], of('doubted')], [1, undefined, { 'for:doubted': 1200, 'asked:doubted': 1 }]);
   stops = 'refusal'; // what the small one declines the large one gets, for the same purpose
   await S.referee(said, []);
   assert.deepEqual(of('ruling'), { 'for:ruling': 45 + 45 + 1200, 'asked:ruling': 3 });

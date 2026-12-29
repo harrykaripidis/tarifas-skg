@@ -13,6 +13,6 @@ test('they read what awaits them before they give their place up', () => {
   assert.match(awaits({ athens2: 22, queue: { athens2: 0 } }, 'athens2'), /^Έχει 22 ελεύθερες θέσεις τώρα\./);
   assert.match(awaits({ athens2: 1 }, 'athens2'), /^Έχει μία ελεύθερη θέση/);
   assert.equal(awaits({ athens: 0, queue: { athens: 1234 } }, 'athens'), 'Είναι γεμάτη και περιμένουν 1.234. Θα μπείτε στο τέλος της ουράς.');
-  assert.equal(awaits({ athens: 0, queue: { athens: 3 } }, 'athens', true), 'Είναι γεμάτη και περιμένουν 3. Με το πάσο σας περνάτε μπροστά από όσους δεν έχουν.');
+  assert.equal(awaits({ athens: 0, queue: { athens: 3 } }, 'athens', true), 'Με το πάσο σας μπαίνετε αμέσως, χωρίς ουρά, και γυρίζετε εδώ όποτε θέλετε.');
   assert.match(awaits({ athens: 0, queue: {} }, 'athens'), /^Δεν ξέρουμε/);
 });

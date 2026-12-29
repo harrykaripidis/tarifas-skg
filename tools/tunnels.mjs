@@ -1,10 +1,12 @@
 // Roads that go through a hill. The map of the south lets every tunnel down by as much as a street above it needs, and no further (bridges.mjs), so where a hill of 25 m stands on it the road climbed over the hill, five metres under its streets,
 // and came down again at 10 %: an underpass 600 m long. This makes it run straight between the two places that `tunnels` in tools/cities/athens.mjs names, as high at both as it is there, in the map as it is:
 //   node tools/tunnels.mjs     after viaducts.mjs; then camber.mjs and pieces.mjs
+// Patra, which is one sheet: CITY_ID=patra, before camber.mjs and again after even.mjs, and then its own map/ in place of south/.
 //   public/south/graph.json    how deep these streets are (`lifts`)
 //   public/south/c/*.bin       the pieces that they run through, with ceilings no higher than a tunnel has
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { CITY } from '#here';
 import { STEP } from './bridges.mjs';
 import { PLACE } from './cities/index.mjs';
 import { readHeights } from './gentle.mjs';
@@ -45,17 +47,17 @@ export function straight(nav, H, list = bores(nav)) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { graph, places } = whole(), nav = new Nav().read(graph, places), said = JSON.parse(fs.readFileSync(inPublic('south/graph.json'), 'utf8')), list = bores(nav), now = new Set();
-  const centre = makeHeight(readHeights(inPublic('map/height.bin')), CENTRE), south = makeHeight(readHeights(inPublic('south/height.bin')), SOUTH), H = (x, z) => (central(x, z) ? centre : south)(x, z);
+  const { graph, places } = whole(), nav = new Nav().read(graph, places), OF = CITY.south ? 'south' : 'map', said = JSON.parse(fs.readFileSync(inPublic(`${OF}/graph.json`), 'utf8')), list = bores(nav), now = new Set();
+  const centre = makeHeight(readHeights(inPublic('map/height.bin')), CENTRE), south = CITY.south && makeHeight(readHeights(inPublic('south/height.bin')), SOUTH), H = (x, z) => (!south || central(x, z) ? centre : south)(x, z);
   for (const [e, up] of straight(nav, H, list)) if (up.length !== e.up.length || up.some((v, k) => Math.abs(v - e.up[k]) > SEEN)) (e.up = up), now.add(e.i);
   for (const { all } of list) for (const { e } of all) (e.roof = true), (e.bore = true); // the map no longer says which streets it calls a tunnel
   const lifts = new Map(said.lifts), changed = nav.edges.filter((e) => now.has(e.i));
   for (const e of changed) lifts.set(e.i, e.up.map((v) => Math.round(v * 100)));
-  if (changed.length) fs.writeFileSync(inPublic('south/graph.json'), JSON.stringify({ ...said, lifts: [...lifts].sort((a, b) => a[0] - b[0]) }));
+  if (changed.length) fs.writeFileSync(inPublic(`${OF}/graph.json`), JSON.stringify({ ...said, lifts: [...lifts].sort((a, b) => a[0] - b[0]) }));
   const patch = patcher(nav, H, (e) => now.has(e.i)), gone = {};
   let pieces = 0;
   for (const name of piecesOf(nav, changed)) {
-    const file = inPublic(`south/c/${name}.bin`), r = fs.existsSync(file) && patch(name, file);
+    const file = inPublic(`${OF}/c/${name}.bin`), r = fs.existsSync(file) && patch(name, file);
     if (!r) continue;
     write(file, r.c), pieces++;
     for (const [k, n] of Object.entries(r.gone)) gone[k] = (gone[k] || 0) + n;

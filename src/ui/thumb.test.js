@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ahead, gentle, onto, turned } from './thumb.js';
+import { ahead, gentle, onto, stalk, turned } from './thumb.js';
 
 test('a thumb on the knob, or above the wheel, starts straight ahead', () => {
   for (const x of [90, 119, 149]) assert.equal(turned(x, ahead(x, 119)), 0);
@@ -34,4 +34,11 @@ test('a thumb that slides from the gas onto the brake brakes, and beside both it
   assert.equal(onto(700, 300, boxes, 'gas'), 'brake');
   assert.equal(onto(700, 180, boxes, 'brake'), 'brake', 'above it');
   assert.equal(onto(780, 260, boxes, 'brake'), 'gas');
+});
+
+test('a tap on one of the three buttons above the wheel is for that one, and beside them for none', () => {
+  const box = (left) => ({ left, right: left + 44, top: 100, bottom: 136 }), boxes = [box(24), box(97), box(170)];
+  assert.deepEqual([46, 119, 192].map((x) => stalk(x, 118, boxes)), [-1, 0, 1]);
+  assert.equal(stalk(82, 118, boxes), null);
+  assert.equal(stalk(46, 150, boxes), null, 'the wheel is below them');
 });

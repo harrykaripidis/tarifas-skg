@@ -79,6 +79,30 @@ test('the border moves to whoever has less to do, and takes the cars along', asy
   assert.ok(all[0].flow.cars.length < n * 0.9 && (all[0].flow.cars as any[]).every((c) => c.boxes?.length || c.z < s.borders[0] + 900), `${all[0].flow.cars.length} of ${n}`);
 });
 
+test('whoever stands with the tail in a junction when the border moves past it, and past the next one, gets over to the others', async () => {
+  // Βουλιαγμένης, 29 December: it was not out of the junction, so its quarter kept it, and the next junction was no longer theirs, so nobody let it in. It stood there for good, and everybody behind it
+  const { s, all, go, cars } = city(2, [{ id: 'a', x: -128, z: 960, h: 0, v: 0, here: false }]), end = (e: any) => nav.at(e, e.len), near = (e: any, x: number, z: number) => e.main && e.cls === 1 && e.one && Math.hypot(end(e)[0] - x, end(e)[1] - z) < 2;
+  const i = nav.edges.findIndex((e: any) => near(e, -125, 979)), next = nav.edges.findIndex((e: any) => near(e, -119, 963)), flow = all[0].flow as any; // the second one is hardly longer than a car
+  assert.ok(i >= 0 && next >= 0);
+  (s as any).balance = () => {};
+  await go(1);
+  for (const q of all) for (const c of [...q.flow.cars]) (q.flow as any).remove(c);
+  s.borders = [1010]; // both junctions are in the north
+  let c: any;
+  for (let k = 0; k < 20 && !c?.route.some((P: any) => P.lane && P.e.i === next); k++) c && flow.remove(c), (c = flow.make(flow.lane(flow.nav.edges[i], 1, 1), 20, { kind: 0, think: 0, free: true })), flow.plan(c), flow.add(c);
+  c.v = 4;
+  const { n } = c, it = () => cars().find((o) => o.n === n)!, on = () => it().route[it().i];
+  for (let k = 0; k < 100 && !(on().lane && on().e.i === next); k++) await go(0.1);
+  assert.ok(on().e?.i === next && it().at === 0 && it().boxes?.length, 'its tail is in the junction');
+  const o = it();
+  o.v = 0; // it was full beyond the next junction, and nobody had let it in there yet
+  o.boxes = o.boxes.filter(([node, T]: any) => T.from.e.i !== next || (flow.boxes.get(node).delete(o), false));
+  s.borders = [930];
+  await go(30);
+  const now = it();
+  assert.ok(!now || (now.at === 1 && on().e?.i !== next) || now.z < 930, `it still stands in quarter ${now?.at}, because of ${now?.why}`);
+});
+
 test('what several quarters leave behind one can go on with, and the other way round', async () => {
   const { s, go } = city(3, town);
   await go(30);

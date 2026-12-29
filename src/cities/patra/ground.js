@@ -11,6 +11,9 @@ import { FUEL } from './fuel-map.js';
 import { GARAGES } from './garages-map.js';
 import { STAIRS } from './stairs-map.js';
 import { BOLLARDS, FREE } from './bollards-map.js';
+import { carparks } from '../../world/carparks.js';
+import * as lots from './carparks-map.js';
+import * as georgiou from './georgiou.js';
 
 export default {
   stands: STANDS, fuel: FUEL, garages: GARAGES,
@@ -23,5 +26,5 @@ export default {
   trees: { orange: 0.75, privet: 0 },
   rails: RAILS, greens: GREENS, stairs: STAIRS, bollards: BOLLARDS, free: FREE, yards: { GROVES, LINES, SCHOOLS, TAUGHT }, arrows: ARROWS, over: OVER, ways: WAYS, ends: ENDS, guides: GUIDES, cinemas: CINEMAS,
   works: { ...works, WORDS: [['ΧΑΛΑΡΑ', 'ΕΡΓΑΖΟΜΑΣΤΕ'], ['ΤΟ ΤΡΕΝΟ ΕΡΧΕΤΑΙ', 'ΔΕΝ ΕΙΠΑΜΕ ΠΟΤΕ']] },
-  sites: [],
+  sites: [carparks(lots), georgiou],
 };

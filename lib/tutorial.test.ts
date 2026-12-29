@@ -5,7 +5,7 @@ import { eq, sql } from 'drizzle-orm';
 import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40) });
-const { db, rows } = await import('./db'), { trials } = await import('../db/schema'), { HOSTED, TASTE, limited, ranDry } = await import('./guard'), { settle } = await import('./settings'), { free, hosted } = await import('./tutorial'), { drawn } = await import('./trials'), { copy } = await import('./kept');
+const { db, rows } = await import('./db'), { trials } = await import('../db/schema'), { HOSTED, TASTE, limited, ranDry } = await import('./guard'), { settle } = await import('./settings'), { free, hosted } = await import('./tutorial'), { FIRST, drawn } = await import('./trials'), { copy } = await import('./kept');
 
 const now = Date.now;
 let who = 0, later = 0;
@@ -16,7 +16,7 @@ beforeEach(async () => (await settle({ tutorial: 'trial', tutorialShare: 100, tu
 /** Somebody who has just begun. half: in which one they will be. */
 async function player(half?: 'on' | 'off', hours = 0) {
   let id;
-  do id = `00000000-0000-4000-8000-${String(++who).padStart(12, '0')}`; while (half && drawn('tutorial', id, 100) !== half);
+  do id = `00000000-0000-4000-8000-${String(++who).padStart(12, '0')}`; while (half && drawn(FIRST, id, 100) !== half);
   await (await db()).execute(sql`insert into players (id, created_at) values (${id}, now() - ${hours}::int * interval '1 hour')`);
   return id;
 }
@@ -32,6 +32,13 @@ test('one half gets it, the other half is counted as well, and both stay where t
     const p = await player(half);
     assert.deepEqual([await hosted(p, true), await hosted(p, true), await written(p)], [half, half, [half]]);
     assert.deepEqual((await copy(p)).trials.map((t) => t.half), [half], 'it is in the copy of all that we have about them');
+  }
+});
+test('whoever was drawn in the trial before stays in their half of that one, and is not in the one of now', async () => {
+  for (const half of ['on', 'off'] as const) {
+    const p = await player(half === 'on' ? 'off' : 'on');
+    await (await db()).insert(trials).values({ name: 'tutorial', playerId: p, arm: half });
+    assert.deepEqual([await hosted(p, true), (await free(p))!.as, await written(p)], [half, half === 'on' ? 'tutorial' : 'taste', [half]]);
   }
 });
 test('nobody who is not new, whose page is from before it, or while it is off', async () => {

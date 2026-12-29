@@ -6,14 +6,14 @@ import { sql } from 'drizzle-orm';
 import { fresh } from './fresh';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { firsts, hostedTalk, tried } = await import('./firsttime'), { count } = await import('./guard');
+const { FIRST } = await import('./trials'), { db } = await import('./db'), { firsts, hostedTalk, tried } = await import('./firsttime'), { count } = await import('./guard');
 let n = 0;
 type How = { ago: number; arm?: 'on' | 'off'; touch?: boolean; rides?: ('paid' | 'left' | 'riding')[]; late?: boolean; spoke?: string; next?: boolean; bought?: 'soon' | 'later' | 'back'; lines?: string[]; before?: number; drove?: number };
 /** Somebody who came so many hours ago. late: their second ride only after a day. next: drove the day after too. before: they had come, without being drawn, so many hours before that. */
 async function came({ ago, arm, touch = false, rides = [], late, spoke, next, bought, lines = [], before = 0, drove = 600 }: How) {
   const d = await db(), id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, visit = id.replace('-8000-', '-9000-'), at = (h: number) => sql`now() - ${ago - h}::float8 * interval '1 hour'`;
   await d.execute(sql`insert into players (id, created_at) values (${id}, ${at(-before)})`);
-  if (arm) await d.execute(sql`insert into trials (name, player_id, arm, at) values ('tutorial', ${id}, ${arm}, ${at(0)})`);
+  if (arm) await d.execute(sql`insert into trials (name, player_id, arm, at) values (${FIRST}, ${id}, ${arm}, ${at(0)})`);
   if (before) await d.execute(sql`with s as (insert into sessions (player_id, started_at, seconds) values (${id}, ${at(-before)}, 60) returning id) insert into rides (id, session_id, player_id, started_at, outcome) select gen_random_uuid(), id, ${id}, ${at(-before)}, 'left' from s`);
   const { rows: [{ id: session }] } = (await d.execute(sql`insert into sessions (player_id, started_at, seconds, touch, visit) values (${id}, ${at(0)}, ${drove}, ${touch}, ${visit}) returning id`)) as unknown as { rows: { id: string }[] };
   for (const [i, outcome] of rides.entries()) {
@@ -49,7 +49,7 @@ test('everybody new, for the 24 hours after they came', async () => {
 });
 test('the halves, from when each was drawn', async () => {
   const t = (await tried())!, again = t.compared.find((c) => c.what === 'again')!;
-  assert.deepEqual([t.says, t.per, t.pace, t.halves.on.people, t.halves.off.people], ['early', 1500, 0, 3, 3]);
+  assert.deepEqual([t.says, t.per, t.pace, t.halves.on.people, t.halves.off.people], ['early', 1600, 0, 3, 3]);
   assert.deepEqual([t.drawn, t.compared[0].what, [...t.compared, t.phone, t.computer].every((c) => c.few)], [7, 'long', true], 'also whoever came a moment ago, and it says how few they are');
   assert.deepEqual([again.what, again.on, again.off], ['again', { n: 2, of: 3 }, { n: 0, of: 2 }], 'neither the ride before the draw nor the one a day later');
   assert.deepEqual([t.compared.find((c) => c.what === 'bought')!.on, t.compared.find((c) => c.what === 'bought')!.off, t.compared.find((c) => c.what === 'next')!.on], [{ n: 1, of: 3 }, { n: 0, of: 3 }, { n: 1, of: 2 }]);

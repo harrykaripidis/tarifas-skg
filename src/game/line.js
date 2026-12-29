@@ -14,6 +14,10 @@ const FRESH = 60_000; // how long its answer is good for if it was asked for bef
 const MOVED = 1012; // what it hangs up with when there is a new city server: that one is there already, and knows us
 const BLINK = 1500; // milliseconds: a cut that was announced and is over by then is not worth a word
 const REFUSED = 3; // tries without ever getting through, and we ask who we are once more
+const STRAIGHT = 4000; // how long a call to the city's own machine may ring before we go by the front
+const TWICE = 2, AVOID = 300_000; // so many calls there in a row that did not get through, and for so long we go by the front
+/** Where the city itself answers, if the web has said that it has a door of its own and given us what to show there (lib/straight.ts). */
+const straight = (city, host, me) => `wss://${host}${doorOf(city).path}?who=${encodeURIComponent(me)}`;
 
 /** Only the web can say who we are, whether we have paid, on which server of this city there is room, and whether we go in front of those who wait because a friend has sent us. */
 async function ask() {
@@ -110,7 +114,7 @@ export class Line {
     if (this.asking) return;
     const early = asked && performance.now() - asked.at < FRESH, mine = (this.asking = early ? asked.answer : ask());
     asked = null;
-    mine.then(({ crowd, paid, first, room }) => {
+    mine.then(({ crowd, paid, first, room, doors, me }) => {
       if (this.asking !== mine) return; // something has changed, and we have asked again
       this.asking = null;
       if (crowd) return this.on && (this.stop(), this.hear({ t: 'out', why: 'crowd' }));
@@ -118,6 +122,8 @@ export class Line {
       if (room && this.what === 'join' && !this.ws) this.room(room); // not if the web was slow and we have called already: they may have a cab by now
       this.paid = paid;
       this.first = first;
+      this.doors = doors;
+      this.me = me;
       if (this.up && (paid || first) && !this.shown) this.ended(this.ws); // the city took us for somebody without either. It keeps the place
       else this.ring();
     }, (e) => {
@@ -139,11 +145,17 @@ export class Line {
   ring() {
     if (!this.on || this.ws) return;
     clearTimeout(this.hung);
-    const ws = (this.ws = new WebSocket(address(this.city)));
+    // to the city's own machine if it has a door there, and by the front, as everybody did until 29 Dec 2026, if nobody answers there
+    const host = this.doors?.[this.city], own = !!(host && this.me && !(performance.now() < this.avoid));
+    const ws = (this.ws = new WebSocket(own ? straight(this.city, host, this.me) : address(this.city)));
     ws.binaryType = 'arraybuffer';
     this.heard = performance.now();
+    this.own = own;
+    clearTimeout(this.slow);
+    if (own) this.slow = setTimeout(() => this.ws === ws && !this.up && this.ended(ws), STRAIGHT);
     ws.onopen = () => {
       this.up = true;
+      this.missed = 0;
       this.heard = performance.now();
       this.tries = 0;
       this.shown = !!(this.paid || this.first);
@@ -170,6 +182,7 @@ export class Line {
     this.up = false;
     this.ws = null;
     ws.close();
+    if (!was && this.own && (this.missed = (this.missed || 0) + 1) >= TWICE) (this.avoid = performance.now() + AVOID), (this.missed = 0), (this.tries = 0); // by the front next, and soon
     if (was && moved && this.on) {
       const kept = (this.kept = []);
       setTimeout(() => this.kept === kept && ((this.kept = null), this.hear({ t: 'down' })), BLINK);

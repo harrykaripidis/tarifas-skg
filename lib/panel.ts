@@ -141,6 +141,12 @@ export async function openCity(id: Id, to: Doors): Promise<Told> {
   if (to === 'all') await settle({ members: false }, id);
   return { ok: to === 'all' ? `Η ${is} άνοιξε για όλους.` : to === 'pass' ? `Η ${is} άνοιξε για όσους έχουν πάσο.` : `Η ${is} έκλεισε. Όσοι οδηγούν εκεί συνεχίζουν ως το τέλος της βάρδιας.` };
 }
+/** Whether the pages of one city call its own machine, at its own name (lib/straight.ts), or the front as before. It counts for whoever calls from then on; who is driving stays on the line that they have. */
+export async function ownDoor(id: Id, on: boolean): Promise<Told> {
+  const { direct } = await settled(), { is } = SIGNS[id];
+  await settle({ direct: on ? [...new Set([...direct, id])] : direct.filter((o) => o !== id) });
+  return { ok: on ? `${is}: όποιος συνδέεται από τώρα καλεί τον δικό της διακομιστή, και τον κεντρικό μόνο αν εκείνος δεν απαντήσει.` : `${is}: όλοι συνδέονται ξανά μέσω του κεντρικού διακομιστή.` };
+}
 /** Who may speak on the drivers' wireless in one city. It counts at once, also for whoever is speaking (server/city.ts), and everybody goes on hearing it. */
 export async function speaks(to: Mode, city: string = FIRST): Promise<Told> {
   await settle({ speak: to }, city);

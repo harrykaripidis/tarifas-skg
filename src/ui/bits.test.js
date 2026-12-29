@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CITY } from '#here';
-import { SIDES, around, partOf, sideOf } from './bits.js';
+import { SIDES, around, partOf, presses, sideOf } from './bits.js';
 
 const at = (degrees, was) => SIDES[sideOf((degrees * Math.PI) / 180, was && SIDES.indexOf(was))];
 
@@ -46,4 +46,14 @@ test('it does not come along with the cab: another one comes only when they have
   const next = around({ x: was.x - 501, z: 0 }, was);
   assert.notEqual(next, was);
   assert.ok(Math.hypot(next.x - was.x + 501, next.z) < next.r);
+});
+
+test('a button hears a second finger, which makes no click, and the first one only once', () => {
+  let n = 0;
+  const b = { blur() {} };
+  presses(b, () => n++);
+  b.onpointerup({ isPrimary: true }), b.onclick();
+  assert.equal(n, 1);
+  b.onpointerup({ isPrimary: false });
+  assert.equal(n, 2);
 });

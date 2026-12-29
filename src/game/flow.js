@@ -568,7 +568,7 @@ export class Flow {
         if (dot < -0.4) continue;
         let M = this.lane(o.e, o.dir, own < 0 ? this.keeps(L, o, c) : own), t = this.turn(L, M);
         if (dx * oz - dz * ox > 0.5 && t.wide < 6 && n - 1 > lo) (M = this.lane(o.e, o.dir, n - 2)), (t = this.turn(L, M)); // to the right it needs the second lane as well
-        const v = (0.2 + Math.random()) * (dot > 0.75 ? 3 : 1) * (o.e.name === L.e.name ? 2 : 1) * Math.min(1, this.reach(o.e, o.dir, w) / 300) * (t.wide < 5 ? 0.02 : 1);
+        const v = (0.2 + Math.random()) * (dot > 0.75 ? 3 : 1) * (o.e.name === L.e.name ? 2 : 1) * Math.min(1, this.reach(o.e, o.dir, w) / 300) * (t.wide < 5 ? 0.02 : 1) * (c.shun === id(o.e, o.dir) ? 0.003 : 1) * this.leaves(L, o, dot);
         if (v > bw) (bw = v), (best = M);
       }
       if (best) return best;
@@ -604,7 +604,7 @@ export class Flow {
     const [, , dx, dz] = tip(nav, L.e, L.dir, true);
     let best = null, bw = 0;
     const marked = this.marked(L, c), bend = nav.nodes[L.node].deg <= 2, big = c.kind >= LORRY, rank = { 1: top - L.k, [-1]: L.k - lo }; // how many lanes from the kerb it is, and from the other side
-    const ways = this.ways(L), fork = ways.fork, round = this.ring(L.e), on = round && nav.at(round[(round.indexOf(L.e) + 1) % round.length], 0.1, 1); // on: where the ring goes on
+    const ways = this.ways(L), fork = ways.fork;
     // the usual choice first; where that leads nowhere any street will do, and at a dead end one turns round if the street is wide enough
     for (let last = 0; last < 3 && !best; last++) for (const o of nav.nodes[L.node].out) {
       if (last === 2 ? o.e !== L.e || o.e.hw < 4.5 : o.e === L.e || o.e.cls > (last ? 5 : 4) || !o.e.main) continue;
@@ -657,8 +657,7 @@ export class Flow {
       } else if (!turn && !part && L.k === top) for (let i = Math.max(m.lo, L.k - lo + m.lo); i <= end; i++) if (this.full(o.e, o.dir, i) < full - 0.15) (full = this.full(o.e, o.dir, i)), (q = i); // more lanes from here on: the one at the edge has the choice
       w *= (0.15 + Math.random()) * (full > 0.7 ? 0.06 : 1 - full);
       if (c.shun === id(o.e, o.dir)) w *= 0.003;
-      // or they drive round and round until it is full, and then nobody gets out any more. Where one leaves it straight ahead and stays in it by turning, it is two avenues that cross
-      if (round && !round.includes(o.e) && !(round.length < 5 && dot > 0.75 && dx * on[2] + dz * on[3] < 0.5)) w *= LEAVE;
+      w *= this.leaves(L, o, dot);
       if (w > bw) (bw = w), (best = { o, k: q });
     }
     return best && this.lane(best.o.e, best.o.dir, best.k);
@@ -1067,7 +1066,7 @@ export class Flow {
   make(L, s, o) {
     const kind = o.kind || 0, c = {
       route: [L], i: 0, s, v: 0, kind, look: 0, len: LENS[kind], hw: HALF[kind], eager: 1, n: this.born++, late: 0,
-      halt: 0, spot: 0, berth: 0, left: 0, heard: -99, before: -99, reply: 0, temper: 0, got: 0, asked: -99, past: false, pace: 99, quay: null, last: null, rails: null, bends: null, nigh: null, side: 0, softly: null, owes: 0, eased: 0, span: 0, pass: null, slip: null, wait: 0, spin: 0, brake: 0, blink: 0, stuck: 0, stood: 0, over: null, until: 0, struck: 0, fed: 0, think: 0, out: 0, x: 0, z: 0, h: 0, way: 0, slope: 0, a: 0, roll: 0, front: null, ahead: 0, beat: 0, queued: 0, since: undefined, pd: undefined, id: undefined, honk: 0, clear: 0, tested: 0, lined: 0,
+      halt: 0, spot: 0, berth: 0, left: 0, heard: -99, before: -99, reply: 0, temper: 0, got: 0, asked: -99, past: false, pace: 99, quay: null, last: null, rails: null, bends: null, nigh: null, side: 0, softly: null, owes: 0, eased: 0, span: 0, pass: null, slip: null, wait: 0, meets: 0, spin: 0, brake: 0, blink: 0, stuck: 0, stood: 0, over: null, until: 0, struck: 0, fed: 0, think: 0, out: 0, x: 0, z: 0, h: 0, way: 0, slope: 0, a: 0, roll: 0, front: null, ahead: 0, beat: 0, queued: 0, since: undefined, pd: undefined, id: undefined, honk: 0, clear: 0, tested: 0, lined: 0,
       parts: -99, share: 1, boxes: null, balk: null, shun: null, enough: ENOUGH, slipOn: null, pass0: 0, round: null, why: '', no: '', guest: false, done: false, atLight: false, honked: false, free: false, end: false, ...o, // all of them from the start: the same kind of object is what makes this fast
     };
     c.side ||= this.shy(c, L);
@@ -1384,6 +1383,14 @@ export class Flow {
       if (!best && e.name) (least = SQUARE), (name = e.name), go(e.b, e.len, [e]);
     }
     return (e.ring = best?.length > 2 ? best : null);
+  }
+  /** How much rather somebody in L takes the street o because it leads out of a small roundabout, dot: how far that is straight on. Or they drive round and round until it is full, and then nobody gets out any more: three buses at Καραολή και Δημητρίου
+      in Thessaloniki, for which this did not hold, stood behind each other all the way round, and everybody else behind them (29 Dec 2026). Where one leaves it straight ahead and stays in it by turning, it is two avenues that cross. */
+  leaves(L, o, dot) {
+    const round = this.ring(L.e);
+    if (!round || round.includes(o.e)) return 1;
+    const [, , dx, dz] = tip(this.nav, L.e, L.dir, true), on = this.nav.at(round[(round.indexOf(L.e) + 1) % round.length], 0.1, 1); // on: where the ring goes on
+    return round.length < 5 && dot > 0.75 && dx * on[2] + dz * on[3] < 0.5 ? 1 : LEAVE;
   }
   /** How much longer than c a street between two junctions has to be for it to wait in there. Where four of them make a ring, all four are hardly ever free at the same time:
       after a while it goes in where it just fits, and in the end anywhere, as people do. Otherwise all the others would stand behind it until the evening. */
@@ -1914,6 +1921,7 @@ export class Flow {
             const o = M.cars[q], to = M.len - M.on[q];
             if (o === c || to - o.len / 2 > line || o.kind === MOTO || moto || to - o.len / 2 > there + BEFORE || to > left || (to === left && o.n > c.n)) continue;
             follow(Math.max(left - to - half - o.len / 2, left - half - here, 0.05), o.v, 1.9, 'joins', behind(Math.max(left - to - half - o.len / 2, left - half - here), o.v, o.a));
+            if (c.why === 'joins') c.meets = i;
           }
         }
         if (Q.sig) {
@@ -2072,7 +2080,8 @@ export class Flow {
     const red = c.atLight;
     // waiting outside a junction: do not keep others from using it, unless one is just setting off (for the foot to be off the brake takes a moment, and whoever lost the junction in that moment had to begin to wait all over again: first cars stood at a green light until it was red, 27 Dec), or still stands in the junction before. But whoever waits in front of us there needs it first
     if (c.v < 0.3 && !off && c.boxes?.length) {
-      const inside = this.within(c), front = lead ? c.route.indexOf(lead.route[lead.i]) : -1;
+      // and so does whoever goes first where two lanes run into each other: a bus with its tail in the junction before kept the next one from the very car that it let go first, and the two of them stood there for good, with all of Ardittou, Syngrou and Vouliagmenis behind them (29 Dec 2026)
+      const inside = this.within(c), front = c.why === 'joins' ? c.meets : lead ? c.route.indexOf(lead.route[lead.i]) : -1;
       c.boxes = c.boxes.filter(([node, T]) => {
         let to = -c.s - half + 0.6;
         const at = c.route.indexOf(T);

@@ -449,9 +449,10 @@ function build(c) {
       }
     }
     if (e.park) {
-      // cars left along the right-hand kerb of narrow one-way streets
+      // cars left along the right-hand kerb of narrow one-way streets, or along the left-hand one
+      const side = e.park >= 100 ? -1 : 1;
       for (let d = Math.max(from, 1) + 3.4, k = 0; d < to - 4.4; k++) {
-        const r = G.rnd(e.i, k, 61), r2 = G.rnd(e.i, k, 62), [x, z, dx, dz] = along(e.pts, d), off = e.hw - 0.98 - r * 0.06, px = x - dz * off, pz = z + dx * off;
+        const r = G.rnd(e.i, k, 61), r2 = G.rnd(e.i, k, 62), [x, z, dx, dz] = along(e.pts, d), off = side * (e.hw - 0.98 - r * 0.06), px = x - dz * off, pz = z + dx * off;
         d += 4.75 + r2 * 0.9;
         if (G.rnd(e.i, k, 63) < 0.17 || !mine(px, pz) || kerbDist(px, pz, e) < 2.6 || inB(px, pz) || onZebra(px, pz, 4.3)) continue;
         cars.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(dz, dx) + (r2 - 0.5) * 0.03 + (G.rnd(e.i, k, 64) < 0.1 ? Math.PI : 0)), Math.floor(G.rnd(e.i, k, 65) * 1000));
@@ -460,7 +461,7 @@ function build(c) {
     // street trees: some streets are leafy, some bare
     if ((e.walk >= 1.4 || e.leafy) && e.cls <= 4 && e.tree !== null) {
       const leafy = e.leafy ? 0.96 : G.rnd(e.die, 11) * 0.6 + (e.cls <= 3 ? 0.35 : 0.12);
-      for (const s of [-1, 1])
+      for (const s of e.treeless ? [1] : [-1, 1])
         for (let d = Math.max(e.ta, 2) + 3, k = 0; d < e.len - Math.max(e.tb, 2) - 3; d += e.tree === ORANGE ? 7.5 : e.tree === PLANE ? 9.5 : e.tree === PRIVET ? 6.8 : 8.5, k++) {
           const r = G.rnd(e.i, k, s + 30);
           if (r > leafy) continue;
@@ -491,6 +492,7 @@ function build(c) {
   for (const [x, z, kind, apart = 2.2] of c.trees)
     if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && !bare(x, z) && plant(x, z, apart)) trees.push(rel(x, ox), rel(z, oz), kind, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
   // oleanders on the medians
+  const plain = c.edges.filter((e) => e.treeless), lean = (x, z) => plain.some((e) => onStreet({ pts: e.pts, cum: e.cum || e.pts.map(() => 0) }, x, z)[0] < e.hw + 8); // small ones, and none at all for half of the way: `treeless` in tools/cities
   if (median.length) {
     const low = ClipperLib.Clipper.CleanPolygons(median, 5).filter((r) => r.length > 2).map((r) => r.map((p) => [p.X / SC + ox, p.Y / SC + oz]));
     for (const ring of low) {
@@ -500,7 +502,9 @@ function build(c) {
         for (let gz = Math.floor(Math.min(...zs) / 1.7); gz * 1.7 < Math.max(...zs); gz++) {
           const x = (gx + 0.2 + 0.6 * G.rnd(gx, gz, 21)) * 1.7, z = (gz + 0.2 + 0.6 * G.rnd(gx, gz, 22)) * 1.7;
           if (!mine(x, z) || G.rnd(gx, gz, 23) > 0.72 || low.reduce((n, r) => n + G.pointInRing(x, z, r), 0) % 2 === 0 || inB(x, z) || roadDist(x, z) < 0.9) continue;
-          if (plant(x, z, 1.15, 0.5)) trees.push(rel(x, ox), rel(z, oz), OLEANDER, Math.round((0.7 + 0.45 * G.rnd(gx, gz, 24)) * 100));
+          const small = plain.length && lean(x, z);
+          if (small && G.rnd(Math.floor(x / 70), Math.floor(z / 70), 25) < 0.5) continue;
+          if (plant(x, z, 1.15, 0.5)) trees.push(rel(x, ox), rel(z, oz), OLEANDER, Math.round((0.7 + 0.45 * G.rnd(gx, gz, 24)) * (small ? 65 : 100)));
         }
     }
   }

@@ -7,9 +7,10 @@ import { esc } from './bits.js';
 import { put } from './cabs.js';
 import { codeForm } from './code.js';
 import { lasts } from '../game/lasts.js';
+import { tell, watch } from '../game/streams.js';
 import { pageOf } from '../game/updates.js';
 import { TICKET, write } from './finer.js';
-import { euros, gained, till } from './pay.js';
+import { ONCE, euros, gained, till } from './pay.js';
 import { Pick } from './pick.js';
 
 const OUT = {
@@ -33,10 +34,11 @@ export class Door {
     this.e = document.createElement('div');
     this.e.className = 'door';
     this.e.setAttribute('role', 'dialog');
-    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="ear"></div><button class="go"></button><div class="now" hidden></div>' + TICKET + '<button class="also"><span><b></b><small></small></span></button><button class="town" hidden></button><button class="back"></button><div class="athens"></div></div>';
+    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2>' + watch('<small>Η θέση σας μένει για 10 λεπτά.</small>') + '<div class="says"></div><div class="ear"></div><button class="go"></button><div class="now" hidden></div>' + TICKET + '<button class="also"><span><b></b><small></small></span></button><button class="town" hidden></button><button class="back"></button><div class="athens"></div></div>';
     root.append(this.e);
     const at = (s) => this.e.querySelector(s);
-    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), ear: at('.ear'), map: at('.athens'), go: at('.go'), now: at('.now'), also: at('.also'), other: at('.also b'), live: at('.also small'), back: at('.back'), towns: at('.town') });
+    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), ear: at('.ear'), map: at('.athens'), go: at('.go'), now: at('.now'), also: at('.also'), other: at('.also b'), live: at('.also small'), back: at('.back'), towns: at('.town'), tv: at('.tv') });
+    this.tv.onclick = () => this.onWatch?.();
     this.go.onclick = () => (this.chosen || this.onGo)?.(false);
     this.also.onclick = () => (this.chosen || this.onGo)?.(true);
     this.ticket = at('.fine');
@@ -87,6 +89,10 @@ export class Door {
     if (to?.queue !== undefined) text = `Αλλαγή σε ${SIGNS[to.id].is}: ${to.queue ? `${to.queue} στην ουρά` : 'σχεδόν χωρίς ουρά'}`;
     this.towns.hidden = !to;
     if (this.towns.textContent !== text) this.towns.textContent = text;
+  }
+  /** n: how many stream the game. On a phone the page sleeps while they watch, and the city keeps their place for ten minutes (T.nap in server/city.ts): only there it says so. */
+  streams(n) {
+    tell(this.tv, n);
   }
   /** What gets them in at once: a button for each length of the plain pass, of which the longest is the one that we suggest and the others are quiet, and the ticket of the finer one. queue: they stand in it, so that ticket comes first, but not before a price that is only for them. pick: they are in the half that gets all of them as a choice, with one button (pick.js). friends: what stands under it there. */
   buy(sale, queue, pick, friends) {
@@ -144,13 +150,13 @@ export class Door {
     // a new city, in its first hours: the queue does not move, so there is no place in it to speak of
     if (pass) this.show('waiting', {
       head: 'Εδώ οδηγούν προς το παρόν μόνο όσοι έχουν πάσο.',
-      says: [told, 'Σύντομα ανοίγει για όλους.', sale && `<b>Με πάσο μπαίνετε τώρα</b>${sale.plain ? ' και μιλάτε με τους πελάτες' : ''}. <a href="/oroi" target="_blank">Όροι</a>`, friends, sale?.wrong && `<b>${sale.wrong}</b>`],
+      says: [told, 'Σύντομα ανοίγει για όλους.', sale && `<b>Με πάσο μπαίνετε τώρα</b>${sale.plain ? ' και μιλάτε με τους πελάτες' : ''}. ${ONCE} <a href="/oroi" target="_blank">Όροι</a>`, friends, sale?.wrong && `<b>${sale.wrong}</b>`],
       back: `Οδηγήστε στην ${SIGNS[FIRST].is}`, to: FIRST, // the menu behind has nothing for them that is not here as well
     });
     else this.show('waiting', {
       sign: place, head: place === 1 ? `Είστε ${called('ο επόμενος', 'η επόμενη')} στην ουρά ${where(here())}.` : `Είστε στη θέση ${place} της ουράς ${where(here())}.`,
       says: held ? [got && gained(got), told, 'Η πόλη δεν χωράει άλλο ταξί αυτή τη στιγμή. Μπαίνετε μόλις βγει ένα.']
-        : [told, `${eta ? `<b>Μάλλον ${span(eta)}.</b> ` : ''}Όταν έρθει η σειρά σας κορνάρουμε, ακόμη κι αν είστε σε άλλη καρτέλα.`, ...(pick ? [] : [sale && `<b>Με πάσο μπαίνετε πάντα χωρίς ουρά</b>${sale.plain ? ' και μιλάτε με τους πελάτες' : ''}. <a href="/oroi" target="_blank">Όροι</a>`, friends, sale?.wrong && `<b>${sale.wrong}</b>`])],
+        : [told, `${eta ? `<b>Μάλλον ${span(eta)}.</b> ` : ''}Όταν έρθει η σειρά σας κορνάρουμε, ακόμη κι αν είστε σε άλλη καρτέλα.`, ...(pick ? [] : [sale && `<b>Με πάσο μπαίνετε πάντα χωρίς ουρά</b>${sale.plain ? ' και μιλάτε με τους πελάτες' : ''}. ${ONCE} <a href="/oroi" target="_blank">Όροι</a>`, friends, sale?.wrong && `<b>${sale.wrong}</b>`])],
       back: 'Βγαίνω από την ουρά',
     });
     this.air(extra);

@@ -58,6 +58,9 @@ export const PLACES = [
   ['στη Γκράβα', 'the Grava schools', 'Ταϋγέτου', 375, -4175, 400, -4175],
   ['στο Μπουρνάζι', 'Bournazi', 'Πλατεία 28ης Οκτωβρίου', -2479, -4164, -2478, -4146],
   ['στην πλατεία Δημαρχείου, στο Περιστέρι', 'Peristeri Town Hall', 'Παναγή Τσαλδάρη', -3437, -4209, -3445, -4185],
+  // the gate towards the metro
+  ['στο Πεντάγωνο, στη Μεσογείων', 'the Ministry of Defence', 'Μεσογείων', 4378, -2652, 4361, -2655],
+  ['στο Υπουργείο Μεταφορών, στου Παπάγου', 'the Ministry of Transport', 'Αναστάσεως', 4660, -2675, 4645, -2645],
   // the roads of the campus in Zografou have no names
   ['στην Κεντρική Βιβλιοθήκη, στην Πολυτεχνειούπολη', 'the Central Library, on the Polytechnic campus', '', 4148, -274, 4150, -292],
   ['στη Σχολή Ηλεκτρολόγων, στην Πολυτεχνειούπολη', 'the School of Electrical Engineering, on the Polytechnic campus', '', 4295, -392, 4282, -392],

@@ -208,6 +208,11 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       const f = { rules: appeal(there()), content: asked(said, before, again, hunted, youth), schema: RULING, what: 'appeal' };
       return large<Ruling>(f).catch(() => small<Ruling>(f));
     },
+    /** For the counts: the large one has let pass what looked bad. Would it have been a strike if the second writing had said the same as the first? missed: it would, so it passed because of what the second one heard. Nobody gets a strike for it and no words are kept. */
+    async doubted(said: Heard, before: Heard[], hunted = false, youth = false) {
+      const { verdict } = await large<Ruling>({ rules: appeal(there()), content: asked(said, before, said.text, hunted, youth), schema: RULING, what: 'doubted' });
+      spent(`again:${verdict === 'none' ? 'none' : 'missed'}`, 1);
+    },
     /** In which of their last lines somebody insults another driver: the large one only. talk, again: see `talked`. */
     insults: (talk: Parameters<typeof talked>[0], again: string) => large<{ lines: number[]; why: string }>({ rules: insults(there()), content: talked(talk, again), schema: INSULTS, what: 'list' }),
     /** Whether the large one has to be asked that at all, and the same for `pack`: see `glance`. */

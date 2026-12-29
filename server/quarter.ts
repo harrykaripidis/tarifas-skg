@@ -9,7 +9,7 @@ import { type Car, type Driver, Streets } from './traffic';
 
 type Edge = { i: number; a: number; b: number; len: number; main: boolean; cls: number; one: number };
 type Piece = { lane: boolean; e: Edge; dir: number; k: number; key: string; node: number; from: Piece; to: Piece };
-type Own = Car & { route: Piece[]; i: number; s: number; side: number; halt: number; spot: number; stuck: number; pass: number | null; got: number; quay: { on: Piece; s: number } | null; boxes: [number, Piece][] | null; guest: boolean; errand?: Errand | null };
+type Own = Car & { route: Piece[]; i: number; s: number; side: number; halt: number; spot: number; stuck: number; pass: number | null; got: number; quay: { on: Piece; s: number } | null; boxes: [number, Piece][] | null; guest: boolean; errand?: Errand | null; no: string };
 type Errand = { id: string; n: number; said: string };
 type Late = [number, { u: number; rate: number; held: number; push: number }];
 /** What somebody wants of a car, wherever it is: every quarter hears of it. */
@@ -170,13 +170,18 @@ export class Quarter extends Streets {
       if (p) p.trail.tails.add(c), (p.tail = { n, c, said });
     }
   }
+  /** Does it stand before a junction that is no longer ours with its tail in the one before, which is not either? The border has moved past both of them in the meantime. It never got out of the first, so we kept it, and nobody
+      let it into the second: it stood there for good, and all of Vouliagmenis behind it (29 Dec 2026). Those who still drive are not given away: with every move of the border a whole queue went to and fro, and new cars came into the gaps. */
+  private shut(c: Own) {
+    return c.v < 0.3 && c.no === 'border' && !c.boxes!.some(([, T]) => this.part.mine(T.from.e, T.from.dir));
+  }
   /** Whoever has got to a street that leads to somebody else's junction, and is out of ours. */
   private leave(): [number, object][] {
     const gone: [number, object][] = [], { flow, part } = this;
     this.sent.clear();
     for (let q = flow.cars.length - 1; q >= 0; q--) {
       const c = flow.cars[q] as Own, P = c.route[c.i], { e, dir } = P.lane ? P : P.from;
-      if (part.mine(e, dir) || c.boxes?.length) continue;
+      if (part.mine(e, dir) || (c.boxes?.length && !this.shut(c))) continue;
       for (const p of this.pages.values()) if (p.tail?.c === c) (c.errand = { id: p.id, n: p.tail.n, said: p.tail.said }), (p.tail = null), p.trail.tails.delete(c);
       gone.push([part.whose(e, dir), names(c)]);
       flow.remove(c), this.sent.add(c.n);

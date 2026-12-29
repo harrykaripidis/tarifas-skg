@@ -4,6 +4,7 @@ import { LOOK } from '#look';
 import { FIRST, SIGNS, cameFrom, depart, onwards, passed, way, where } from '../cities/signs.js';
 import { lasts } from '../game/lasts.js';
 import { label as keyLabel } from '../game/hotkeys.js';
+import { tell, watch } from '../game/streams.js';
 import { fell, restarted } from '../level.js';
 import { sketch } from '../street/onward.js';
 import { anew } from './anew.js';
@@ -88,6 +89,7 @@ function change() {
   return `<p class="change">Είστε ${where(CITY.id)}. ${open.length > 1 ? `Αλλαγή σε ${open.slice(0, -1).map((o) => link(o)).join(', ')} ή ${link(open.at(-1))}` : link(open[0], 'Αλλαγή σε ')}</p>`;
 }
 
+const HIGH = 110; // pixels over the name of the game that the way to the streams needs, with what stands at the top
 const READ = 1000; // milliseconds in which nobody has read why there is no microphone
 export class Menu {
   /** hud: what the game has given it to call, onAllow and the others. was: the shift to go back to, or null. start(again). */
@@ -98,7 +100,7 @@ export class Menu {
     const last = JSON.parse(document.documentElement.dataset.news || 'null'); // what is new in the game: app/(game)/layout.tsx
     const m = (this.e = el('div', 'menu', `
       <div class="panel">
-        <div class="about"><h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
+        <div class="about">${watch()}<h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
         <p class="lead"><span>Οδηγείτε ταξί στην αληθινή ${SIGNS[CITY.id].is}, χωρίς GPS.</span> <span>Τα άλλα ταξί τα οδηγούν παίκτες.</span></p>
         <p class="fork">Forked from <a href="https://github.com/christosporios/tarifas" target="_blank" rel="noopener noreferrer">christosporios/tarifas</a> · <a href="https://github.com/harrykaripidis/tarifas-skg" target="_blank" rel="noopener noreferrer">Source code</a></p>
         ${last?.fresh ? `<a class="fresh" href="/nea" data-page="news"><b>Νέο</b><span>${esc(last.title)}</span>${last.more ? ` <em><span>+ ${last.more} <i>${last.more > 1 ? 'αλλαγές' : 'αλλαγή'} </i>ακόμα<i> το τελευταίο 24ωρο</i></span></em>` : ''}</a>` : ''}</div>
@@ -116,7 +118,7 @@ export class Menu {
         <nav class="more"><a href="/odigos" data-page="how">Πώς παίζεται</a>${last ? '<a href="/nea" data-page="news">Τα νέα</a>' : ''}<button data-page="options">Ρυθμίσεις</button></nav>
         <p class="foot"><a class="friends" href="/filoi" target="_blank">Φέρτε φίλους</a> <a class="source" href="https://github.com/harrykaripidis/tarifas-skg" target="_blank" rel="noopener noreferrer">Source code</a> <span class="made">Made by <a href="https://github.com/harrykaripidis" target="_blank" rel="noopener noreferrer">Harris Karipidis</a></span> <a class="fork" href="https://github.com/christosporios/tarifas" target="_blank" rel="noopener noreferrer">Forked from christosporios/tarifas</a></p></div>
       </div>
-      <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
+      <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>${watch()}</div>`));
     if (CITY.poster) m.classList.add('painted'), m.setAttribute('style', Object.entries(CITY.poster).map(([k, v]) => `--${k}: ${v}`).join('; '));
     this.links = [...m.querySelectorAll('.signs a')];
     [...this.links, ...m.querySelectorAll('.change a')].forEach((a) => (a.onclick = (e) => {
@@ -143,6 +145,8 @@ export class Menu {
       e.preventDefault();
       this.page(b.dataset.page, b);
     };
+    this.streams = m.querySelectorAll('.tv'); // over the name, by the blue disc and at the foot: style.css shows one of them
+    for (const a of this.streams) a.onclick = () => hud.onUse?.('twitch menu');
     if (this.at('a.tow')) this.at('a.tow').onclick = () => hud.onFollow?.('load');
     this.was = was;
     this.progress(0);
@@ -261,6 +265,11 @@ export class Menu {
     this.at('.begin').after((this.held ??= el('p', 'held', 'Κάτι κρατάει τη φόρτωση. Αν δεν προχωρήσει, κλείστε VPN και ad blocker για αυτή τη σελίδα ή δοκιμάστε από άλλο δίκτυο, και ξαναφορτώστε την.')));
   }
 
+  /** On upright phones the way to the streams stands over the name of the game, if there is room between that and the top. Otherwise it is at the foot. */
+  high() {
+    this.e.classList.toggle('high', this.at('h1').getBoundingClientRect().top + this.e.scrollTop >= HIGH);
+  }
+
   // ---- what the server says
   /** The page that is open next to the picture of the street; a small screen has no room for both. */
   get shown() {
@@ -284,6 +293,7 @@ export class Menu {
     if (DEAF) this.at('.chrome').href = chrome();
     if (!this.need.classList.contains('no')) this.need.textContent = [fell && !paid && 'Το κινητό έκλεισε τη σελίδα πριν πληρώσετε. Αν ξαναδοκιμάσετε, ανοίγει κατευθείαν η σελίδα της Stripe.', { card: WORN, late: WORN, map: 'Ο χάρτης ανανεώθηκε.', update: 'Έχετε τη νέα έκδοση.', moved: MOVED, came: 'Ήρθαν όλα εδώ. Συνεχίζετε από εκεί που ήσασταν.' }[restarted], think && beforehand(!!paid || own)].filter(Boolean).join(' ');
     this.label();
+    this.high();
     this.letter(paid);
   }
   /** Somebody has opened the link in the letter with their code: the page for it, where one press brings the pass here. Not if it is here already. */
@@ -385,9 +395,11 @@ export class Menu {
   /** Who else is driving, as long as the menu is there. The server keeps it to itself while they are only one or two. */
   async others() {
     if (!document.hidden) {
-      const { n, cabs, now } = await fetch(CITY.id === FIRST ? 'live' : `live?city=${CITY.id}`).then((r) => r.json()).catch(() => ({ n: 0, cabs: [] })), f = this.at('.others');
+      const { n, cabs, now, streams } = await fetch(CITY.id === FIRST ? 'live' : `live?city=${CITY.id}`).then((r) => r.json()).catch(() => ({ n: 0, cabs: [] })), f = this.at('.others');
       if (now) this.hud.onTime?.(now);
       f.hidden = !n;
+      for (const a of this.streams) tell(a, +streams || 0, a.parentElement.matches('.foot'));
+      this.high();
       f.firstChild.textContent = `Παίζουν τώρα ${n} ταρίφες`;
       put(f.lastChild, cabs, CITY.small);
     }
