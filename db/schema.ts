@@ -21,6 +21,7 @@ export const sessions = pgTable('sessions', {
   startedAt: now('started_at'),
   seenAt: now('seen_at'),
   seconds: integer().notNull().default(0), // of actual play: the page in view and somebody driving
+  her: integer(), // of those, how many with a ταξιτζού at the wheel (src/game/driver.js). null: from before 29 Dec 2026, when nobody asked
   km: real().notNull().default(0),
   touch: boolean().notNull().default(false),
   quality: text(), // of the picture when the shift began, one of LEVELS in src/level.js

@@ -110,38 +110,58 @@ section > header ~ header { margin-top: 22px; padding-top: 16px; border-top: 1px
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* the drivers' wireless, on every page */
-.listen { position: fixed; z-index: 3; right: clamp(12px, 3vw, 32px); bottom: 16px; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 14px; padding: 9px 9px 9px 16px; border-radius: 4px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 0 0 1px #fff; }
-.listen::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8d8a82; }
-.listen[data-now=on]::before { background: #35b567; }
-.listen[data-now=theirs] { background: var(--cab); color: var(--ink); }
-.listen[data-now=theirs]::before { background: var(--bad); }
-.listen[data-now=mine] { background: var(--bad); }
-.listen[data-now=mine]::before { background: #fff; }
-.listen p { font-variant-numeric: tabular-nums; }
-.listen .lost { position: absolute; right: 0; bottom: calc(100% + 8px); width: max-content; max-width: 100%; padding: 8px 13px; border-left: 4px solid var(--cab); border-radius: 4px; background: var(--ink); color: #fff; box-shadow: 0 0 0 1px #fff; } /* somebody was taken off it: what the drivers read as well */
-.listen button { padding: 5px 11px; border: 1px solid currentColor; border-radius: 3px; background: none; cursor: pointer; }
-.listen .whom, .listen .whom:hover { padding: 0; border: 0; background: none; }
-.listen button:hover { background: rgb(128 128 128 / .3); }
-.listen button:disabled { opacity: .5; background: none; cursor: default; }
-.listen .hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.listen[data-now=mine] .hold { background: #fff; color: var(--bad); }
-.listen .ways { display: flex; gap: 2px; padding: 2px; border: 1px solid currentColor; border-radius: 3px; }
-.listen .ways button { min-width: 30px; padding: 3px 9px; border: 0; border-radius: 2px; font-weight: 700; } .listen .ways button[aria-pressed=true] { background: #fff; color: var(--ink); opacity: 1; }
-.listen .hold b { font-weight: 700; white-space: nowrap; }
-.listen .every[aria-pressed=true] { background: var(--cab); border-color: var(--cab); color: var(--ink); opacity: 1; } .listen[data-now=theirs] .every[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.listen .ways [data-shut] { opacity: .45; text-decoration: line-through; }
-.listen kbd { margin-right: 8px; padding: 0 6px; border-radius: 3px; background: rgb(128 128 128 / .4); font: inherit; }
-.listen select { width: auto; padding: 5px 8px; border: 1px solid currentColor; border-radius: 3px; background: none; font-size: inherit; font-weight: inherit; cursor: pointer; }
+.listen { --lit: #59d185; position: fixed; z-index: 3; right: clamp(12px, 3vw, 32px); bottom: 16px; max-width: calc(100vw - 24px); display: flex; align-items: stretch; gap: 0; padding: 12px; border-radius: 16px; background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 600; box-shadow: 0 0 0 1px #fff, 0 10px 30px rgb(27 26 23 / .28); }
+.listen button { border: 0; background: none; cursor: pointer; white-space: nowrap; } .listen button:disabled { cursor: default; }
+.listen :focus-visible { outline-color: #fff; }
+.listen svg { flex: none; width: 22px; height: 22px; }
+.listen h2 { font-size: 13px; font-weight: 600; color: #a6a298; }
+.listen .top { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+/* the display: who speaks. It lights up in yellow while a driver does */
+.listen .set { display: flex; gap: 8px; }
+.listen .power { display: grid; place-content: center; justify-items: center; gap: 3px; width: 66px; border-radius: 10px; background: #34312b; font-size: 12px; } .listen .power svg { fill: currentColor; } .listen .power:hover:enabled { background: #454138; }
+.listen[data-now=off] .power { background: var(--lit); color: var(--ink); }
+.listen .says { display: flex; align-items: center; gap: 12px; width: 216px; padding: 8px 14px; border-radius: 10px; background: #0c0b09; }
+.listen .says p { min-width: 0; line-height: 1.25; font-size: 15px; font-variant-numeric: tabular-nums; text-wrap: balance; } .listen .says small { display: block; font-size: 12.5px; opacity: .75; } .listen .says b { font-weight: 700; }
+.listen .says p:has(small) > b { font-size: 19px; }
+.listen .whom, .listen .whom:hover { padding: 0; font-weight: inherit; }
+.listen .waves { flex: none; display: flex; align-items: center; gap: 3px; height: 28px; color: var(--lit); } .listen .waves i { width: 4px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.15); }
+.listen[data-now=off] .waves { color: #6a675f; }
+.listen[data-now=theirs] .says { background: var(--cab); color: var(--ink); } .listen[data-now=theirs] .waves { color: var(--ink); }
+.listen[data-now=mine] .waves { color: #fff; }
+.listen:is([data-now=theirs], [data-now=mine]) .waves i { transform: scaleY(.6); animation: wave .7s ease-in-out infinite alternate; } .listen .waves i:nth-child(2) { animation-delay: -.45s !important; } .listen .waves i:nth-child(3) { animation-delay: -.2s !important; } .listen .waves i:nth-child(4) { animation-delay: -.6s !important; }
+@keyframes wave { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .listen .waves i { animation: none !important; } }
+/* somebody was taken off it: what the drivers read as well. Above the bar, so that nothing in it moves */
+.listen .lost { position: absolute; right: 0; bottom: calc(100% + 8px); width: max-content; max-width: 100%; padding: 10px 16px; border-left: 5px solid var(--cab); border-radius: 12px; background: var(--ink); color: #fff; font-size: 14px; line-height: 1.35; box-shadow: 0 0 0 1px #fff, 0 10px 30px rgb(27 26 23 / .28); }
+/* what they hear, and beside it whom they speak to */
+.listen :is(.hears, .speaks) { display: grid; gap: 8px; align-content: space-between; margin-left: 14px; padding-left: 14px; border-left: 1px solid rgb(255 255 255 / .16); }
+.listen select { flex: 1; width: auto; min-height: 30px; padding: 3px 8px; border: 0; border-radius: 8px; background: #34312b; font-size: inherit; font-weight: 700; cursor: pointer; }
 .listen option { background: #fff; color: var(--ink); }
-.listen button { white-space: nowrap; }
+.listen .ways { display: grid; grid-template-columns: repeat(3, 72px); gap: 4px; }
+.listen .ways button { display: grid; justify-items: center; align-content: center; min-height: 46px; padding: 3px 2px; border-radius: 8px; background: #34312b; line-height: 1.15; } .listen .ways b { font-size: 17px; font-weight: 800; } .listen .ways span { font-size: 12px; }
+.listen .ways button:hover:enabled:not([aria-pressed=true]) { background: #454138; }
+.listen .ways [data-shut] { background: none; box-shadow: inset 0 0 0 1px #45423a; color: #a6a298; }
+.listen .ways button[aria-pressed=true] { background: #fff; color: var(--ink); }
+.listen .either { display: flex; padding: 2px; border-radius: 8px; background: #34312b; } .listen .either button { flex: 1 1 auto; min-height: 26px; padding: 2px 9px; border-radius: 6px; color: #c9c5ba; }
+.listen .either button:hover:enabled:not([aria-pressed=true]) { color: #fff; } .listen .either button[aria-pressed=true] { background: #fff; color: var(--ink); } .listen .either .every[aria-pressed=true] { background: var(--cab); }
+.listen .hold { display: flex; align-items: center; justify-content: center; gap: 9px; width: 0; min-width: 100%; min-height: 46px; padding: 6px 14px; border-radius: 10px; background: #fff; color: var(--ink); font-size: 14.5px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.listen .hold > span { white-space: normal; line-height: 1.2; text-wrap: balance; } .listen .speaks { min-width: 484px; } /* as wide as its longest words, so that nothing moves when they change */
+.listen .hold svg { fill: none; stroke: var(--bad); stroke-width: 2; stroke-linecap: round; } .listen .hold svg rect { fill: var(--bad); }
+.listen .hold b { font-weight: 800; } .listen .hold[data-far] { background: var(--cab); }
+.listen kbd { padding: 1px 8px; border-radius: 5px; background: rgb(27 26 23 / .12); font: inherit; font-weight: 700; }
+/* on the air: nobody may miss it */
+.listen[data-now=mine] { background: var(--bad); } .listen[data-now=mine] .says { background: #7d120c; } .listen[data-now=mine] h2 { color: #fff; }
+.listen[data-now=mine] :is(.power, .either, select, .ways button:not([aria-pressed=true])) { background: rgb(0 0 0 / .22); } .listen[data-now=mine] .hold { background: #fff; color: var(--bad); }
+.listen[data-now=mine] :is(.ways [data-shut], .either button:not([aria-pressed=true])) { color: #f3cfcc; }
 @media (hover: none) { .listen kbd { display: none; } }
-@media (max-width: 1240px) { .listen { max-width: min(740px, calc(100vw - 24px)); flex-wrap: wrap; justify-content: flex-end; gap: 8px 12px; } .listen p { flex: 1 1 0; min-width: 200px; } .app:has(.listen) .page { padding-bottom: 130px; } }
+@media (max-width: 1440px) { .listen { flex-wrap: wrap; max-width: 640px; gap: 12px 0; } .listen .says { flex: 1; } .listen .set { flex: 1; } .listen .speaks { flex: 1 0 100%; min-width: 0; margin: 0; padding: 12px 0 0; border-left: 0; border-top: 1px solid rgb(255 255 255 / .16); } .app:has(.listen) .page { padding-bottom: 230px; } }
 @media (max-width: 560px) { /* the words above, so that the button does not move from under a thumb */
-  .listen { max-width: none; left: 12px; right: 12px; bottom: 12px; flex-wrap: wrap; gap: 8px 10px; padding: 9px; }
-  .listen:not(:has(p))::before { display: none; }
-  .listen p { flex: 1 0 calc(100% - 20px); }
-  .listen button { flex: 1 1 0; min-height: 48px; line-height: 1.2; white-space: normal; }
-  .listen select { min-height: 48px; } .listen button i { display: none; }
+  .listen { max-width: none; left: 12px; right: 12px; bottom: 12px; gap: 8px; padding: 8px; }
+  .listen .set { flex: 1 0 100%; } .listen .says { min-height: 56px; width: auto; padding: 6px 12px; }
+  .listen .hears { flex: 1 0 100%; display: flex; gap: 6px; margin: 0; padding: 0; border: 0; } .listen .hears .top { flex: 1; } .listen h2 { display: none; }
+  .listen select { width: 100%; height: 46px; padding: 3px 2px 3px 8px; font-size: 13px; } .listen .ways { flex: 0 0 60%; grid-template-columns: repeat(3, minmax(0, 1fr)); } .listen .hears:not(:has(select)) .ways { flex: 1; } .listen .hears:not(:has(select)) .top { display: none; }
+  .listen .speaks { padding-top: 8px; } .listen .speaks .top { gap: 6px; } .listen .either { flex: 1 1 0; } .listen .either button { flex: 1 1 0; min-height: 42px; padding: 2px 4px; font-size: 13px; line-height: 1.15; white-space: normal; }
+  .listen .hold { min-height: 52px; }
 }
 /* a player: whatever stands for them opens the panel at the side, which stays there from one page to the next (app/admin/(in)/player.tsx) */
 .whom { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

@@ -31,7 +31,7 @@ export const line = z.object({ who: z.enum(['d', 'p']), text: words(1200), promp
 const ride = { session: z.uuid(), ride: z.uuid() };
 
 export const Start = z.object({ touch: z.boolean(), quality: maybe(words(10)), hour: num(24), weather: words(10), loadMs: maybe(num(600_000).transform(Math.round)), visit: z.uuid().optional(), city, fresh: z.boolean().optional().catch(undefined), ...place }); // fresh: no passenger has paid them yet, as far as the browser knows. A page from before the tutorial says nothing
-export const Beat = z.object({ session: z.uuid(), seconds: num(120), km: num(10), frameMs: num(1000), thinned: z.partialRecord(z.enum(LEVELS), num(120)).optional().catch(undefined), log: Log.optional().catch(undefined), hear: z.boolean().optional().catch(undefined), ...place }); // hear: somebody is there for the answer
+export const Beat = z.object({ session: z.uuid(), seconds: num(120), her: num(120).optional().catch(undefined), km: num(10), frameMs: num(1000), thinned: z.partialRecord(z.enum(LEVELS), num(120)).optional().catch(undefined), log: Log.optional().catch(undefined), hear: z.boolean().optional().catch(undefined), ...place }); // her: of the seconds, those of a ταξιτζού. A page from before 29 Dec 2026 says nothing. hear: somebody is there for the answer
 export const Board = z.object({ ...ride, passenger: words(60), voice: words(20), tourist: z.boolean(), destination: words(120) });
 export const Ride = z.object({
   ...ride, outcome: z.enum(['paid', 'left']), seconds: num(20_000), km: num(200), talk: z.array(line).max(200),
@@ -61,6 +61,7 @@ export async function beat(player: string, b: z.infer<typeof Beat>) {
   await (await db()).update(sessions).set({
     seenAt: sql`now()`, x: b.x, z: b.z, km: sql`${sessions.km} + ${b.km}`, ...(b.frameMs && { frameMs: b.frameMs }),
     seconds: sql`least(${sessions.seconds} + ${Math.round(b.seconds)}, extract(epoch from now() - ${sessions.startedAt})::int + 5)`,
+    ...(b.her !== undefined && { her: sql`coalesce(${sessions.her}, 0) + ${Math.round(b.her)}` }),
     ...(less.length && { thinned: sql`${old} || jsonb_build_object(${sql.join(less.map(([level, secs]) => sql`${level}::text, coalesce((${sessions.thinned} ->> ${level}::text)::int, 0) + ${Math.round(secs)}::int`), sql`, `)})` }),
   }).where(and(eq(sessions.id, b.session), eq(sessions.playerId, player)));
 }

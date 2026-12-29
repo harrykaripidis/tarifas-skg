@@ -80,25 +80,39 @@ function Air({ city, cities, go, children }: { city: string; cities: Town[]; go:
   }, [note]);
   if (fell) return <div className="listen" data-now="off"><p role="alert">Ο ασύρματος δεν φόρτωσε</p><button type="button" onClick={() => location.reload()}>Φορτώστε ξανά τη σελίδα</button></div>;
   const { on, up, silent, opening, asking, channel, two, three, why, mine, all, wide, far, ears } = now || FIRST, name = cities.find((c) => c.id === city)!.name;
-  const where = `${all ? 'σε όλα τα κανάλια' : `στο ${channel}`}${cities.length > 1 ? `, ${wide ? 'όλες οι πόλεις' : name}` : ''}`, many = ears + far.reduce((n, f) => n + f.ears, 0);
-  const each = wide ? `: ${[`${name} ${ears}`, ...far.map((f) => `${f.name} ${f.deaf || (f.mine ? f.ears : '…')}`)].join(', ')}` : '';
-  const speak = asking && up, press = () => void set.current?.press(), release = () => void set.current?.release();
-  const says = !now ? 'Φορτώνει…' : mine ? (many ? `Σας ${many === 1 ? 'ακούει' : 'ακούν'} ${many} ${where}` : `Δεν σας ακούει κανείς ${where}`) + each : speak ? `Μιλήστε ${where}` : opening ? 'Ανοίγει το μικρόφωνο…' : note || (!on ? why : !up ? 'Συνδεόμαστε…' : silent ? 'Πατήστε οπουδήποτε για να ακούσετε' : typeof theirs === 'string' ? 'Μιλάει το κέντρο' : last ? <>{theirs ? 'Μιλάει' : 'Τελευταίο μίλησε'} το <Who licence={last} city={city}>ταξί {last}</Who></> : 'Τώρα δεν μιλάει κανείς');
-  const shut = (n: N) => (n === 2 && !two) || (n === 3 && !three);
+  const many = cities.length > 1, to = all ? 'σε όλα τα κανάλια' : `στο ${channel}`, town = many ? (wide ? 'όλες οι πόλεις' : name) : '', where = town ? `${to}, ${town}` : to;
+  const hearing = ears + far.reduce((n, f) => n + f.ears, 0), each = [`${name} ${ears}`, ...far.map((f) => `${f.name} ${f.deaf || (f.mine ? f.ears : '…')}`)].join(', ');
+  const speak = asking && up, busy = !now || asking || !!mine, press = () => void set.current?.press(), release = () => void set.current?.release();
+  // what the display says: a small line, and under it a large one
+  const [small, large]: [React.ReactNode, React.ReactNode] = !now ? ['', 'Φορτώνει…'] : mine ? [wide ? each : `Μιλάτε ${where}`, hearing ? `Σας ${hearing === 1 ? 'ακούει' : 'ακούν'} ${hearing}` : 'Δεν σας ακούει κανείς'] : speak ? [where, 'Μιλήστε'] : opening ? ['', 'Ανοίγει το μικρόφωνο…'] : note ? ['', note]
+    : !on ? why ? ['', why] : ['', 'Δεν ακούτε τώρα'] : !up ? ['', 'Συνδεόμαστε…'] : silent ? ['', 'Πατήστε οπουδήποτε για να ακούσετε'] : typeof theirs === 'string' ? ['Μιλάει', 'Το κέντρο'] : last ? [theirs ? 'Μιλάει τώρα' : 'Τελευταίο μίλησε', <Who key="who" licence={last} city={city}>Ταξί {last}</Who>] : ['', 'Δεν μιλάει κανείς'];
+  const shut = (n: N) => on && ((n === 2 && !two) || (n === 3 && !three));
   return (
     <div className="listen" data-now={mine || speak ? 'mine' : !on ? 'off' : theirs ? 'theirs' : 'on'}>
       {now?.lost && <p className="lost" role="status">{now.lost}</p>}
-      {says && <p role="status">{says}</p>}
-      {children(on)}
-      <span className="ways" role="group" aria-label="Κανάλι">{([1, 2, 3] as const).map((n) => <button key={n} type="button" aria-pressed={on && n === channel} data-shut={on && shut(n) ? '' : undefined} aria-label={`Κανάλι ${n}, ${CHANNEL[n]}`} title={on && shut(n) ? 'Κλειστό τώρα' : CHANNEL[n]} disabled={!now || asking || !!mine} onClick={() => set.current?.to(n)}>{n}</button>)}</span>
-      <button type="button" disabled={!now} onClick={() => set.current?.turn(!on)}>{on ? 'Σταματήστε' : <>Ακούστε<i> τον ασύρματο</i></>}</button>
-      {edits && <button type="button" className="every" aria-pressed={all} disabled={!now || asking || !!mine} title="Για ανακοινώσεις: την επόμενη φορά που θα μιλήσετε θα σας ακούσουν σε όλα τα κανάλια. Μετά γυρίζει μόνο του στο ένα." onClick={() => set.current?.every(!all)}>Όλα τα κανάλια</button>}
-      {edits && cities.length > 1 && <button type="button" className="every" aria-pressed={wide} disabled={!now || asking || !!mine} title="Για ανακοινώσεις: την επόμενη φορά που θα μιλήσετε θα σας ακούσουν σε όλες τις πόλεις. Μετά γυρίζει μόνο του στη μία." onClick={() => set.current?.widen(!wide)}>Όλες οι πόλεις</button>}
-      {edits && <button
-        type="button" className="hold" disabled={!now} aria-keyshortcuts="C" title={`Σας ακούν όσοι έχουν ανοιχτό τον ασύρματο ${where}. Στο παιχνίδι γράφει «Κέντρο».`}
-        onPointerDown={(e) => e.button || (e.currentTarget.setPointerCapture(e.pointerId), press())} onPointerUp={release} onPointerCancel={release} onContextMenu={(e) => e.preventDefault()}
-        onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && (e.preventDefault(), e.repeat || press())} onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && release()} onBlur={release}
-      ><kbd>C</kbd><span>Κρατήστε και μιλήστε <b>{where}</b></span></button>}
+      <div className="set">
+        <button type="button" className="power" disabled={!now} aria-label={on ? 'Σταματήστε να ακούτε τον ασύρματο' : 'Ακούστε τον ασύρματο'} onClick={() => set.current?.turn(!on)}><svg viewBox="0 0 24 24" aria-hidden="true">{on ? <rect x="6" y="6" width="12" height="12" rx="2" /> : <path d="M8 5.2v13.6L19 12z" />}</svg><span>{on ? 'Στοπ' : 'Ακούστε'}</span></button>
+        <div className="says"><span className="waves" aria-hidden="true"><i /><i /><i /><i /></span><p role="status">{small && <small>{small} </small>}<b>{large}</b></p></div>
+      </div>
+      <div className="hears" role="group" aria-label="Τι ακούτε">
+        <div className="top"><h2>{on ? 'Ακούτε' : 'Ακούστε'}</h2>{children(on)}</div>
+        <div className="ways" role="group" aria-label="Κανάλι">{([1, 2, 3] as const).map((n) => <button key={n} type="button" aria-pressed={on && n === channel} data-shut={shut(n) ? '' : undefined} aria-label={`Κανάλι ${n}, ${CHANNEL[n]}${shut(n) ? ', κλειστό τώρα' : ''}`} disabled={busy} onClick={() => set.current?.to(n)}><b>{n}</b><span>{shut(n) ? 'Κλειστό' : CHANNEL[n]}</span></button>)}</div>
+      </div>
+      {edits && <div className="speaks" role="group" aria-label="Σε ποιους μιλάτε">
+        <div className="top"><h2>Μιλάτε</h2>
+          <Either label="Σε ποια κανάλια" one={`Στο ${channel}`} every="Σε όλα τα κανάλια" is={all} off={busy} pick={(v) => set.current?.every(v)} />
+          {many && <Either label="Σε ποιες πόλεις" one={name} every="Όλες οι πόλεις" is={wide} off={busy} pick={(v) => set.current?.widen(v)} />}
+        </div>
+        <button
+          type="button" className="hold" data-far={all || wide ? '' : undefined} disabled={!now} aria-keyshortcuts="C" title={`Σας ακούν όσοι έχουν ανοιχτό τον ασύρματο ${where}. Στο παιχνίδι γράφει «Κέντρο».`}
+          onPointerDown={(e) => e.button || (e.currentTarget.setPointerCapture(e.pointerId), press())} onPointerUp={release} onPointerCancel={release} onContextMenu={(e) => e.preventDefault()}
+          onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && (e.preventDefault(), e.repeat || press())} onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && release()} onBlur={release}
+        ><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg><span>{mine || speak ? 'Αφήστε για να κλείσει' : <>Κρατήστε και μιλήστε <b>{where}</b></>}</span><kbd>C</kbd></button>
+      </div>}
     </div>
   );
+}
+/** Whom they speak to next time: the one that they hear, or for an announcement every one. After that it goes back to the one by itself. */
+function Either({ label, one, every, is, off, pick }: { label: string; one: string; every: string; is: boolean; off: boolean; pick: (every: boolean) => void }) {
+  return <div className="either" role="group" aria-label={label}>{[one, every].map((t, i) => <button key={i} type="button" className={i ? 'every' : undefined} aria-pressed={is === !!i} disabled={off} title={i ? 'Για ανακοινώσεις: ισχύει για μία φορά και μετά γυρίζει μόνο του' : undefined} onClick={() => is === !!i || pick(!!i)}>{t}</button>)}</div>;
 }

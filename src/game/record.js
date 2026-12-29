@@ -6,6 +6,7 @@ import { allowed, onAllow } from '../allow.js';
 import { killed, LEVEL, OPEN } from '../level.js';
 import { APP, arrived, came, friend } from '../ui/where.js';
 import { deeds } from './deeds.js';
+import { driver } from './driver.js';
 import { uuid } from '../uuid.js';
 
 const send = async (what, data) => {
@@ -62,7 +63,7 @@ export class Record {
   constructor(stats) {
     this.stats = stats;
     this.ready = new Promise((ok) => (this.go = ok));
-    this.secs = this.km = this.at = 0;
+    this.secs = this.her = this.km = this.at = 0; // her: of these seconds, those with a ταξιτζού at the wheel
     this.thinned = {}; // of these seconds, those on a lower level of detail than the shift began with
     this.input = performance.now(); // when somebody last touched anything
     this.visit = before?.visit ?? uuid(); // this one time that the page is open, with all its pages if they choose other graphics
@@ -231,6 +232,7 @@ export class Record {
     const now = performance.now();
     if (!this.there) return;
     this.secs += dt;
+    if (driver.woman) this.her += dt;
     if (this.level) this.thinned[this.level] = (this.thinned[this.level] || 0) + dt;
     this.km += metres / 1000;
     if (dt > 0.05) this.slow++;
@@ -247,9 +249,9 @@ export class Record {
     const log = this.pack();
     if (!this.session) return void (log && this.pass('log', log, last)); // somebody who never got to play
     if (last && this.secs < 1 && !log) return;
-    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: allowed() ? this.stats.ms : 0, ...(allowed() && this.level && { thinned: this.thinned }), ...this.place, log, ...(!last && { hear: true }) };
+    const data = { session: this.session, seconds: this.secs, her: this.her, km: this.km, frameMs: allowed() ? this.stats.ms : 0, ...(allowed() && this.level && { thinned: this.thinned }), ...this.place, log, ...(!last && { hear: true }) };
     this.total += this.secs;
-    this.secs = this.km = 0;
+    this.secs = this.her = this.km = 0;
     this.thinned = {};
     this.pass('beat', data, last, (r) => (r.friends && this.onFriends?.(r.friends), r.gift && this.onGift?.()));
   }
