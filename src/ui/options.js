@@ -11,6 +11,7 @@ import { here } from '../game/room.js';
 import { cap, el, keyList } from './bits.js';
 import { driving } from './driving.js';
 import { keysPage, keysView } from './hotkeys.js';
+import { padKeysPage } from './padkeys.js';
 import { knob } from './knob.js';
 import { plainOne, ticket } from './pay.js';
 import { DOES, TOUCH } from './touch.js';
@@ -103,7 +104,7 @@ export class Options {
       cab: { name: 'Ταξί και οδηγός', says: 'Ταχύτητες, τσιγάρο, ποιος οδηγεί', parts: (tell) => {
         const [shift, by] = gears(hud, tell), { pad } = hud;
         shift.tell = () => by.tell();
-        return [who(hud), shift, ...made([smoking], tell), ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', keys)] : [])];
+        return [who(hud), shift, ...made([smoking], tell), ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), leads('Πλήκτρα χειριστηρίου', (b) => this.padkeys(sheets, b, pad, street)), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', keys)] : [])];
       } },
     };
   }
@@ -187,6 +188,12 @@ export class Options {
     const e = wheel(sheets, from, pad, (is) => this.hud.onWheel?.(is));
     if (street) e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';
     e.tabIndex = -1, (e.style.outline = 'none'), e.focus({ preventScroll: true }); // as in game/shop.js: the space bar is not for «Πίσω»
+  }
+  /** Which button of a standard controller (Xbox, DualShock, DualSense...) does what. */
+  padkeys(sheets, from, pad, street) {
+    const e = padKeysPage(sheets, from, pad);
+    if (street) e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';
+    e.tabIndex = -1, (e.style.outline = 'none'), e.focus({ preventScroll: true });
   }
   /** What each key of the keyboard does, and where one changes them. */
   keys(sheets, from, street) {

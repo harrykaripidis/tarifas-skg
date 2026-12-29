@@ -381,6 +381,19 @@ body:not(.touch) .thumbs { display: none; }
 .hotkeys .home { margin-top: 18px; }
 .hotkeys .small { margin-top: 10px; font-size: 13px; line-height: 1.5; font-weight: 500; opacity: .75; }
 @media (max-height: 520px) { .hotkeys .keyrow { min-height: 38px; } }
+/* the buttons of a controller, where one changes them (padkeys.js) */
+.padkeys .says { min-height: 1.42em; margin-bottom: 10px; color: var(--cab); font-weight: 800; }
+.padkeys .pad-device { margin: 0 0 9px; font-size: 13.5px; line-height: 1.4; font-weight: 600; opacity: .82; }
+.padkeys .keyrow { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; min-height: 46px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer; }
+.padkeys .keyrow + .keyrow { border-top: 1px solid rgba(243,238,224,.16); }
+.padkeys .keyrow .keyset { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; max-width: 40%; }
+.padkeys .keyrow .keyset kbd { margin: 0; }
+.padkeys .keyrow[aria-pressed=true] { color: var(--cab); }
+.padkeys .keyrow[aria-pressed=true] kbd { border-color: var(--cab); background: var(--cab); color: var(--ink); }
+@media (hover: hover) { .padkeys .keyrow:hover { color: var(--cab); } }
+.padkeys .home { margin-top: 18px; }
+.padkeys .small { margin-top: 10px; font-size: 13px; line-height: 1.5; font-weight: 500; opacity: .75; }
+@media (max-height: 520px) { .padkeys .keyrow { min-height: 38px; } }
 
 .options .tickets { max-width: 430px; margin-top: 24px; }
 .sheet .home { margin-top: 26px; min-height: 32px; font-size: 16px; }

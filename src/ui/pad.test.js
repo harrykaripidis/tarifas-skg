@@ -307,3 +307,33 @@ test('the clutch: known on a G29, shown to us on others, and without one there i
   assert.deepEqual(got, [1]), pad.step(2000), assert.deepEqual([at(0), at(1)], [0, 1]);
   pad.forget(), connected = [], pad.step(), assert.equal(pad.clutch, null);
 });
+test('standard controllers: buttons are remapped with the connected make printed, and the capture press does nothing else', () => {
+  const p = hands(0, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), pad = start(p);
+  p.put({ a: 1 }), pad.step(), p.put({}), pad.step();
+  assert.deepEqual([pad.describe().make, pad.describe().standard, pad.labels().x, pad.labels().a], ['DualSense', true, '□', '✕']);
+  const got = [];
+  pad.remap('x', (r) => got.push(r));
+  pad.step(); // watch from the next press on
+  p.put({ lt: 1 }), pad.step();
+  assert.equal(got.length, 0, 'a trigger is not a button to assign');
+  p.put({ lt: 1, a: 1 }), pad.step();
+  assert.deepEqual([got.length, got[0].action, got[0].physical, got[0].swapped, got[0].old], [1, 'x', 'a', 'a', 'x']);
+  assert.deepEqual([pad.labels().x, pad.labels().a], ['✕', '□']);
+  p.put({}), pad.step();
+  p.put({ a: 1 }), assert.deepEqual(pad.step(), ['keydown KeyH'], 'A now blows the horn on a DualSense');
+  p.put({}), pad.step();
+  p.put({ x: 1 }), assert.deepEqual(pad.step(), ['keydown Digit1'], 'and X answers instead');
+  p.put({}), pad.step();
+  pad.resetButtons();
+  p.put({ a: 1 }), assert.deepEqual(pad.step(), ['keydown Digit1'], 'reset gives the standard buttons back');
+  p.put({}), pad.step();
+  assert.deepEqual([pad.labels().x, pad.labels().a], ['□', '✕']);
+});
+test('a button remap also carries the talk and handbrake spare buttons in manual gears', () => {
+  const p = hands(), pad = byHand(p);
+  pad.remap('lb', () => {}), pad.step(), p.put({ x: 1 }), pad.step();
+  p.put({}), pad.step();
+  p.put({ a: 1 }), assert.deepEqual(pad.step(), ['keydown KeyH'], 'with LB taken as the gear, A gets the action that was on LB (horn after swapping LB with X)');
+  p.put({}), pad.step();
+  pad.resetButtons();
+});
