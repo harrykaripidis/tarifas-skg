@@ -1,7 +1,7 @@
 // The first page: a poster over the street outside. What stands on it depends on who comes: for the first time, with a shift to go on with, or with a pass.
 import { CITY } from '#here';
 import { LOOK } from '#look';
-import { FIRST, SIGNS, cameFrom, depart, onwards, passed, way } from '../cities/signs.js';
+import { FIRST, SIGNS, cameFrom, depart, onwards, passed, way, where } from '../cities/signs.js';
 import { lasts } from '../game/lasts.js';
 import { label as keyLabel } from '../game/hotkeys.js';
 import { fell, restarted } from '../level.js';
@@ -80,6 +80,12 @@ function signs() {
   return `<nav class="signs" aria-label="Άλλη πόλη">${open.map(({ id, km }) => `<a href="${esc(cityHref(SIGNS[id].path))}" data-city="${id}"><b>${SIGNS[id].sign}</b> <i lang="en">${SIGNS[id].latin}</i> <em>${km}</em><svg viewBox="-29 -44 58 88"><path d="M-14 14 14-14M-8-14H14V8"/></svg></a>`).join('')}</nav>`;
 }
 
+/** The same in words, right under the start button: the road sign alone was taken for scenery, also by those who looked for the other city (29 Dec 2026). */
+function change() {
+  const open = onwards(CITY.id, document.documentElement.dataset.cities);
+  return open.length ? `<p class="change">Είστε ${where(CITY.id)}. ${open.map(({ id }) => `<a href="${esc(cityHref(SIGNS[id].path))}" data-city="${id}">Αλλαγή σε ${SIGNS[id].is}</a>`).join(' ')}</p>` : '';
+}
+
 const READ = 1000; // milliseconds in which nobody has read why there is no microphone
 export class Menu {
   /** hud: what the game has given it to call, onAllow and the others. was: the shift to go back to, or null. start(again). */
@@ -100,6 +106,7 @@ export class Menu {
         ${was ? old(was) : ''}
         ${DEAF ? `<a class="chrome with-talk" href="${esc(chrome())}">Άνοιγμα στον Chrome</a>` : ''}
         <div class="begin"><div class="road">${this.trip ? '<span class="via"></span>' : hud.follows ? TOW : ''}${CAB}</div><button class="start"></button>${was ? '<button class="other" disabled></button>' : ''}${signs()}</div>
+        ${change()}
         <button class="dumb" hidden>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
@@ -110,10 +117,10 @@ export class Menu {
       <div class="city"><figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure></div>`));
     if (CITY.poster) m.classList.add('painted'), m.setAttribute('style', Object.entries(CITY.poster).map(([k, v]) => `--${k}: ${v}`).join('; '));
     this.links = [...m.querySelectorAll('.signs a')];
-    this.links.forEach((a) => (a.onclick = (e) => {
+    [...this.links, ...m.querySelectorAll('.change a')].forEach((a) => (a.onclick = (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       depart(CITY.id, a.dataset.city);
-      a.classList.add('past'); // one drives under it, until the other page is there
+      if (this.links.includes(a)) a.classList.add('past'); // one drives under it, until the other page is there
       hud.onUse?.('to ' + a.dataset.city);
     }));
     hud.root.append(m);

@@ -71,9 +71,16 @@ test('where only those with a pass drive for now, the page says so and not a pla
   assert.match(door.now.innerHTML, /2,90\u00a0€/); // and the way to one
   door.back.onclick();
   door.waiting({ place: 3, of: 7 }, undefined, sale, false); // open for everybody
-  assert.deepEqual([door.sign.textContent, door.head.textContent], [3, 'Είστε στη θέση 3 της ουράς.']);
+  assert.deepEqual([door.sign.textContent, door.head.textContent], [3, 'Είστε στη θέση 3 της ουράς στην Αθήνα.']);
   door.back.onclick();
   assert.deepEqual(led, ['athens', '']); // where they can drive now, and from a queue only back to the menu
+});
+test('in the queue one can change the city, whether there is room in the other one or not', () => {
+  const door = new Door(part()), says = (to) => (door.waiting({ place: 3 }, undefined, undefined, false, undefined, to), [door.towns.hidden, door.towns.textContent]);
+  assert.deepEqual(says({ id: 'thessaloniki', free: 9 }), [false, 'Θεσσαλονίκη: οδηγείτε τώρα, χωρίς ουρά']);
+  assert.deepEqual(says({ id: 'thessaloniki', queue: 79 }), [false, 'Αλλαγή σε Θεσσαλονίκη: 79 στην ουρά']);
+  assert.deepEqual(says({ id: 'athens', kept: true }), [false, 'Αθήνα: κρατάμε τη θέση σας']);
+  assert.deepEqual(says(null), [true, '']);
 });
 test('what is new in the game stands first in the queue, and nothing in it is HTML', () => {
   const door = new Door(part()), news = { id: 'a', title: 'Σε 5 λεπτά <κλείνουμε>' };

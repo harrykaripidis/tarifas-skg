@@ -1,14 +1,14 @@
 // The garages in the streets: when one is asked in.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Garages } from './garages.js';
+import { Garages, LATER } from './garages.js';
 import { plan } from './stations.js';
 
 const ROW = [100, 50, 0, 10, 4, 1];
 function game({ ride = null } = {}) {
-  const is = { asks: [], went: 0 }, spot = plan(ROW).at(0, -2);
+  const is = { asks: [], said: [], went: 0 }, spot = plan(ROW).at(0, -2);
   const answers = { now: null, ask: (q) => ((answers.now = q), is.asks.push(q), q), drop: (q) => answers.now === q && (answers.now = null) };
-  const g = { car: { x: spot[0], z: spot[1], v: 0 }, fares: { ride, state: 'free', answers }, hud: { full: false } };
+  const g = { car: { x: spot[0], z: spot[1], v: 0 }, fares: { ride, state: 'free', answers }, hud: { full: false, toast: (t) => is.said.push(t) } };
   return Object.assign(is, { g, all: new Garages(g, [ROW], () => is.went++) });
 }
 
@@ -31,7 +31,11 @@ test('a yes opens it, and whoever drives on is no longer asked', () => {
   assert.equal(on.g.fares.answers.now, null);
 });
 test('nobody is asked with a passenger in the back', () => {
-  const { all, asks } = game({ ride: {} });
-  all.update(5, true);
-  assert.equal(asks.length, 0);
+  const { all, asks, said, g } = game({ ride: {} });
+  all.update(2, true);
+  assert.deepEqual(said, [], 'it may be a red light');
+  for (let i = 0; i < 5; i++) all.update(2, true);
+  assert.deepEqual([asks.length, said], [0, [LATER]], 'and once in a ride it says why');
+  g.fares.ride = {}, g.fares.state = 'paying', all.update(5, true);
+  assert.equal(said.length, 1);
 });

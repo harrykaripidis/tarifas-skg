@@ -59,15 +59,15 @@ export class Licence {
     depart(CITY.id, to), this.g.hud.onUse?.('to ' + to);
     location.href = SIGNS[to].path;
   }
-  /** There is room in another city, or none any more. */
+  /** There is room in another city, or only a queue as well, or no other city any more. */
   room(to) {
-    if (to) this.g.record.note('other city', { to: to.id, place: this.last.place, ...(to.kept ? { kept: true } : { free: to.free }) });
+    if (to?.free || to?.kept) this.g.record.note('other city', { to: to.id, place: this.last.place, ...(to.kept ? { kept: true } : { free: to.free }) });
     if (this.state === 'wait' && !this.door.chosen) this.door.town(to);
   }
   /** Out of the queue and to where there is room, at the wheel without another press. We do not say that we leave: so our place is kept. */
   hop(to) {
     if (!to) return;
-    this.g.record.note('other city', { to: to.id, place: this.last.place, went: true });
+    this.g.record.note('other city', { to: to.id, place: this.last.place, went: true, ...(to.queue !== undefined && { queue: to.queue }) });
     hold(to.kept ? null : CITY.id);
     goOn();
     this.travel(to.id);

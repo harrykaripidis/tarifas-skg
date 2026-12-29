@@ -1,10 +1,9 @@
 // The page «Φίλοι» of the menu: who has asked to be friends, which friends drive now and as which taxi, and, at the wheel, whom they can ask. All of it comes from our server (lib/mates.ts), which never says who somebody is.
 // Whoever asks is not told of a no. So the page never says that a request has been refused or waits: only that they will see it here if the other one accepts.
-import { SIGNS } from '../cities/signs.js';
+import { where } from '../cities/signs.js';
 import { el, esc } from './bits.js';
 
 const EVERY = 10_000; // milliseconds between two looks, for as long as the page is open
-const where = (city) => { const { is } = SIGNS[city] || SIGNS.athens; return `στη${/^[ΑΕΗΙΟΥΩΚΠΤΞΨ]/.test(is) ? 'ν' : ''} ${is}`; };
 const day = (at) => new Date(at).toLocaleDateString('el-GR', { day: 'numeric', month: 'long', timeZone: 'Europe/Athens' });
 /** How long ago, in words. */
 export const ago = (ms) => { const m = Math.round(ms / 60e3), h = Math.round(m / 60), d = Math.round(h / 24); return m < 2 ? 'μόλις τώρα' : m < 60 ? `πριν ${m} λεπτά` : h < 2 ? 'πριν μία ώρα' : h < 24 ? `πριν ${h} ώρες` : d < 2 ? 'χθες' : `πριν ${d} μέρες`; };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hold, place, roomiest } from './towns.js';
+import { hold, place, roomiest, shortest } from './towns.js';
 
 test('the city with the most room, and none that is nearly full', () => {
   assert.deepEqual(roomiest({ athens: 0, thessaloniki: 14 }, 'athens'), { id: 'thessaloniki', free: 14 });
@@ -9,6 +9,16 @@ test('the city with the most room, and none that is nearly full', () => {
   assert.equal(roomiest({ athens: 30 }, 'athens'), null, 'the one they are in is none');
   assert.equal(roomiest({ atlantis: 30 }, 'athens'), null, 'one that this page does not know');
   assert.equal(roomiest(null, 'athens'), null, 'nobody answered');
+});
+
+test('with no room anywhere, the other city and how many wait there', () => {
+  const said = { athens: 0, thessaloniki: 0, queue: { athens: 318, thessaloniki: 79 } };
+  assert.deepEqual(shortest(said, 'athens'), { id: 'thessaloniki', queue: 79 });
+  assert.deepEqual(shortest(said, 'thessaloniki'), { id: 'athens', queue: 318 }, 'also when it is the longer one: whoever wants that city wants to know');
+  assert.equal(shortest({ athens: 0, queue: { athens: 318 } }, 'athens'), null, 'there is no other one, or it does not answer');
+  assert.equal(shortest({ athens: 0, thessaloniki: 0 }, 'athens'), null, 'a server from before');
+  assert.equal(shortest(null, 'athens'), null);
+  assert.equal(roomiest(said, 'athens'), null, 'the queues are no city with room');
 });
 
 test('a place in the queue of another city is there for ten minutes', () => {

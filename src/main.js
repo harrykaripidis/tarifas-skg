@@ -56,7 +56,7 @@ import { buy } from './ui/pay.js';
 import { Clock } from './game/clock.js';
 import * as hotkeys from './game/hotkeys.js';
 import { HINT } from './game/coffee.js';
-import { Garages } from './game/garages.js';
+import { Garages, WAY } from './game/garages.js';
 import { Petrol } from './game/petrol.js';
 import { Licence } from './game/licence.js';
 import { CABS } from './game/wire.js';
@@ -795,6 +795,7 @@ addEventListener('keydown', (e) => {
   if (act === 'window') toggleWindow();
   if (act === 'smoke') light();
   if (act === 'coffee') sip();
+  if (/^(Digit|Numpad)4$/.test(e.code)) hud.toast(WAY, 6);
   if (act === 'moutza') moutza?.ask(); // one for each finger
   if (act === 'gps') pressGps();
   if (act === 'indicatorLeft' || act === 'indicatorRight') flash.press(act === 'indicatorLeft' ? -1 : 1, keys.has('indicatorLeft') && keys.has('indicatorRight')), flash.side === BOTH && record.use('hazard');

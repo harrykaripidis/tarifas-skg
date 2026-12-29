@@ -1,7 +1,7 @@
 // The black screen between the menu and the street: who else is out there, the place in the queue, and why somebody was put out.
 import { called } from '../game/driver.js';
 import { CITY } from '#here';
-import { FIRST, SIGNS } from '../cities/signs.js';
+import { FIRST, SIGNS, where } from '../cities/signs.js';
 import { esc } from './bits.js';
 import { put } from './cabs.js';
 import { codeForm } from './code.js';
@@ -80,9 +80,10 @@ export class Door {
   air(extra) {
     if (this.e.dataset.look === 'waiting') this.second(extra?.button, extra?.live, extra?.on);
   }
-  /** to: another city with room for them, { id }, or where a place in the queue is kept for them, { id, kept }. The button stays the same one, or a press would be lost. */
+  /** to: another city with room for them, { id }, or with a queue of its own, { id, queue: how many wait }, or where a place in the queue is kept for them, { id, kept }. The button stays the same one, or a press would be lost. */
   town(to) {
-    const text = to ? `${SIGNS[to.id].is}: ${to.kept ? 'κρατάμε τη θέση σας' : 'οδηγείτε τώρα, χωρίς ουρά'}` : '';
+    let text = to ? `${SIGNS[to.id].is}: ${to.kept ? 'κρατάμε τη θέση σας' : 'οδηγείτε τώρα, χωρίς ουρά'}` : '';
+    if (to?.queue !== undefined) text = `Αλλαγή σε ${SIGNS[to.id].is}: ${to.queue ? `${to.queue} στην ουρά` : 'σχεδόν χωρίς ουρά'}`;
     this.towns.hidden = !to;
     if (this.towns.textContent !== text) this.towns.textContent = text;
   }
@@ -146,7 +147,7 @@ export class Door {
       back: `Οδηγήστε στην ${SIGNS[FIRST].is}`, to: FIRST, // the menu behind has nothing for them that is not here as well
     });
     else this.show('waiting', {
-      sign: place, head: place === 1 ? `Είστε ${called('ο επόμενος', 'η επόμενη')} στην ουρά.` : `Είστε στη θέση ${place} της ουράς.`,
+      sign: place, head: place === 1 ? `Είστε ${called('ο επόμενος', 'η επόμενη')} στην ουρά ${where(CITY.id)}.` : `Είστε στη θέση ${place} της ουράς ${where(CITY.id)}.`,
       says: held ? [told, 'Η πόλη δεν χωράει άλλο ταξί αυτή τη στιγμή. Μπαίνετε μόλις βγει ένα.']
         : [told, `${eta ? `<b>Μάλλον ${span(eta)}.</b> ` : ''}Όταν έρθει η σειρά σας κορνάρουμε, ακόμη κι αν είστε σε άλλη καρτέλα.`, ...(pick ? [] : [sale && `<b>Με πάσο μπαίνετε πάντα χωρίς ουρά</b>${sale.plain ? ' και μιλάτε με τους πελάτες' : ''}. <a href="/oroi" target="_blank">Όροι</a>`, friends, sale?.wrong && `<b>${sale.wrong}</b>`])],
       back: 'Βγαίνω από την ουρά',

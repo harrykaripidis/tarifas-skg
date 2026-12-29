@@ -1,4 +1,4 @@
-// Room in another city, for whoever waits in the queue of this one (the owner's word of 26 Dec 2026: «offer subtly in the queue»). One quiet line under what a pass costs (ui/door.js),
+// Another city, and whether there is room in it, for whoever waits in the queue of this one (the owner's word of 26 Dec 2026: «offer subtly in the queue»). One quiet line under what a pass costs (ui/door.js),
 // and one press. The city server keeps the place in this queue meanwhile, as for a phone that sleeps, so nobody loses anything if the last seat there is gone by the time they arrive.
 import { CITY } from '#here';
 import { isCity } from '../cities/signs.js';
@@ -12,6 +12,11 @@ const STORE = 'tarifas-place'; // in which city they had one, and when they left
 export function roomiest(free, here = CITY.id) {
   const [best] = Object.entries(free || {}).filter(([id, n]) => id !== here && isCity(id) && n >= ENOUGH).sort((a, b) => b[1] - a[1]);
   return best ? { id: best[0], free: best[1] } : null;
+}
+/** With no room anywhere: { id, queue }, the other city in which the fewest wait, or null. Whoever came to the wrong city sees here that there is another one, and which queue is the shorter. */
+export function shortest(free, here = CITY.id) {
+  const [best] = Object.entries(free?.queue || {}).filter(([id]) => id !== here && isCity(id)).sort((a, b) => a[1] - b[1]);
+  return best ? { id: best[0], queue: best[1] } : null;
 }
 /** The place that somebody still has in another queue: { id, kept }, or null. */
 export function place(now = Date.now(), here = CITY.id) {
@@ -41,14 +46,18 @@ export class Towns {
     if (this.watching) return;
     this.watching = true;
     while (this.waiting()) {
-      if (!document.hidden) this.say(place() || roomiest(await fetch('/live/free').then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+      if (!document.hidden) await this.look();
       await new Promise((ok) => setTimeout(ok, EVERY));
     }
     this.watching = false;
     this.say(null);
   }
+  async look() {
+    const kept = place(), free = kept ? null : await fetch('/live/free').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    this.say(kept || roomiest(free) || shortest(free));
+  }
   say(to) {
-    const same = to?.id === this.to?.id && to?.kept === this.to?.kept;
+    const same = to?.id === this.to?.id && to?.kept === this.to?.kept && to?.queue === this.to?.queue;
     this.to = to;
     if (!same) this.on(to);
   }

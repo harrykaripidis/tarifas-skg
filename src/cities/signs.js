@@ -6,6 +6,8 @@ export const SIGNS = {
   patra: { sign: 'ΠΑΤΡΑ', latin: 'PATRA', is: 'Πάτρα', path: '/patra', short: 'gpa' }, // the airport at Άραξος
 };
 export const FIRST = 'athens'; // the one at the address of the game itself
+/** «στην Αθήνα», «στη Θεσσαλονίκη». */
+export const where = (city) => { const { is } = SIGNS[city] || SIGNS.athens; return `στη${/^[ΑΕΗΙΟΥΩΚΠΤΞΨ]/.test(is) ? 'ν' : ''} ${is}`; };
 export const isCity = (id) => Object.hasOwn(SIGNS, id);
 /** Where the city server of one listens: at which path, and at which port where everybody is at home on one machine. */
 export const doorOf = (id = FIRST) => ({ path: id === FIRST ? '/city' : `/city/${id}`, port: 5181 + 10 * Object.keys(SIGNS).indexOf(id) });

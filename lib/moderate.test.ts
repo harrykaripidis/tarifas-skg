@@ -35,7 +35,7 @@ function radio({ jev = true, now = Date.now, report, held, two, free }: { jev?: 
     now, told: (id, s, channel) => void (where.push(channel), 'swap' in s ? warned.push([id, s.next / 60]) : 'young' in s ? kind.push([id, s.who, s.secs > 70 * 365 * 86400]) : 'extreme' in s ? barred.push([id, s.who, s.secs > 70 * 365 * 86400]) : told.push([id, s.secs / 60, s.next / 60, s.pack ? 'pack' : s.press ? 'press' : s.kind])), alarm: (what) => void alarms.push(what), thank: (id) => void thanks.push(id), report, held, two, roomy: (id) => void roomy.push(id), free, company: (ids) => void companies.push(ids),
     ears: {
       async words(file, _, how) { const w = how ? (again ?? was.get(file)!) : next; if (!how) was.set(file, next); if (w instanceof Error) throw w; return w; },
-      async doubt(text, ask) { if (!jev) throw new Error('Jev 500'); const n = text.includes('worst') ? 0.95 : /bad|odd|mild/.test(text) ? 0.3 : text.includes('rude') ? 0.2 : 0.02; return { doubt: { attack: n, hate: text.includes('those people') ? 0.35 : 0, filth: 0, contact: 0 }, role: ask ? (text.includes('rain') ? 0.9 : text.includes('so-so') ? 0.45 : 0.2) : null }; },
+      async doubt(text, ask) { if (!jev) throw new Error('Jev 500'); const n = text.includes('worst') ? 0.95 : /bad|odd|mild/.test(text) ? 0.3 : text.includes('rude') ? 0.2 : 0.02; return { doubt: { attack: n, hate: text.includes('those people') ? 0.35 : 0, filth: text.includes('naughty') ? 0.28 : 0, contact: 0 }, role: ask ? (text.includes('rain') ? 0.9 : text.includes('so-so') ? 0.45 : 0.2) : null }; },
       async referee(said, before, youth) {
         claude.push({ text: said.text, before: before.map((b) => `${b.licence} ${b.text}`) });
         if (youth && said.text.includes('hint')) return { verdict: 'filth', why: 'Μίλησε σεξουαλικά σε ανήλικο.' };
@@ -341,6 +341,11 @@ test('a line that looks down on some people is not thanked, also if it is no str
   const heard: string[] = [], r = radio({ report: (_, text) => (heard.push(text), text.includes('check')) }), t = Date.now() - 20e3;
   await r.say(A, 7, t, 'rain, those people'), await r.say(A, 7, t + 1e3, 'a check, those people'), await r.say(A, 7, t + 2e3, 'rain');
   assert.deepEqual([r.told, r.thanks, heard, (await transcript()).talks.map((l) => l.thanks)], [[], [A], ['rain'], ['sent', null, null]]);
+});
+test('obscene talk is not thanked for sounding like a cabbie, but news of the street in it count', async () => {
+  const heard: string[] = [], r = radio({ report: (_, text) => (heard.push(text), text.includes('check')) }), t = Date.now() - 20e3;
+  await r.say(A, 7, t, 'naughty rain'), await r.say(A, 7, t + 1e3, 'a naughty check');
+  assert.deepEqual([r.told, r.thanks, heard, (await transcript()).talks.map((l) => l.thanks)], [[], [], ['naughty rain', 'a naughty check'], ['told', null]]);
 });
 test('who has got a star for news of the street gets no other thanks for it, nor in the minutes after', async () => {
   const heard: string[] = [], r = radio({ report: (_, text) => (heard.push(text), text.includes('check')) }), t = Date.now() - 20e3, came = async () => (await transcript()).talks.map((l) => l.thanks);
