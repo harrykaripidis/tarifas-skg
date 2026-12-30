@@ -101,9 +101,9 @@ export class Licence {
     this.struck = now;
     this.line.say({ t: 'bump', licence: by.licence, way: way.map((w) => +w.toFixed(2)), force: +force.toFixed(1), seen: Math.round(this.g.clock.frame - by.lag) });
   }
-  bumped({ licence, way, force, share, why }) {
+  bumped({ licence, way, force, share, why, last, apart }) {
     const { others, car } = this.g, now = performance.now();
-    if (Number.isFinite(share)) this.g.fares.blamed({ licence, force, share, why }); // a city from before does not say whose fault it was
+    if (Number.isFinite(share)) this.g.fares.blamed({ licence, force, share, why, last, apart }); // a city from before does not say whose fault it was
     if (!this.started || others.all.get(licence)?.ghost !== false || now - (this.felt.get(licence) || -1e9) < 500) return; // we drive through each other, or have felt this one already
     this.felt.set(licence, now);
     car.bumped(way, force);
@@ -210,7 +210,7 @@ export class Licence {
       if (g.traffic.shared) trams()?.told(m.trams, m.now / 1000); // as long as the cars are our own, so are the trams
       return g.clock.heard(m.now), g.others.hear(m), door.cabs(m.cabs);
     }
-    if (m.t === 'set') return (this.ears = m.ears ?? this.ears), (this.only = m.listen), (this.channel = m.inside ? 4 : m.third ?? m.channel ?? (m.room ? 1 : undefined)), (this.third = !!m.third), (this.there = m.channel && this.channel === 1 ? m.there ?? this.there : 0), (this.elders = this.third && this.channel !== 3 ? m.elders ?? this.elders : 0), this.more(m.radio || 0), this.extra?.band(this.channel, this.third, !!m.channel, m.room), this.extra?.rooms(!!m.rooms, m.wrong), this.extra?.show(), m.marks !== undefined && this.extra?.mark(m.marks, m.ranks), m.thanks && this.extra?.thanks(), m.swap && this.extra?.swap(m.swap), m.told && this.extra?.told(m.told), m.cut && this.extra?.cut(m.cut), m.cuts && this.extra?.cuts(m.cuts), m.roomy && this.extra?.roomy(m.roomy); // in here, not as word of its own: a page from before would take that for somebody who speaks
+    if (m.t === 'set') return (this.ears = m.ears ?? this.ears), (this.only = m.listen), (this.channel = m.inside ? 4 : m.third ?? m.channel ?? (m.room ? 1 : undefined)), (this.third = !!m.third), (this.there = m.channel && this.channel === 1 ? m.there ?? this.there : 0), (this.elders = this.third && this.channel !== 3 ? m.elders ?? this.elders : 0), this.more(m.radio || 0), this.extra?.band(this.channel, this.third, !!m.channel, m.room), this.extra?.rooms(!!m.rooms, m.wrong), this.extra?.show(), m.marks !== undefined && this.extra?.mark(m.marks, m.ranks), m.thanks && this.extra?.thanks(), m.swap && this.extra?.swap(m.swap), m.told && this.extra?.told(m.told), m.cut && this.extra?.cut(m.cut), m.cuts && this.extra?.cuts(m.cuts), m.roomy && this.extra?.roomy(m.roomy), m.apart && g.others.part(m.apart); // in here, not as word of its own: a page from before would take that for somebody who speaks
     if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.paying && this.line.say({ t: 'pay', on: true }), this.extra?.again();
     if (m.t === 'down') return this.down();
     if (m.t === 'warn') return g.hud.warn(m.secs);
@@ -240,7 +240,8 @@ export class Licence {
       else this.kept(m.why);
       this.state = 'out';
       g.fares.talk.check(null);
-      return door.out(m.why === 'refund' && this.g.fares.talk.can.paid?.free ? 'code' : m.why, m.until, m.kept);
+      if (m.why === 'old') void g.newer?.look(); // its page says more, and has the button
+      return door.out(m.why === 'refund' && this.g.fares.talk.can.paid?.free ? 'code' : m.why, m.until, m.kept, m.next);
     }
     if (m.t === 'map') return this.streets(m.streets);
     if (m.t === 'tail') return g.street.wheels.hear(m);

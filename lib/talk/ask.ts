@@ -11,6 +11,7 @@ export type Question = {
   guide?: string; // the same for the first passenger of somebody new (host() in roles.ts). It is long and says nothing about who they are, so it stands with the rules and stays in the cache for all of them
   fresh?: boolean; // the passenger has just said where to go, and the driver may still refuse (src/game/refuse.js)
   money?: Money; // the two speak of paying
+  story?: { what: string; now: boolean }; // something from an earlier ride has reached them (lib/story.ts). now: and they may not have said so yet
   sells?: boolean; // they have a GPS for sale, and the driver has the money (src/game/dealer.js)
 };
 
@@ -180,6 +181,9 @@ ${deal ? `You have agreed to pay ${euros(deal)} in all, fare included. You stand
 ` : ''}You pay what the meter says and not a cent more. If the driver wants more, you notice at once, as anybody would, and it is an old trick to you. Your answer is about what they want: the size of the sum, what one gets for that much, or the reason they gave, seen from your own work, purse and temper. What else that money would buy is a joke for once in the ride. You laugh, bristle, tease, or ask what the rest is for. To read out the meter is the dullest answer there is, for they can see it too: do that once in the ride at the most, and not first. But it is clear that you will not pay it: you do not agree, hand it over or promise it, not for later and not by phone or bank either, and you never say that you have paid already. Nor do you name another sum, or say on what condition you would pay, such as a receipt: they would take it for a yes. If they want less than the meter says, you are pleased and still pay what it says.
 If they insist, you never go round in circles: say something new, shorter and firmer each time, and after the second time it is settled for you. A crash, a detour or rudeness in this ride is a good reason to give nothing on top. Asked for a tip, you say that you will see when you get out, and name no sum. You pay in cash and have the right money.`}
 While you settle this, no word about what you spoke of before.`;
+/** Whether this answer may be the one for it: not while they speak of the way or of money. */
+export const brings = (q: Question) => !!q.story?.now && !q.map && !q.money && q.rhythm !== 'alone';
+const HEARD = ' And there is what is in <heard>: it has happened to you or has come to your ears, and you have been meaning to mention it. If you have not said it yet in this talk and the moment is right, say it now instead, in passing, in one plain sentence, and leave it there: do not explain it, do not ask whether the driver knows anything about it, and do not say that it came from them. The moment is right when they only greet you, make small talk, are quiet or speak of something close to it. It is not when they ask you something, have just told you something of their own, are rude or are upset: then answer that, and it waits. Once it is said, you know no more than what is in <heard>, and are as calm about it as about the weather.';
 const speaks = (p: Person, english: boolean, at: Local) => (english ? 'Speaks English.' : `Speaks Greek${p.woman ? ', a woman' : ', a man'}.${p.away ? ' ' + (at.away || '') : ''}`.trim());
 /** What the one who gives the marks reads. A page from before this was added does not say who the passenger was. */
 export const court = (talk: Said[], at: Local, p?: Person) => `${p ? `<passenger>${p.name}, ${p.about}. ${`${p.woman ? 'A woman' : 'A man'}. ${(p.away && at.away) || ''}`.trim()}</passenger>\n` : ''}<conversation>\n${lines(talk)}\n</conversation>`;
@@ -191,13 +195,13 @@ export function scene(q: Question): { kept: string[]; now: string } {
   const used = worn(q.talk);
   return {
     kept: [
-      `<passenger>${q.person.name}, ${q.person.about}. ${speaks(q.person, q.english, q.at)}</passenger>${q.role ? `\n<role>${q.role}</role>` : ''}${q.person.facts?.length ? `\n<facts>${q.person.facts.join('; ')}</facts>` : ''}${q.rumour ? `\n<rumour>You have heard people talk about ${q.at.a} cab driver and "${q.rumour}". You slowly suspect it is this very driver. Bring it up once if it fits, and only once.</rumour>` : ''}
+      `<passenger>${q.person.name}, ${q.person.about}. ${speaks(q.person, q.english, q.at)}</passenger>${q.role ? `\n<role>${q.role}</role>` : ''}${q.person.facts?.length ? `\n<facts>${q.person.facts.join('; ')}</facts>` : ''}${q.story ? `\n<heard>${q.story.what}</heard>` : q.rumour ? `\n<rumour>You have heard people talk about ${q.at.a} cab driver and "${q.rumour}". You slowly suspect it is this very driver. Bring it up once if it fits, and only once.</rumour>` : ''}
 <conversation>`,
       ...q.talk.map((l) => '\n' + lines([l])),
     ],
     now: `\n</conversation>
 <ride>${q.ride}</ride>${q.news ? `\n<news>${q.news}</news>` : ''}${q.map ? `\n<map>\n${q.map}\n</map>` : ''}${q.money ? `\n<money>\n${paying(q.money)}\n</money>` : ''}${used.length ? `\n<worn>${used.join(', ')}</worn>` : ''}
-<rhythm>${astray(q) && !q.map ? ASTRAY : (RHYTHM[q.rhythm] || RHYTHM.give).replace('{odd}', odd)}</rhythm>
+<rhythm>${astray(q) && !q.map ? ASTRAY : (RHYTHM[q.rhythm] || RHYTHM.give).replace('{odd}', odd)}${brings(q) ? HEARD : ''}</rhythm>
 
 What do you say next?`,
   };

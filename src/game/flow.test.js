@@ -1021,6 +1021,34 @@ test('a motorcycle does not wait at the lights where those from another street c
   assert.ok(most < 0.5, `it moved ${most.toFixed(1)} m to the side`);
 });
 
+test('a motorcycle goes back into its lane beside a car that waits in another street', () => {
+  // behind the junction before Syntagma: it had swung aside, the car at the end of the small street beside it waited for the lane to clear, and it waited for that car (30 December)
+  const flow = new Flow(nav, 0), find = (x, z, h) => { const e = nav.nearest(x, z, 8, (e) => e.main && e.one && e.pts[0][0] < x === h > 0).e; return flow.lane(e, 1, 0); };
+  const small = find(105, -70, 1), wide = find(105, -73.5, -1);
+  const put = (L, s, kind, side) => { const c = flow.make(L, s, { kind, think: 0 }); flow.plan(c), (c.side = side), flow.pose(c, true), flow.add(c); return c; };
+  const car = put(small, 18.8, 0, -0.1), rider = put(wide, 2.8, MOTO, 0.37), from = rider.x;
+  flow.mayEnter = (c) => c !== car; // it is not let in
+  for (let k = 0; k < 60; k++) (flow.time += 0.1), flow.step(0.1, [{ x: 140, z: -20, h: 0, has: 0, want: 0 }], 0);
+  assert.ok(from - rider.x > 8, `it went ${(from - rider.x).toFixed(1)} m, ${rider.why}`);
+});
+
+test('nobody drives into a car that goes another way through the same junction', () => {
+  // three streets that meet: one parts from another there, and one comes into it
+  const N = [[0, 0], [1000, 0], [2000, 0], [400, 900], [1600, 900]], street = (a, b) => [a, b, 1, 0, 1, 40, 50, 1, 1, [...N[a], ...N[b]], 15, 0, 0];
+  const town = new Nav().read({ names: [['', '']], boundary: [], nodes: N, edges: [street(0, 1), street(1, 2), street(3, 1), street(1, 4)] });
+  const [west, east, inward, outward] = town.edges;
+  for (const [name, mine, theirs] of [['parts', [west, east], [west, outward]], ['comes in', [west, east], [inward, east]]]) {
+    const flow = new Flow(town, 0), way = ([a, b]) => { const A = flow.lane(a, 1, 0), B = flow.lane(b, 1, 0), T = flow.turn(A, B); return [A, T, B]; };
+    const put = (R, i, s) => { const c = flow.make(R[i], s, { kind: 0, think: 0 }); return (c.route = R), (c.i = i), (c.s = s), flow.pose(c, true), flow.add(c), c; };
+    const T = way(theirs)[1], stands = put(way(theirs), 1, name === 'parts' ? T.len * 0.3 : T.len * 0.8), comes = put(way(mine), 0, 60);
+    flow.mayEnter = () => true; // it has been let in already
+    comes.v = 10;
+    let met = 0;
+    for (let k = 0; k < 120; k++) (stands.v = 0), (stands.halt = 0), (stands.i = 1), (stands.s = name === 'parts' ? T.len * 0.3 : T.len * 0.8), flow.pose(stands, true), (flow.time += 0.1), flow.step(0.1, [{ x: 100, z: 30, h: 0, has: 0, want: 0 }], 0), (met += touch(stands, comes));
+    assert.ok(comes.x > 80 && !met, `${name}: at ${comes.x.toFixed(1)}, ${met} times in the same place, ${comes.why}`);
+  }
+});
+
 test('no car starts behind a corner that a driver is about to pass', () => {
   // one house on the right of a street that runs along x: from x = 40 on one sees into the street behind it
   const walls = { between(ax, az, bx, bz) { for (let k = 1; k < 100; k++) { const x = ax + ((bx - ax) * k) / 100, z = az + ((bz - az) * k) / 100; if (x > 0 && x < 40 && z > 10 && z < 90) return true; } return false; } };

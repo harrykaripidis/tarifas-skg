@@ -6,11 +6,11 @@ import { lull } from './follow.js';
 import { Line } from './line.js';
 import { Nudge } from './nudge.js';
 import { STANDS } from './stands.js';
-import { BASE, RULES } from './wire.js';
+import { AIR, BASE, RULES } from './wire.js';
 import { actionOf, capturing, label as keyLabel } from './hotkeys.js';
 import { cap } from '../ui/bits.js';
 
-const STORE = 'tarifas-air-2'; // { since, on, rules }: what they chose, which time that it was switched on this was about, and which rules they have agreed to: RULES in wire.js. With another number everybody is asked again
+const STORE = AIR;
 const OWN = 'tarifas-third'; // they have been told that the third channel is theirs. It moves with what they have (saved.js)
 const FOR = { 1: 'δουλειά', 2: 'κουβέντα', 3: 'έμπειρους ταρίφες' }; // what each channel is for
 const HUSHED = 'tarifas-hushed'; // { since, of }: whom of the others this page does not hear, for as long as it is open. The city forgets it a minute after we have left

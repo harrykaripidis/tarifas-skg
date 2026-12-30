@@ -6,6 +6,7 @@ import { CUTS, HASTY, KEEP, SOON, SPAN, WORST } from '@/lib/moderate';
 import { MOST } from '@/lib/moves';
 import { priced } from '@/lib/passes';
 import { OFTEN, sells } from '@/lib/pay';
+import { STEPS, SPAN as WITHIN } from '@/lib/rams';
 import { shop as prices } from '@/lib/prices';
 import { settled } from '@/lib/settings';
 import { CHILD } from '@/lib/shield';
@@ -22,7 +23,7 @@ const price = (cents: number) => (cents / 100).toLocaleString('el', { minimumFra
 export default async function Page() {
   await connection(); // the keys may have come after the last build
   const shop = sells() || key('SELLER'); // Stripe wants to read about the pass before it lets anybody pay
-  const { fine, radio, moderate, guard, tape, friends, refundDays } = await settled().catch(() => ({ fine: false, radio: 0, moderate: false, guard: 'off', tape: false, friends: 'on', refundDays: 0 })); // while an admin has it closed there is not a word about it
+  const { fine, radio, moderate, guard, tape, friends, ramming, refundDays } = await settled().catch(() => ({ fine: false, radio: 0, moderate: false, guard: 'off', tape: false, friends: 'on', ramming: 'off', refundDays: 0 })); // while an admin has it closed there is not a word about it
   const mail = <a href={CONTACT} target="_blank" rel="noopener noreferrer">GitHub</a>;
   const { plain, dear } = priced((await prices()).now), MORE = price(dear.cents), PRICES = plain.map((p) => price(p.cents)).join(' ή ');
   return (
@@ -43,10 +44,12 @@ export default async function Page() {
       <ul>
         <li>Να επιτίθεστε σε άλλους παίκτες, να τους απειλείτε ή να διαδίδετε μίσος.</li>
         {!!radio && <li>Να ζητάτε ή να δίνετε στοιχεία επικοινωνίας στον ασύρματο.</li>}
+        {ramming !== 'off' && <li>Να πέφτετε επίτηδες πάνω σε άλλα ταξί.</li>}
         <li>Να χρησιμοποιείτε το παιχνίδι για κάτι παράνομο.</li>
         <li>Να παρακάμπτετε την ουρά, τα όρια ή έναν αποκλεισμό, ή να φορτώνετε επίτηδες τον διακομιστή.</li>
       </ul>
       <p>Όποιος τα κάνει μπορεί να μείνει χωρίς ασύρματο ή να αποκλειστεί από την πόλη, για λίγο ή για πάντα, και με πάσο. Αν νομίζετε ότι έγινε λάθος, γράψτε στο {mail}. Εκεί καταγγέλλετε και ό,τι παράνομο δείτε ή ακούσετε: πείτε μας πότε έγινε και τον αριθμό του ταξί. Το εξετάζουμε και σας απαντάμε.</p>
+      {ramming === 'on' && <p>Όποιος φταίει ξανά και ξανά για συγκρούσεις με άλλους παίκτες παίρνει προειδοποίηση, και αν συνεχίσει μένει αυτόματα χωρίς ταξί: για {STEPS[0].is}, τη δεύτερη φορά μέσα σε {WITHIN} μέρες για {STEPS[1].is} και κάθε επόμενη για {STEPS[2].is}.</p>}
       <h2>Όσα λέτε</h2>
       <p>Όσα λέτε είναι δικά σας. Μας επιτρέπετε να τα χρησιμοποιούμε για να λειτουργεί και να βελτιώνεται το παιχνίδι, και να δημοσιεύουμε ατάκες ανώνυμα. Αν δείτε δική σας και δεν τη θέλετε, γράψτε μας και την κατεβάζουμε.</p>
       {!!radio && moderate && <>

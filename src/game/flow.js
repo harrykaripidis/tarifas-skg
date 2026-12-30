@@ -236,6 +236,7 @@ export class Flow {
     this.many = MANY;
     this.boxes = new Map(); // node -> cars allowed into the junction
     this.touched = [];
+    this.bends = new Array(nav.nodes.length).fill(null); // of every junction the ways through it that somebody is on
     this.onHonk = null;
     this.people = null; // { walkers }: those who are `on` a crossing
     this.cells = new Squares(CELL); // which cars are in which square of the city
@@ -1859,9 +1860,15 @@ export class Flow {
   step(tick, drivers, wet) {
     const { cars, guests } = this, beat = ++this.beat;
     // who is on which piece, tails included
-    for (const p of this.touched) p.cars.length = p.on.length = 0;
+    for (const p of this.touched) (p.cars.length = p.on.length = 0), p.lane || (this.bends[p.node].length = 0);
     this.touched.length = 0;
-    const put = (p, c, s) => (p.cars.length || this.touched.push(p), p.cars.push(c), p.on.push(s));
+    const put = (p, c, s) => {
+      if (!p.cars.length) {
+        this.touched.push(p);
+        if (!p.lane) (this.bends[p.node] ??= []).push(p);
+      }
+      p.cars.push(c), p.on.push(s);
+    };
     for (const all of [cars, guests]) for (const c of all) {
       put(c.route[c.i], c, c.s);
       for (let i = c.i - 1, s = c.s; i >= 0 && s < c.len / 2 + 0.5; i--) (s += c.route[i].len), put(c.route[i], c, s);
@@ -1981,6 +1988,18 @@ export class Flow {
         }
         if (lead) gapTo = best - half - lead.len / 2;
       }
+      // and in a junction whoever is ahead on another way through it that has just parted from ours, or comes into the same lane: they drove into each other there (30 Dec 2026)
+      const ways = Q.lane ? null : this.bends[Q.node];
+      if (ways) for (let w = 0; w < ways.length; w++) {
+        const R = ways[w], parts = R.from === Q.from;
+        if (R === Q || (!parts && R.to !== Q.to)) continue;
+        for (let q = 0; q < R.cars.length; q++) {
+          const o = R.cars[q], at = parts ? R.on[q] : Q.len - R.len + R.on[q], d = run + at;
+          if (o === c || o.halt || d > reach + half || d < 0 || (d === 0 && o.n > c.n)) continue;
+          const p = Q.at(clamp(at, 0, Q.len), (this.p5 ??= [0, 0, 0, 0]));
+          if (Math.abs((o.z - p[1]) * p[2] - (o.x - p[0]) * p[3] - c.side) < c.hw + o.hw) follow(Math.max(d - half - o.len / 2, 0.05), o.v, 1.3, 'turns', behind(d - half - o.len / 2, o.v, o.a));
+        }
+      }
       if (Q.lane) {
         const left = run + Q.len;
         // where a slip road comes in over this lane whoever is nearer to the junction goes first, and the next one behind them, from whichever of the two
@@ -2086,6 +2105,8 @@ export class Flow {
     // half way into the next lane: mind whoever is still in front in this one
     if (c.pass === null && Math.abs(c.side) > 0.3) for (const o of this.around(c.x, c.z)) if (o !== c && o !== lead && Math.abs(o.x - c.x) < 18 + half && Math.abs(o.z - c.z) < 18 + half) {
       if (after(o) || nobody(o)) continue;
+      const Q = o.route[o.i];
+      if (moto && c.slip === null && P.lane && Q.lane && Q.e !== P.e && stands(o)) continue; // that one waits at the end of another street, and those in the middle of this lane get past it as well: it waited for the lane to clear, the motorcycle for it, and all of Βασιλίσσης Σοφίας for the two of them (30 Dec 2026)
       const b = this.blockage(c, o, o.len, 16, -0.1);
       if (b && b.gap > -half) follow(Math.max(b.gap, 0.05), b.v, 1.2, 'beside');
     }

@@ -16,6 +16,7 @@ import { GANGS, type Gangs, SORTED, type Sorted, aimed, ganging, gangs, sorts, s
 import { naturally } from './natural';
 import { type Used, type Who, bill as billed } from './prices';
 import { DOUBTS, EXTREME, GRIM, IDLE, INSULTS, JUDGED, PACKED, PRESSES, ROLE, RULING, SONGS, SWAPS, YOUNG, appeal, asked, chatting, company, extreme, game, grim, idle, insults, numbered, often, pack, presses, sieve, swaps, talked, young, type Air, type Heard, type Judged, type Ruling } from './referee';
+import { type Cast, type Read, TOLD, type Told, reads, teller } from './teller';
 import { CAREFUL, RATE, SPEAKS, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
@@ -85,8 +86,8 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     return JSON.parse(r.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as T;
   };
   /** Answers in JSON: the large one. Its rules stay in the cache for an hour, as the passengers' do. That costs more at first, and less from two questions in two hours on. */
-  const large = async <T>(f: Form): Promise<T> => {
-    const { ask, format } = form(f, '1h'), r = await (await client()).beta.messages.create({ ...ask, ...ONCE, output_config: { effort: 'low', format } });
+  const large = async <T>(f: Form, effort: 'low' | 'medium' = 'low'): Promise<T> => {
+    const { ask, format } = form(f, '1h'), r = await (await client()).beta.messages.create({ ...ask, ...ONCE, output_config: { effort, format } });
     bill(r.usage, 'claude', f.what);
     return read(r, f.what);
   };
@@ -192,6 +193,8 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       for (const k of ['absurd', 'real', 'taxi', 'funny'] as const) m[k] = Math.min(10, Math.max(0, m[k]));
       return m;
     },
+    /** The storyteller reads the last rides of one driver, and says what later passengers may bring up (lib/story.ts). */
+    tell: (city: string, cast: Cast[], notebook: string, rides: Read[]) => large<Told>({ rules: teller(city, cast), content: reads(notebook, rides), schema: TOLD, what: 'story' }, 'medium'),
     /** What somebody said on the wireless. wav: all of it. terms: what they probably say, not more than 100, or each costs as much as 20 seconds. Nothing, if there was only noise. */
     async words(wav: Uint8Array<ArrayBuffer>, secs: number, { terms = often(there()), model = 'scribe_v3' }: { terms?: string[]; model?: string } = {}): Promise<string> {
       const f = new FormData();

@@ -5,6 +5,7 @@ import { arrow, far } from './turn.js';
 import { Graphics } from './graphics.js';
 import { LOUD, knob } from './knob.js';
 import { Menu } from './menu.js';
+import { newer } from './newer.js';
 import { Options } from './options.js';
 import { TOUCH, hold } from './touch.js';
 import { SYSTEM, leave } from './where.js';
@@ -295,15 +296,26 @@ export class Hud {
   }
   /** Whose advert the car radio plays, for as long as it does: one line that opens their page. what: { name, link }, or nothing. */
   advert(what) {
-    const a = this.kb.children[2];
+    this.spot = what || null;
+    this.whose();
+  }
+  /** The passenger in the back is an advert: whose, in the same line for all of the ride, except while the radio has one. what: { name, link, small: small print }, or nothing. then: they have opened the link. */
+  sponsor(what, then) {
+    this.rider = what && { ...what, then };
+    this.whose();
+  }
+  whose() {
+    const a = this.kb.children[2], { spot, rider } = this, what = spot || rider;
     a.hidden = !what;
     if (!what) return this.lines();
-    const site = brief(what.link);
-    a.href = what.link;
-    a.innerHTML = `<kbd>${keyLabel('visit', { primary: true })}</kbd>${LOUD}${site === what.name ? '' : `<b>${esc(what.name)}</b>`}<span>${esc(site)}</span>`;
-    a.setAttribute('aria-label', `Διαφήμιση: ${what.name}. Ανοίγει το ${site} σε νέα καρτέλα`);
+    const site = what.link && brief(what.link), name = what.name && site !== what.name ? `<b>${esc(what.name)}</b>` : '', key = site ? `<kbd>${keyLabel('visit', { primary: true })}</kbd>` : '', url = site ? `<span>${esc(site)}</span>` : '';
+    a.classList.toggle('rider', !spot);
+    site ? (a.href = what.link) : a.removeAttribute('href');
+    a.innerHTML = spot ? `${key}${LOUD}${name}${url}` : `${key}<i><em>Διαφήμιση</em>${name}${url}${what.small ? `<small>${esc(what.small)}</small>` : ''}</i>`;
+    a.setAttribute('aria-label', `Διαφήμιση: ${what.name}.${site ? ` Ανοίγει το ${site} σε νέα καρτέλα.` : ''}${what.small ? ` ${what.small}` : ''}`);
     this.lines();
-    this.opens(a, () => this.onVisit?.());
+    if (site) this.opens(a, spot ? () => this.onVisit?.() : what.then);
+    else a.onclick = a.onpointerup = null;
   }
   /** Our Instagram, after a long drive: a line like that, and the same key. on: whether it stands there. */
   follow() {}
@@ -319,6 +331,11 @@ export class Hud {
     a.removeAttribute('href');
     a.onclick = () => this.onUpdate?.();
     a.onpointerup = (e) => e.isPrimary || this.onUpdate?.(); // see opens
+  }
+  /** There is a newer version of our own app (game/newer.js), over the first page or over the street. Null: it goes. */
+  newer(what) {
+    this.nw?.shut();
+    this.nw = what && newer(this, what, { open: () => this.onNewer?.('open'), later: () => this.onNewer?.('later') });
   }
   /** How much room these lines take: on a phone a message stands below them (style.css). */
   lines() {
@@ -359,7 +376,7 @@ export class Hud {
     const row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`;
     const { story } = r, x = (n) => '×' + n.toFixed(1).replace('.', ',');
     this.rc.innerHTML = `<span class="shut"><button aria-label="Κλείσιμο">×</button></span><section><h2>ΑΠΟΔΕΙΞΗ</h2><p>${esc(r.to)}</p><hr>
-      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${r.proper ? row('Ούτε πεζοδρόμιο ούτε ανάποδα', euro(r.proper)) : ''}${r.extra ? row('Παζάρι', euro(r.extra)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.bumps ? row('Τρακαρίσματα', '−' + euro(r.bumps)) : ''}${r.half ? row('Οι οδηγίες', '−' + euro(r.half)) : ''}${r.swap ? row(SWAP.what, '−' + euro(r.swap)) : ''}
+      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare - (r.rig || 0)))}${r.rig ? row('Πειραγμένο ταξίμετρο', euro(r.rig)) : ''}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${r.proper ? row('Ούτε πεζοδρόμιο ούτε ανάποδα', euro(r.proper)) : ''}${r.extra ? row('Παζάρι', euro(r.extra)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.bumps ? row('Τρακαρίσματα', '−' + euro(r.bumps)) : ''}${r.half ? row('Οι οδηγίες', '−' + euro(r.half)) : ''}${r.swap ? row(SWAP.what, '−' + euro(r.swap)) : ''}
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (r.proper || 0) + (r.extra || 0) + (story?.sum || 0) - r.cut - (r.bumps || 0) - r.half - (r.swap || 0))}</span></div>${r.swap ? SWAP.seen.map(([a, b]) => row(a, b)).join('') : ''}
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '<span>★</span>' : ''}</p></section><section>
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}

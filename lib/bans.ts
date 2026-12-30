@@ -52,7 +52,7 @@ const strangers = (ids: ReturnType<typeof sql.param>) => sql`(select count(*) fr
 export const close = async (player: string, those: SQL, on?: Pick<Db, 'execute'>) => (await rows(sql`select 1 from addresses a join addresses b on b.ip = a.ip where b.player_id = ${player} and a.player_id <> b.player_id and a.player_id in (${those}) and ${CROWD}::int > ${strangers(ids([player]))} limit 1`, on)).length > 0;
 /** The addresses that let nobody new into the city, because somebody who is kept out was there in the last 30 days, and until when each of them does. */
 export async function shut(now = Date.now()): Promise<Map<string, number>> {
-  const { banned: list } = await settled(), out = still(list, now), who = ids(out);
+  const { banned, parked } = await settled(), list = Object.fromEntries([...new Set([...Object.keys(banned), ...Object.keys(parked)])].map((id) => [id, Math.max(banned[id] || 0, parked[id] || 0)])), out = still(list, now), who = ids(out); // also of whoever has no cab for ten minutes (lib/rams.ts): in another browser they would be back at once
   if (!out.length) return new Map();
   const l = await rows<{ ip: string; id: string; last: number }>(sql`
     select a.ip, a.player_id as id, (extract(epoch from a.last_at) * 1000)::float8 as last from addresses a

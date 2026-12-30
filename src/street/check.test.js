@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const nothing = () => null;
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {} }, document: { createElement: () => ({ getContext: nothing }) }, window: globalThis });
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
-const { Police } = await import('./check.js'), { SAY } = await import('../game/check.js');
+const { Police } = await import('./check.js'), { SAY } = await import('../game/check.js'), { bought } = await import('../game/bought.js');
 
 /** A street from west to east with a line at 0, and a cab 30 m before it. money: in its pocket, luck: what every die shows. */
 function street({ money = 50, luck = 0.9, ride = null, smoker = {}, talk = {}, at = 0 } = {}) {
@@ -39,6 +39,16 @@ test('what it is for is true: a cigarette, or somebody in the back', () => {
   const smokes = street({ luck: UNLUCKY, smoker: { on: true } }), cigar = street({ luck: UNLUCKY, smoker: { on: true, cigar: true } }), two = street({ luck: UNLUCKY, ride: { p: { voice: 'anna' } } }), rare = street({ luck: UNLUCKY, ride: { p: { voice: 'anna', guest: 'frappes' } } });
   for (const s of [smokes, cigar, two, rare]) s.drive(8, 9, -1), s.drive(0, 12);
   assert.deepEqual([smokes, cigar, two, rare].map((s) => s.which().at(-1)), ['smoke', 'fined', 'belt', 'fined']);
+});
+test('a meter that shows too much is seen now and then, costs more than anything else, and is seen by nobody who drives through', (t) => {
+  t.after(() => bought.has.delete('meter'));
+  bought.has.add('meter');
+  const seen = street({ luck: 0.39 }), missed = street({ luck: 0.41 }), poor = street({ luck: 0.39, money: 17.3 }), broke = street({ luck: 0.39, money: 1.5 }), ran = street({ luck: 0.39 });
+  for (const s of [seen, missed, poor, broke]) s.drive(8, 9, -1), s.drive(0, 12);
+  assert.deepEqual([seen, missed, broke].map((s) => [s.g.fares.money, s.which().at(-1), s.toasts, s.notes[0][1].fine, s.notes[0][1].meter]), [
+    [30, 'meter', ['Πρόστιμο για το ταξίμετρο: −20 €'], 20, true], [50, 'zero', [], undefined, undefined], [1.5, 'broke', [], undefined, undefined]]);
+  assert.equal(poor.notes[0][1].fine, 8, 'never more than half of what they have');
+  ran.drive(9, 9), assert.deepEqual([ran.g.fares.money, ran.which().at(-1), ran.notes[0][1].meter], [40, 'gone', undefined]);
 });
 test('whoever drives through is shouted at, and pays for certain', () => {
   const s = street();
