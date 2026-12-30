@@ -166,6 +166,21 @@ test('what stands before the houses comes up to the kerb of the map at most, and
   assert.deepEqual(ashore([], 5, 12, 0.5, front(7)), [5, 12]);
 });
 
+test('the wall of a yard ends where the street begins, with an end of its own, and what is high or at the foot of a wall stays', () => {
+  const b = { y: 0, seed: 1, rings: [] };
+  pose(b, { name: 'x', at: [0, 0], levels: 1, gf: 4, fh: 3, storeys: {}, ring: [[20, 0, 0], [20, 10, 1], [0, 10, 0], [0, 0, 0]], frames: { S: { wall: 1 } } }, 0, 0);
+  const wall = [[3, -0.5], [3.4, -0.5], [3.4, 1.4], [3, 1.4], [3, -0.5]];
+  const made = (more, asphalt) => { const q = []; build({ quad: (...a) => (q.push(a.slice(0, 5)), { bend() {} }), box: (c, r, n, w) => q.push([c, w]) }, {}, { ...b, portrait: { frames: b.portrait.frames, ...more } }, asphalt); return q; };
+  const street = (x, z) => x > 12 && z > 12, sweeps = [{ path: [['S', 0], ['S']], col: 0, profile: wall }];
+  const all = made({ sweeps }), cut = made({ sweeps }, street), far = (l) => Math.max(...l.flatMap((q) => q.slice(0, 4).map((p) => p[0])));
+  assert.equal(cut.length, all.length); // as many sides and ends as before
+  assert.ok(far(all) > 19.9 && far(cut) <= 12.001 && far(cut) > 11.9, `${far(all)}, ${far(cut)}`);
+  assert.ok(far(made({ rails: [['S', 0, 20, 0, 1, 3, 'bars', 0]] }, street)) <= 12.001);
+  assert.ok(far(made({ rails: [['S', 0, 20, 0, 1, 0.3, 'bars', 0]] }, () => true)) > 19.9, 'at the foot of the wall');
+  assert.ok(far(made({ rails: [['S', 0, 20, 4, 1, 3, 'bars', 0]] }, () => true)) > 19.9, 'a balcony');
+  assert.equal(made({ boxes: [['S', 1, 2, -0.5, 4, 2.8, 3, 0]] }, () => true).length, 1, 'a pillar');
+  assert.equal(made({ boxes: [['S', 1, 2, -0.5, 1, 2.8, 3, 0]] }, () => true).length, 0, 'a table');
+});
 test('the street comes with the houses that it had before if the file of a corner does not come, or never ends', async () => {
   const a = { PORTRAITS: { '1_1': { 7: { name: 'a', at: [0, 0] } } } }, corners = { a: [['1_1'], async () => a], silent: [['1_1'], () => new Promise(() => {})], broken: [['1_1'], async () => { throw new Error('404'); }] };
   assert.deepEqual(Object.keys(await athens.portraitsOf('1_1', corners, 30)), ['7']);

@@ -1,5 +1,5 @@
 // What a package of adverts has brought, in words. The same ones for the admin and for the advertiser, who will talk about it with each other. Everybody who is counted is a player, and a link is counted by how often it was opened: so a number is the same wherever it stands.
-import type { Results } from './results';
+import type { Results, Times } from './results';
 
 export type Figure = [n: number, what: string];
 export type Place = { is: 'radio' | 'guests' | 'posters'; title: string; figures: Figure[]; note?: string };
@@ -35,7 +35,7 @@ export function standing({ state, starts, ends, at }: Pick<Results, 'state' | 's
   return state === 'over' ? { is: 'Τελείωσε', left: '' } : { is: 'Δεν παίζει τώρα', left: 'Είναι κλειστή' };
 }
 
-const DAY = 86400e3, date = (t: number) => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Athens' });
+const HOUR = 3600e3, DAY = 24 * HOUR, date = (t: number) => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Athens' });
 /** Every day of the campaign, also those on which nothing has happened: all of them before it begins, and the ones so far while it plays. */
 export function calendar(r: Pick<Results, 'state' | 'starts' | 'ends' | 'at' | 'days'>): Results['days'] {
   const { starts, ends, at, days } = r, last = phase(r) === 'wait' ? (ends ?? starts) : Math.min(at, ends ?? at);
@@ -44,4 +44,22 @@ export function calendar(r: Pick<Results, 'state' | 'starts' | 'ends' | 'at' | '
   if (to - from > 62 * DAY) return days;
   for (let t = from; t <= to; t += DAY) { const day = new Date(t).toISOString().slice(0, 10); if (!all.has(day)) all.set(day, { day, heard: 0, met: 0, opened: 0 }); }
   return [...all.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
+}
+/** The hours put together to days of Athens. */
+export function byDay(hours: Results['hours']): Results['days'] {
+  const all = new Map<string, Times>();
+  for (const { at, heard, met, opened } of hours) {
+    const day = date(at), d = all.get(day);
+    if (d) (d.heard += heard), (d.met += met), (d.opened += opened);
+    else all.set(day, { heard, met, opened });
+  }
+  return [...all].map(([day, d]) => ({ day, ...d })).sort((a, b) => (a.day < b.day ? -1 : 1));
+}
+/** For the chart: a short campaign hour by hour from its first to its last, also those still to come, and any other one day by day. */
+export function timeline(r: Results): { by: 'hour' | 'day'; slots: ({ at: number } & Times)[] } {
+  const { starts, ends, hours } = r;
+  if (starts === null || ends === null || ends - starts > 5 * DAY) return { by: 'day', slots: calendar(r).map(({ day, ...d }) => ({ at: Date.parse(day + 'T10:00Z'), ...d })) }; // at noon or so, which is that day in Athens too
+  const had = new Map(hours.map((h) => [h.at, h])), slots = [];
+  for (let at = Math.floor(starts / HOUR) * HOUR; at < ends; at += HOUR) slots.push(had.get(at) ?? { at, heard: 0, met: 0, opened: 0 });
+  return { by: 'hour', slots };
 }

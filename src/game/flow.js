@@ -1310,8 +1310,8 @@ export class Flow {
         if (this.time - first.from > (c.no === 'exit' ? 10 : c.no === 'box' ? 40 : 20)) (box.first = null), (c.queued = patience - 4); // did not work out: let somebody else try. Not so soon where it only waits for those in there to get out: of a queue on an avenue the next two came in each time, and whoever wanted to join it stood for minutes
       } else box.first = { c, T, t: this.time, from: this.time };
     } else if (chain && next === 1) box.first = { c, T, t: this.time, from: this.time }; // its turn there as well
-    // nobody waits for ever because somebody is stuck in there, but whoever is only just setting off is not stuck
-    for (const [o, P] of box) if (o !== c && this.clash(T, P, c, o) && !this.gone(o, P, c, T, dist) && !(T.to !== P.to && o.v < 0.3 && this.time - o.got > 5 && c.stuck > (next > 1 ? 14 : 20))) return (c.no = 'box'), false;
+    // nobody waits for ever because somebody is stuck in there, but whoever is only just setting off is not stuck. `stuck` begins anew at every red light, and a green is shorter than 20 s: a bus stood behind a motorcycle through one green after the other, and Βασιλίσσης Σοφίας, Αλεξάνδρας and Μεσογείων behind it (30 Dec 2026)
+    for (const [o, P] of box) if (o !== c && this.clash(T, P, c, o) && !this.gone(o, P, c, T, dist) && !(T.to !== P.to && o.v < 0.3 && this.time - o.got > 5 && Math.max(c.stuck, c.stood - RED) > (next > 1 ? 14 : 20))) return (c.no = 'box'), false;
     // never stop in the middle: there must be space on the far side, once everybody on the way there has come up to the last one who stands, or to a red light
     const from = c.route.indexOf(T, c.i), rears = (this.rears ??= []);
     let wall = 1e9, m = 0;

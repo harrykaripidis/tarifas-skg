@@ -47,7 +47,7 @@ import { key } from './keys';
 import { live } from './live';
 import { GUIDE, counts, shifts, visits } from './log';
 import { around } from '../app/admin/(in)/wireless/to';
-import { FEW, type Jam, LASTS, SLOW as CRAWL, STUCK } from '../server/jam';
+import { FEW, type Jam, LASTS, MANY as CROWD, SLOW as CRAWL, STUCK } from '../server/jam';
 import { ROOM, ROOMS } from '../server/turns';
 import { CUTS, DOUBT, HASTY, KEEP, KNOWN, ONLY, RUDE, SOON, SPAN, SURE, type Talk, WORST, chatter, forgive as takeBack, grave, quarrel, quarters, transcript, wireless } from './moderate';
 import { kept } from './minute';
@@ -124,7 +124,7 @@ const n1 = (v: number | null | undefined, by = 1) => (v == null ? null : +v.toFi
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const part = <T>(list: T[], page: number, most: number) => ({ of: list.length, ...(list.length > (page + 1) * most && { next_page: page + 1 }), list: list.slice(page * most, (page + 1) * most) });
 /** Cars that stand still, for get_traffic and get_today. */
-const jammed = (j: Jam, now: number, place: string) => ({ street: j.street, [place]: [j.x, j.z], stands_since: when(j.since), minutes: Math.round((now - j.since) / 60_000), cars: j.cars, cars_at_most: j.most, buses: j.big, taxis_caught: j.taxis });
+const jammed = (j: Jam, now: number, place: string) => ({ street: j.street, [place]: [j.x, j.z], jammed_since: when(j.since), stands_since: when(j.stood ?? j.since), minutes: Math.round((now - (j.stood ?? j.since)) / 60_000), cars: j.cars, ...(j.long !== undefined && { cars_that_have_not_moved_for_5_minutes: j.long }), cars_at_most: j.most, buses: j.big, taxis_caught: j.taxis });
 /** Leaves out what says nothing. */
 const brief = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false)) as Partial<T>;
 const did = (s?: Asked) => s && { said_times: s.asked, answered: s.answered, average_story: n1(s.score) };
@@ -336,7 +336,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_today: tool({
     title: 'Today so far', reads: true,
-    about: `The first page of the panel, for the whole game: what somebody should look at now (look_at: an account from which the AI is paid that is empty, the voices running out, the machine short of something, a city server that does not answer, a queue of more than ${QUEUE} and since when, a quarrel on the wireless in the last hour, streets in which the traffic has stood still for ${LASTS / 60_000} minutes or more, closed payments; no look_at: all is well), today so far next to yesterday up to the same time of day, how many drive and wait now in all cities together next to yesterday in the same minute (now_and_yesterday_at_this_minute), how many started their first shift of the day in each hour, the cities side by side, and what happened in the last hours, the latest first: payments, strikes on the wireless, stories with nearly full marks, queues that grew past ${QUEUE}, new versions of a city server and the game's own news. More about each: get_stats, get_city, get_server, read_wireless, read_story.`,
+    about: `The first page of the panel, for the whole game: what somebody should look at now (look_at: an account from which the AI is paid that is empty, the voices running out, the machine short of something, a city server that does not answer, a queue of more than ${QUEUE} and since when, a quarrel on the wireless in the last hour, streets in which the same cars have stood still for ${LASTS / 60_000} minutes or more, or very many stand, closed payments; no look_at: all is well), today so far next to yesterday up to the same time of day, how many drive and wait now in all cities together next to yesterday in the same minute (now_and_yesterday_at_this_minute), how many started their first shift of the day in each hour, the cities side by side, and what happened in the last hours, the latest first: payments, strikes on the wireless, stories with nearly full marks, queues that grew past ${QUEUE}, new versions of a city server and the game's own news. More about each: get_stats, get_city, get_server, read_wireless, read_story.`,
     takes: z.strictObject({ hours: z.number().int().min(1).max(48).default(24).describe('How far back what happened goes'), page: Page }),
     async run({ hours, page }) {
       const priceNow = (await onSale()).now;
@@ -404,7 +404,7 @@ export const TOOLS: Record<string, Tool> = {
   }),
   get_traffic: tool({
     title: 'The traffic of a city', reads: true,
-    about: `How the other cars get on, and where the trams are, right now. jams: where at least ${FEW} cars close to each other have not moved for ${STUCK / 60_000} minutes or more, the oldest first (stands_since: when the first of them stopped, buses: how many of the cars are buses, trolleys or coaches, taxis_caught: the drivers who stand there as well, at_metres…: where the car stands that has been there the longest, so look there for what holds them up). jams_that_are_over: those of the last 24 hours that lasted ${LASTS / 60_000} minutes or more. slow_streets: each direction of a street in which they made less than ${CRAWL * 3.6} km/h over the last minute; hardly_moves: next to nothing, or one lane of it stands. trams: all of them with where they are; late_seconds, and held_up_seconds: for how long one has stood because somebody is in its way, which is not a stop. A stop or the end of the line is under stop. A city has cars only near those who drive: where nobody does there is no traffic to see, and a jam also ends when the last driver leaves. get_today names the jams that last under look_at`,
+    about: `How the other cars get on, and where the trams are, right now. jams: where at least ${FEW} cars close to each other have not moved for ${STUCK / 60_000} minutes or more, the oldest first (jammed_since: when it began, though in a queue the cars change. stands_since, minutes: for how long the one that has been there the longest has not moved, buses: how many of the cars are buses, trolleys or coaches, taxis_caught: the drivers who stand there as well, at_metres…: where the car stands that has been there the longest, so look there for what holds them up). jams_that_are_over: those of the last 24 hours that lasted ${LASTS / 60_000} minutes or more. slow_streets: each direction of a street in which they made less than ${CRAWL * 3.6} km/h over the last minute; hardly_moves: next to nothing, or one lane of it stands. trams: all of them with where they are; late_seconds, and held_up_seconds: for how long one has stood because somebody is in its way, which is not a stop. A stop or the end of the line is under stop. A city has cars only near those who drive: where nobody does there is no traffic to see, and a jam also ends when the last driver leaves. get_today names under look_at the jams that matter: at least ${FEW} cars there have not moved for ${LASTS / 60_000} minutes, or ${CROWD} and more stand`,
     takes: z.strictObject({ city: Where }),
     async run({ city: id }) {
       const t = await traffic(id);

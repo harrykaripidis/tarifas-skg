@@ -13,7 +13,8 @@ import { Head } from '../head';
 import { Only } from '../only';
 import { Sure } from '../stories/sure';
 import type { Towns } from '../updates/forms';
-import { Breaks, Listen, Now, Switch, Upload } from './forms';
+import { Listen } from '../../../listen';
+import { Breaks, Now, Switch, Upload } from './forms';
 
 export const metadata: Metadata = { title: 'Ραδιόφωνο' };
 

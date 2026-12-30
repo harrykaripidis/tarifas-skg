@@ -7,7 +7,7 @@ import { fresh } from './fresh';
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
 const { db } = await import('./db'), s = await import('../db/schema'), { GUESTS } = await import('../src/game/guests.js'), { H, W, hang, spread } = await import('../src/world/posters.js');
 const { adverts, divide, hanging, hangUp, light, showing, takeDown } = await import('./ads'), { keep, radioAdverts, spots, turnOn, wasHeard, wasOpened, wentOut } = await import('./radio'), { board, finish, forget, start } = await import('./play');
-const { allPacks, called, dropPack, gotIn, keepPack, instant, newKey, openedTheirs, putIn, sponsors, typed } = await import('./packs'), { behind, results } = await import('./results'), { calendar, length, places, standing } = await import('./figures'), { reserved, state } = await import('./runs'), { hold } = await import('./settings'), { MINOR } = await import('./terms');
+const { allPacks, called, dropPack, gotIn, keepPack, instant, newKey, openedTheirs, putIn, sponsors, typed } = await import('./packs'), { behind, results } = await import('./results'), { byDay, calendar, length, places, standing, timeline } = await import('./figures'), { reserved, state } = await import('./runs'), { hold } = await import('./settings'), { MINOR } = await import('./terms');
 
 const HOUR = 3600e3, book = GUESTS as Record<string, object>;
 before(async () => {
@@ -156,7 +156,7 @@ test('the advertiser sees sums of their own and nothing else, for as long as the
   await wasHeard(t, two.player), await wasOpened(t, two.player), await wasOpened(t, two.player);
   for (const d of [one, one, two]) await board(d.player, { session: d.session, ride: id(), passenger: '', voice: 'lent', tourist: false, destination: '', city: 'athens' as const, sponsor: p });
   const { key } = (await allPacks()).find((x) => x.id === p)!, r = (await behind(key))!;
-  assert.deepEqual(r.radio, { spots: [{ name: 'Σποτ', link: true, secs: r.radio.spots[0].secs, times: 2, heard: 3, people: 2, opened: 2, openers: 1 }], heard: 3, people: 2, opened: 2, openers: 1 }, 'not by hand, and not from before it was in there');
+  assert.deepEqual(r.radio, { spots: [{ name: 'Σποτ', hash: r.radio.spots[0].hash, gain: r.radio.spots[0].gain, link: true, secs: r.radio.spots[0].secs, times: 2, heard: 3, people: 2, opened: 2, openers: 1 }], heard: 3, people: 2, opened: 2, openers: 1 }, 'not by hand, and not from before it was in there');
   assert.deepEqual(r.guests, { list: [{ name: called('lent'), met: 2, people: 2, done: 0, opened: 0, openers: 0 }], met: 2, people: 2, opened: 0, openers: 0 });
   assert.deepEqual([r.posters.pictures.length, r.posters.percent, r.posters.shelters], [1, 20, 375]);
   assert.deepEqual([r.days.reduce((n, d) => n + d.heard, 0), r.days.reduce((n, d) => n + d.met, 0), r.days.reduce((n, d) => n + d.opened, 0)], [3, 2, 2]);
@@ -190,4 +190,10 @@ test('the days of a campaign are all there, with nothing on those that had nothi
   assert.deepEqual([of('runs', noon(6)), of('runs', noon(5), null), of('over', noon(20))], [[[4, 0], [5, 3], [6, 0]], [[4, 0], [5, 3]], [[4, 0], [5, 3], [6, 0], [7, 0]]]);
   assert.deepEqual(of('over', noon(20), Date.UTC(2027, 0, 6, 22)).length, 3, 'it ended at midnight in Athens');
   assert.deepEqual(calendar({ state: 'runs', at: noon(6), starts: null, ends: null, days: some }), some);
+  // the chart: a short one by the hour with those to come, a long one or one without an end by the day
+  const hours = [{ at: noon(4) - 3600e3 * 12 - 1800e3 * 2, heard: 1, met: 0, opened: 0 }, { at: noon(5), heard: 3, met: 1, opened: 0 }, { at: noon(5) + 3600e3, heard: 2, met: 0, opened: 1 }], chart = (starts: number | null, ends: number | null) => timeline({ state: 'runs', at: noon(6), starts, ends, hours, days: byDay(hours) } as never);
+  assert.deepEqual(byDay(hours), [{ day: '2027-01-03', heard: 1, met: 0, opened: 0 }, { day: '2027-01-05', heard: 5, met: 1, opened: 1 }], 'days of Athens');
+  const three = chart(noon(4), noon(7));
+  assert.deepEqual([three.by, three.slots.length, three.slots[0].at, three.slots[24].heard, three.slots[25].opened, three.slots[71].at], ['hour', 72, noon(4), 3, 1, noon(7) - 3600e3]);
+  assert.deepEqual([chart(noon(4), noon(20)).by, chart(noon(4), null).slots.map((x) => x.heard), chart(null, null).slots.length], ['day', [1, 0, 5, 0], 2]);
 });

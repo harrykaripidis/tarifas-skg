@@ -1049,6 +1049,20 @@ test('nobody drives into a car that goes another way through the same junction',
   }
 });
 
+test('at lights, too, nobody waits for ever for somebody who is stuck in the junction', () => {
+  // where Βασιλίσσης Σοφίας and Μεσογείων meet: a green is shorter than the time after which one goes past, and every red light began it anew (30 December)
+  const N = [[0, 0], [1000, 0], [2000, 0], [1000, -900], [1000, 900]], street = (a, b) => [a, b, 1, 0, 1, 40, 50, 1, 1, [...N[a], ...N[b]], 15, 0, 0];
+  const town = new Nav().read({ names: [['', '']], boundary: [], nodes: N, edges: [street(0, 1), street(1, 2), street(3, 1), street(1, 4)] }), [west, east, north, south] = town.edges;
+  const flow = new Flow(town, 0), way = (a, b) => { const A = flow.lane(a, 1, 0), B = flow.lane(b, 1, 0); return [A, flow.turn(A, B), B]; }, mine = way(west, east), theirs = way(north, south), T = theirs[1];
+  mine[0].sig = { s: mine[0].len - 2, cl: 1, ph: 0 };
+  const put = (R, i, s, kind) => { const c = flow.make(R[i], s, { kind, think: 0 }); return (c.route = R), (c.i = i), (c.s = s), flow.pose(c, true), flow.add(c), c; };
+  const past = flow.meet(T, mine[1])[0] + 1, rider = put(theirs, 1, past, MOTO), bus = put(mine, 0, mine[0].len - 2 - LENS[BUS] / 2 - 1, BUS); // its tail is not quite out of the way, but there is room
+  flow.boxes.set(T.node, new Map([[rider, T]])), (rider.boxes = [[T.node, T]]);
+  let met = 0, k = 0;
+  for (; k < 1500 && bus.x < 130; k++) (rider.v = 0), (rider.i = 1), (rider.s = past), flow.pose(rider, true), (flow.time += 0.1), flow.step(0.1, [{ x: 100, z: 30, h: 0, has: 0, want: 0 }], 0), (met += touch(rider, bus));
+  assert.ok(bus.x >= 130 && !met, `after ${k / 10} s at ${bus.x.toFixed(1)}, ${met} times in the same place, ${bus.why} ${bus.no}`);
+});
+
 test('no car starts behind a corner that a driver is about to pass', () => {
   // one house on the right of a street that runs along x: from x = 40 on one sees into the street behind it
   const walls = { between(ax, az, bx, bz) { for (let k = 1; k < 100; k++) { const x = ax + ((bx - ax) * k) / 100, z = az + ((bz - az) * k) / 100; if (x > 0 && x < 40 && z > 10 && z < 90) return true; } return false; } };

@@ -83,7 +83,7 @@ export async function latest(run: { city: string; now: { handover?: Handover | n
   return [...buys, ...strikes, ...tales, ...news, ...queues.flat(), ...versions].sort((a, b) => b.at - a.at);
 }
 
-/** What somebody should look at now: an account for the AI that is empty, the voices running out, the machine short of something, a city server that does not answer though players may drive there, a queue over QUEUE and since when (null: for longer than a day), a quarrel on the wireless in the last hour, payments that are closed, and streets in which the cars have stood still for five minutes or more. */
+/** What somebody should look at now: an account for the AI that is empty, the voices running out, the machine short of something, a city server that does not answer though players may drive there, a queue over QUEUE and since when (null: for longer than a day), a quarrel on the wireless in the last hour, payments that are closed, and streets in which the same cars have stood still for five minutes or more, or very many stand. */
 export type Heed = { what: 'voice'; credits: Left } | ({ what: 'machine' } & Ails) | { what: 'city'; city: Id } | { what: 'queue'; city: Id; waiting: number; licences: number; since: number | null } | { what: 'quarrel'; strikes: number; drivers: number; from: number; to: number } | { what: 'payments' } | { what: 'jam'; city: Id; jams: Jam[] } | ({ what: 'spent' } & Spent);
 export async function heed({ list }: Pick<Towns, 'list'>): Promise<Heed[]> {
   const [b, last, copy, credits, row, empty] = await Promise.all([look(), lately(), copied(), left(), quarrel(1), spent()]), wrong = ails(b, last, copy), long = list.filter((t) => t.now && t.now.waiting > QUEUE);

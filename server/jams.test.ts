@@ -55,6 +55,18 @@ test('it stays the same jam while others come and go, and is remembered when it 
   const { jams, past } = s.go(200);
   assert.deepEqual([jams.length, past.length, past[0].street, past[0].since, past[0].until < s.now - 60_000], [0, 1, NAME, since, true]);
 });
+test('a queue that gets on and fills up again calls nobody, however long it has been there, unless very many stand', () => {
+  const run = (cars: number) => {
+    const s = street(cars);
+    let calls = 0, listed = 0;
+    s.go(3740, (k) => { if (k % 150 === 145) for (const c of s.all) c.z += 15; calls += s.jams.lasting.length, listed += s.jams.state(s.now).jams.length; }); // every two and a half minutes all of them get on by three cars
+    return { s, calls, listed };
+  };
+  const { s, calls, listed } = run(11), { jams: [j] } = s.go(5);
+  assert.ok(!calls && listed > 60, `${calls} of ${listed}`);
+  assert.ok(s.now - j.since > 3000e3 && s.now - j.stood! < LASTS && j.long === 0, 'how old it is, and how long those have stood who are there now');
+  assert.ok(run(40).calls > 60);
+});
 test('a new version of the city goes on with it: how long they have stood does not begin anew', () => {
   const s = street(6), { id, since } = s.go(400).jams[0], next = new Jams(nav);
   next.load(json(s.jams.save()));

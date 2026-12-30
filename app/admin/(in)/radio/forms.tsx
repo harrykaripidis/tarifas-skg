@@ -1,46 +1,12 @@
 'use client';
-import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
+import { startTransition, useActionState, useRef, useState } from 'react';
 import { EVERY, gainOf, LIMIT, LONGEST } from '@/src/game/onair.js';
+import { Listen, open } from '../../../listen';
 import { breaks, broadcastAd, radioAd, switchRadio, type Told } from '../../actions';
 import { useEdits } from '../only';
 import type { Towns } from '../updates/forms';
 
 const Says = ({ told }: { told: Told }) => <p className={'note' + (told?.error ? ' bad' : '')} role="status">{told?.error || told?.ok}</p>;
-
-let A: AudioContext | undefined, playing: { s: AudioBufferSourceNode; over: () => void } | undefined;
-const open = (b: ArrayBuffer) => (A ??= new AudioContext()).decodeAudioData(b);
-/** One at a time, as loud as the players hear it next to a station. */
-function play(clip: AudioBuffer, gain: number, over: () => void) {
-  quiet();
-  const s = A!.createBufferSource(), g = A!.createGain();
-  void A!.resume();
-  g.gain.value = Math.min(gain, 4) * 0.7;
-  s.buffer = clip;
-  s.connect(g).connect(A!.destination);
-  s.onended = quiet;
-  s.start();
-  playing = { s, over };
-}
-function quiet() {
-  const was = playing;
-  playing = undefined;
-  if (was) (was.s.onended = null), was.s.stop(), was.over();
-}
-/** Plays it here, for the admin alone. clip: one that is not on the server yet. */
-export function Listen({ hash, clip, gain }: { hash?: string; clip?: AudioBuffer; gain: number }) {
-  const [on, set] = useState(false), [bad, setBad] = useState(false);
-  useEffect(() => () => quiet(), []);
-  const press = async () => {
-    if (on) return quiet();
-    try {
-      play(clip ?? (await open(await (await fetch(`/onair/${hash}`)).arrayBuffer())), gain, () => set(false));
-      set(true), setBad(false);
-    } catch {
-      setBad(true);
-    }
-  };
-  return <button type="button" className="plain" onClick={press}>{bad ? 'Δεν παίζει' : on ? 'Σταματήστε' : 'Ακούστε'}</button>;
-}
 
 /** On every radio that is on, at once. all: in every city. */
 export function Now({ id, all }: { id: string; all: boolean }) {

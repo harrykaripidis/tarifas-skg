@@ -110,6 +110,23 @@ export async function inOrder({ CORNERS, portraitsOf }, MOVED, ask, { more = [],
     }
     assert.ok(!all || there > all * 0.9, `${there} of ${all}`);
   });
+  test('nor does the wall of a yard, a railing or a board: they end where the street begins', async () => {
+    const wrong = [];
+    for (const key of new Set(files.flatMap(([, pieces]) => pieces))) {
+      const { s } = mapOf(key), { asphaltP: P = [], asphaltI: I = [] } = s, [i, j] = key.split('_').map(Number), kerbs = stones({ s }), its = await portraitsOf(key);
+      const asphalt = (x, z) => { for (let k = 0; k < I.length; k += 3) if (pointInRing(x, z, [0, 1, 2].map((e) => [P[I[k + e] * 2] / 50, P[I[k + e] * 2 + 1] / 50]))) return true; return false; };
+      for (const [seed, p] of Object.entries(its)) if (p.rails || p.sweeps || p.boards) {
+        const b = { seed: +seed, rings: [], y: 0 }; pose(b, p, X0 + i * CHUNK, Z0 + j * CHUNK);
+        const R = b.rings[0], off = (x, z) => Math.min(...R.map(([ax, az], e) => { const [bx, bz] = R[(e + 1) % R.length], u = bx - ax, v = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v || 1))); return Math.hypot(ax + t * u - x, az + t * v - z); }));
+        const see = (x, z, y0, y1) => { if (y0 < 2 && y1 <= 2.6 && y1 > 0.3 && off(x, z) > 0.7 && asphalt(x, z)) wrong.push(`${p.name}: ${x.toFixed(1)}, ${z.toFixed(1)}`); };
+        // rails and sweeps alone: a hedge has a test of its own
+        const only = { ...b, portrait: { frames: b.portrait.frames, rails: p.rails, sweeps: p.sweeps } };
+        build({ quad: (a, c, d) => (see((a[0] + c[0]) / 2, (a[2] + c[2]) / 2, Math.min(a[1], d[1]), Math.max(a[1], d[1])), { bend() {} }), box() {} }, {}, only, asphalt, () => kerbs);
+        write(b, () => 0, (_, x, y, z, r, w, h) => see(x, z, y - h, y + h), asphalt);
+      }
+    }
+    assert.deepEqual(wrong, []);
+  });
   test('a measured house goes along when the map moves its house (node tools/measured.mjs)', async () => {
     const { at, moved } = await look(noted());
     assert.deepEqual(at, noted(), 'a new corner is not in tools/measured-at.json');

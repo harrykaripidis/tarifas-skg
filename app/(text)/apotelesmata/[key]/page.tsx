@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
+import { Listen } from '@/app/listen';
 import { maybeDb } from '@/lib/db';
 import { calendar, DAILY, phase, places, standing, type Place } from '@/lib/figures';
 import { behind, type Results } from '@/lib/results';
+import { Chart } from './chart';
 import { Fresh } from './fresh';
 
 // What an advertiser sees of their package, at the address that they were given. What may stand here is said in lib/results.ts.
@@ -26,6 +28,7 @@ function Status({ of: r }: { of: Results }) {
     </div>
   );
 }
+const Hear = ({ of: { hash, gain, name } }: { of: Results['radio']['spots'][number] }) => <Listen hash={hash} gain={gain} name={name} look="hear" />;
 /** One place: its numbers in large, and each with what it says. */
 const Figures = ({ of: { title, figures, note }, children }: { of: Place; children?: React.ReactNode }) => (
   <section>
@@ -49,10 +52,12 @@ export default async function Page({ params }: PageProps<'/apotelesmata/[key]'>)
       {/* before it begins they see the whole page, with nothing counted yet */}
       {(soon || radio.spots.length > 0) && <Figures of={air}>
         {!radio.spots.length && <p>Τα σποτ δεν έχουν ανέβει ακόμα.</p>}
+        {radio.spots.length === 1 && <p><Hear of={radio.spots[0]} /></p>}
         {radio.spots.length > 1 && <table className="narrow">
           <thead><tr><td>Κάθε σποτ χωριστά</td><td>Παίκτες που το άκουσαν</td><td>Φορές που ακούστηκε</td><td>Φορές που άνοιξε ο σύνδεσμος</td></tr></thead>
-          <tbody>{radio.spots.map((s, i) => <tr key={i}><th scope="row">{s.name}</th><td>{num(s.people)}</td><td>{num(s.heard)}</td><td>{s.link || s.opened ? num(s.opened) : '–'}</td></tr>)}</tbody>
+          <tbody>{radio.spots.map((s, i) => <tr key={i}><th scope="row">{s.name}<Hear of={s} /></th><td>{num(s.people)}</td><td>{num(s.heard)}</td><td>{s.link || s.opened ? num(s.opened) : '–'}</td></tr>)}</tbody>
         </table>}
+        {radio.spots.length > 0 && <p className="small">Όταν ακούτε ένα σποτ εδώ, δεν μετράει στα νούμερα.</p>}
       </Figures>}
       {(soon || guests.list.length > 0) && <Figures of={guests.list.length > 1 ? { ...rider, title: 'Ειδικοί επιβάτες' } : rider}>
         {guests.list.length > 1 ? <table className="narrow">
@@ -64,6 +69,7 @@ export default async function Page({ params }: PageProps<'/apotelesmata/[key]'>)
         {!posters.pictures.length && <p>Οι αφίσες δεν έχουν ανέβει ακόμα.</p>}
         <div className="posters">{posters.pictures.map((a) => <img key={a.hash} src={`/posters/${a.hash}`} width={512} height={789} alt={a.name} />)}</div>
       </Figures>}
+      {cols.length > 0 && <Chart of={r} cols={[...cols]} />}
       {days.length > 0 && cols.length > 0 && <>
         <h2>Κάθε ημέρα</h2>
         <table className="narrow days">

@@ -128,28 +128,52 @@ export function walls(b, quad) {
   }
 }
 
-/** All that stands out of the walls. L: the pictures of the props. For a rail 'net' is the one before a scaffold, that one sees through: every second dot of its picture is empty, which costs no more than a wall. 'glass' is milky, as that of the game's own balconies. asphalt: whether a place is in the street. A hedge that would stand there goes to the kerb, one of kerbs(), or is left out: see `ashore`. others: whether a place is right before another house, whose doors and windows it would hide. */
+const REACH = 2.7; // metres: what is higher than this, a pillar or a sign on a post, holds something up and stays
+/** Whether a place before the measured house b is in the street, where a wall of its yard or a railing of its pavement has nothing to look for: they are measured from the house too, and stood in the middle of a lane where the pavement of the map is narrower than the real one. The foot of its walls is not. */
+const lane = (b, asphalt) => (x, z) => asphalt(x, z) && !b.rings[0]?.some(([ax, az], k, R) => {
+  const [bx, bz] = R[(k + 1) % R.length], u = bx - ax, v = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v || 1)));
+  return Math.hypot(ax + t * u - x, az + t * v - z) <= FOOT;
+});
+/** The stretches of a line from a to z that are not in the street. shut: whether it is, so far along. */
+function stretches(a, z, shut) {
+  const n = Math.max(1, Math.ceil((z - a) / 0.5)), at = (k) => a + ((z - a) * k) / n, out = [];
+  const edge = (p, q) => { for (let k = 0; k < 5; k++) { const m = (p + q) / 2; shut(m) ? (q = m) : (p = m); } return p; }; // p is free, q is not
+  let from = shut(a) ? null : a;
+  for (let k = 1; k <= n; k++) {
+    const no = shut(at(k));
+    if (no && from !== null) out.push([from, edge(at(k - 1), at(k))]), (from = null);
+    else if (!no && from === null) from = edge(at(k), at(k - 1));
+  }
+  if (from !== null) out.push([from, z]);
+  return out.filter(([p, q]) => q - p > 0.3 || q - p === z - a);
+}
+
+/** All that stands out of the walls. L: the pictures of the props. For a rail 'net' is the one before a scaffold, that one sees through: every second dot of its picture is empty, which costs no more than a wall. 'glass' is milky, as that of the game's own balconies. asphalt: whether a place is in the street. A hedge that would stand there goes to the kerb, one of kerbs(), or is left out: see `ashore`; low walls, railings and tables end where it begins. others: whether a place is right before another house, whose doors and windows it would hide. */
 export function build(P, L, b, asphalt = () => false, kerbs, others = () => false) {
-  const { frames, boxes = [], cloths = [], rails = [], hedges = [], floors = [], sweeps = [], rounds = [] } = b.portrait, y = b.y;
-  for (const [f, u0, u1, y0, y1, o0, o1, col, layer = L.plain] of boxes) {
+  const { frames, boxes = [], cloths = [], rails = [], hedges = [], floors = [], sweeps = [], rounds = [] } = b.portrait, y = b.y, inLane = lane(b, asphalt), low = (y0, y1) => y0 < 2.2 && y1 <= REACH;
+  /** What is left of something low between u0 and u1 of a front, o out. */
+  const left = (f, u0, u1, o, y0, y1) => (low(y0, y1) ? stretches(u0, u1, (u) => { const [x, , z] = frames[f].at(u, o); return inLane(x, z); }) : [[u0, u1]]);
+  for (const [f, a, e, y0, y1, o0, o1, col, layer = L.plain] of boxes) for (const [u0, u1] of left(f, a, e, Math.max(o0, o1), y0, y1)) {
     const { at, r, n } = frames[f];
     P.box(at((u0 + u1) / 2, (o0 + o1) / 2, y + y0), r, n, (u1 - u0) / 2, (o1 - o0) / 2, y1 - y0, L.plain, col, layer, layer === L.plain ? col : 0xffffff);
     if (y0 > 1.5) P.quad(at(u0, o0, y + y0), at(u1, o0, y + y0), at(u1, o1, y + y0), at(u0, o1, y + y0), DOWN, L.plain, col);
   }
   for (const it of rounds) {
     const [f, u, o, , y0, y1, col, , , layer] = it, { steps, way, on } = round(frames[f], it), lid = (h, N) => { const c = frames[f].at(u, o, h); for (let k = 0; k < steps.length; k += 2) { const [a, m] = steps[k], z = (steps[k + 1] || steps[k])[1], q = [on(a, h), on(m, h), on(z, h)]; N === UP ? P.quad(c, ...q, N, L.plain, col) : P.quad(c, q[2], q[1], q[0], N, L.plain, col); } };
+    if (low(y0, y1)) { const [x, , z] = frames[f].at(u, o); if (inLane(x, z)) continue; }
     if (layer === undefined) for (const [a, z] of steps) P.quad(on(a, y + y0), on(z, y + y0), on(z, y + y1), on(a, y + y1), way((a + z) / 2), L.plain, col).bend(way(a), way(z));
     if (y1 < 9) lid(y + y1, UP);
     if (y0 > 1.5) lid(y + y0, DOWN);
   }
   for (const [f, u0, u1, top, out, drop, col, o = 0.02] of cloths) {
+    if (o > FOOT && top <= 3.3) { const [x, , z] = frames[f].at((u0 + u1) / 2, o); if (inLane(x, z)) continue; } // a parasol, whose foot is not there
     const { at, n, N3 } = frames[f], s = Math.hypot(out, drop), t = y + top, wide = (u1 - u0) / 2.4;
     P.quad(at(u0, o + out, t - drop), at(u1, o + out, t - drop), at(u1, o, t), at(u0, o, t), [(n[0] * drop) / s, out / s, (n[1] * drop) / s], L.canvas, col, wide, 1);
     P.quad(at(u0, o + out, t - drop - 0.22), at(u1, o + out, t - drop - 0.22), at(u1, o + out, t - drop), at(u0, o + out, t - drop), N3, L.canvas, col, wide, 0.2);
   }
   for (const [f, u0, u1, y0, high, o, layer, col] of rails) {
-    const { at, N3 } = frames[f], e = u1 ?? frames[f].len;
-    P.quad(at(u0, o, y + y0), at(e, o, y + y0), at(e, o, y + y0 + high), at(u0, o, y + y0 + high), N3, L[layer], col, (e - u0) / 2, layer === 'net' ? Math.max(1, Math.round(high / 2)) : 1);
+    const { at, N3 } = frames[f];
+    for (const [a, e] of left(f, u0, u1 ?? frames[f].len, o, y0, y0 + high)) P.quad(at(a, o, y + y0), at(e, o, y + y0), at(e, o, y + y0 + high), at(a, o, y + y0 + high), N3, L[layer], col, (e - a) / 2, layer === 'net' ? Math.max(1, Math.round(high / 2)) : 1);
   }
   for (const [f, u0, u1, o, high] of hedges) for (let u = u0, k = 0; u < u1; u += 0.55, k++) {
     const [x, , z] = frames[f].at(u, o), spot = o > FOOT && asphalt(x, z) ? ashore(kerbs(), x, z, HEDGE, frames[f]) : [x, z];
@@ -164,14 +188,23 @@ export function build(P, L, b, asphalt = () => false, kerbs, others = () => fals
   for (const { path, profile, col } of sweeps) {
     const pts = path.map(([f, u]) => { const [x, , z] = frames[f].at(u ?? frames[f].len); return [x, z]; }), ns = pts.slice(1).map((q, k) => { const p = pts[k], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]; });
     const out = pts.map((_, k) => { const a = ns[Math.max(0, k - 1)], c = ns[Math.min(ns.length - 1, k)], d = 1 + a[0] * c[0] + a[1] * c[1]; return [(a[0] + c[0]) / d, (a[1] + c[1]) / d]; });
-    const at = (k, [o, h]) => [pts[k][0] + out[k][0] * o, y + h, pts[k][1] + out[k][1] * o];
-    for (let k = 0; k < ns.length; k++) for (let j = 1; j < profile.length; j++) {
-      const [a, c] = [profile[j - 1], profile[j]], l = Math.hypot(c[0] - a[0], c[1] - a[1]), no = (c[1] - a[1]) / l, ny = -(c[0] - a[0]) / l;
-      P.quad(at(k, a), at(k + 1, a), at(k + 1, c), at(k, c), [ns[k][0] * no, ny, ns[k][1] * no], L.plain, col);
-    }
-    for (const [k, s] of [[0, -1], [pts.length - 1, 1]]) {
-      const side = ns[Math.min(k, ns.length - 1)], N = [side[1] * s, 0, -side[0] * s];
-      for (let j = 1; j + 1 < profile.length; j++) { const t = [at(k, profile[0]), at(k, profile[j]), at(k, profile[j + 1])]; s > 0 ? P.quad(t[0], t[1], t[2], t[2], N, L.plain, col) : P.quad(t[0], t[2], t[1], t[1], N, L.plain, col); }
+    const at = (k, t, [o, h]) => { const [p, q] = [k, k + 1].map((e) => [pts[e][0] + out[e][0] * o, pts[e][1] + out[e][1] * o]); return [p[0] + (q[0] - p[0]) * t, y + h, p[1] + (q[1] - p[1]) * t]; };
+    const far = Math.max(...profile.map(([o]) => o)), stands = low(Math.min(...profile.map(([, h]) => h)), Math.max(...profile.map(([, h]) => h)));
+    for (let k = 0; k < ns.length; k++) {
+      const long = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) || 1;
+      for (const [u, v] of stands ? stretches(0, long, (u) => { const [x, , z] = at(k, u / long, [far, 0]); return inLane(x, z); }) : [[0, long]]) {
+        const [t0, t1] = [u / long, v / long];
+        for (let j = 1; j < profile.length; j++) {
+          const [a, c] = [profile[j - 1], profile[j]], l = Math.hypot(c[0] - a[0], c[1] - a[1]), no = (c[1] - a[1]) / l, ny = -(c[0] - a[0]) / l;
+          P.quad(at(k, t0, a), at(k, t1, a), at(k, t1, c), at(k, t0, c), [ns[k][0] * no, ny, ns[k][1] * no], L.plain, col);
+        }
+        // the ends: of the line, and where the street cuts it off
+        for (const [e, s] of [[t0, -1], [t1, 1]]) {
+          if (s < 0 ? k && !u : k < ns.length - 1 && v === long) continue;
+          const N = [ns[k][1] * s, 0, -ns[k][0] * s];
+          for (let j = 1; j + 1 < profile.length; j++) { const t = [at(k, e, profile[0]), at(k, e, profile[j]), at(k, e, profile[j + 1])]; s > 0 ? P.quad(t[0], t[1], t[2], t[2], N, L.plain, col) : P.quad(t[0], t[2], t[1], t[1], N, L.plain, col); }
+        }
+      }
     }
   }
 }
@@ -188,10 +221,11 @@ function on({ cloths = [] }, f, u0, u1, y0, y1) {
   return [o + (out * (top - y0)) / drop + (0.02 * s) / drop, (out * (y1 - y0)) / drop];
 }
 /** What is written on it. want and flat: see signsMesh. A board leans when its upper edge is `lean` metres nearer to the wall than the lower one, which is o out; 'cloth': it lies on the awning that is there. */
-export function write(b, want, flat) {
-  const { frames, boards = [], pictures, name } = b.portrait;
+export function write(b, want, flat, asphalt = () => false) {
+  const { frames, boards = [], pictures, name } = b.portrait, inLane = lane(b, asphalt);
   for (const [f, u0, u1, y0, y1, o, pic, lit = 0, lean = 0] of boards) {
     const [o1, back] = lean === 'cloth' ? on(b.portrait, f, u0, u1, y0, y1) : [o, lean], { at, r } = frames[f], [x, , z] = at((u0 + u1) / 2, o1 - back / 2), [w, h, draw] = pictures[pic];
+    if (y0 < 2.2 && y1 <= REACH && [u0, (u0 + u1) / 2, u1].some((u) => { const [x, , z] = at(u, o); return inLane(x, z); })) continue; // what it hung on is not there either: see `build`
     flat(want(`${name} ${pic}`, w, h, (g) => within(g, w, h, draw)), x, b.y + (y0 + y1) / 2, z, r, (u1 - u0) / 2, (y1 - y0) / 2, lit || UNLIT, undefined, back);
   }
 }

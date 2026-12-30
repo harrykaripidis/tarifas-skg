@@ -1350,7 +1350,7 @@ function signsMesh(c, ox, oz, P, shops) {
   }
   if (c.upstairs) upstairs(c, want, flat);
   for (const b of eachBuilding(c)) if (b.q === EXARCHIA) sheets(b, c, want, flat);
-  for (const b of eachBuilding(c)) if (b.portrait) portrait.write(b, want, flat);
+  for (const b of eachBuilding(c)) if (b.portrait) portrait.write(b, want, flat, (x, z) => upon(c, ['asphalt'], x, z));
   // traffic signs: on thin posts by the kerb, facing whoever comes along
   const back = () => want('back', 8, 8, (g) => ((g.fillStyle = '#8d9193'), g.fillRect(0, 0, 8, 8)));
   for (const [sx, sz, a, on] of c.traffic || []) {

@@ -66,6 +66,12 @@ footer .made { font-weight: 600; }
 .results .sums { grid-template-columns: repeat(3, 1fr); } .results .sums dt { max-width: 17ch; }
 .results thead td:first-child { padding-left: 0; text-align: left; }
 .results thead td { white-space: normal; vertical-align: bottom; } .results thead td:not(:first-child) { max-width: 13ch; }
+.hear { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 7px 13px 7px 11px; border: 1px solid; background: none; color: inherit; font-size: 15px; }
+.hear::before { content: ''; border: solid transparent; border-width: 6px 0 6px 10px; border-left-color: currentColor; } .hear[data-on] { background: #1b1a17; color: #fff; } .hear[data-on]::before { width: 10px; height: 10px; border: 0; background: currentColor; }
+.chart { margin: 0 0 26px; } .chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-bottom: 6px; } .chart figcaption span, .chart i, .chart p { color: #6a675d; font: 14px/1.4 "Helvetica Neue", Arial, sans-serif; }
+.chart div { position: relative; } .chart i { position: absolute; top: 2px; left: 0; padding-right: 4px; background: #fff; pointer-events: none; } .chart svg { display: block; width: 100%; height: 96px; fill: #1a48b0; }
+.chart path { fill: none; stroke: #e4e2da; vector-effect: non-scaling-stroke; } .chart .base { stroke: #8b887d; } .chart .hit { fill: transparent; } .chart g:hover .hit { fill: #1a48b01f; }
+.chart p { position: relative; height: 20px; margin: 4px 0 0; } .chart p span { position: absolute; white-space: nowrap; }
 .posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; margin: 0 0 22px; }
 .posters img { margin: 0; max-width: 170px; }
 @media (max-width: 480px) { .narrow :is(th, td) { padding-left: 10px; font-size: 15px; } .narrow thead td { font-size: 12.5px; } .narrow :is(th, td):first-child { padding-left: 0; } }
