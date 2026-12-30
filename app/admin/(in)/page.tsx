@@ -14,6 +14,7 @@ import { type Heed, type Item, QUEUE, heed, latest } from '@/lib/sofar';
 import { kind } from '@/lib/sold';
 import { towns } from '@/lib/towns';
 import { CITIES } from '@/src/cities/all.js';
+import { AT, MEANS, WHERE } from '@/lib/spent';
 import { SIGNS } from '@/src/cities/signs.js';
 import { dots } from '@/src/ui/cabs.js';
 import { Change, Key, Sofar } from './charts';
@@ -42,6 +43,7 @@ function voice(c: Left, now: number): { is: string; more: string; look?: 'amber'
 /** One thing that wants to be looked at: what it is, and where one sees more of it. */
 function Heeded({ h, now }: { h: Heed; now: number }) {
   const line = (dot: string, to: string, name: string, head: ReactNode, rest?: ReactNode) => <li><i className={dot || undefined} /><p><b>{head}</b>{rest && <> {rest}</>}</p><Link className="onward" href={to}>{name} →</Link></li>;
+  if (h.what === 'spent') return line('bad', WHERE[h.of], h.of === 'claude' ? 'Χωρίς έλεγχο' : 'Ασύρματος', `Τελείωσαν τα χρήματα στην ${AT[h.of]}, από τις ${clock(h.since)}.`, `${MEANS[h.of]} Τελευταία άρνηση στις ${clock(h.last)}.`);
   if (h.what === 'voice') {
     const c = h.credits, fresh = c.until ? `Οι καινούργιες μονάδες έρχονται στις ${date(c.until, { day: 'numeric', month: 'long' })}.` : '';
     return line(c.left === 0 ? 'bad' : '', '/admin/system', 'Σύστημα',

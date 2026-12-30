@@ -8,6 +8,7 @@ import { driver } from '../game/driver.js';
 import { habit } from '../game/habit.js';
 import { label as keyLabel, subscribe } from '../game/hotkeys.js';
 import { here } from '../game/room.js';
+import { steering } from '../game/steering.js';
 import { cap, el, keyList } from './bits.js';
 import { driving } from './driving.js';
 import { keysPage, keysView } from './hotkeys.js';
@@ -66,6 +67,15 @@ function who(hud) {
   return e;
 }
 
+/** How sharply the cab turns (game/steering.js). */
+function steers() {
+  const e = el('div', 'who', '<h3>Τιμόνι</h3><div class="chips" role="group" aria-label="Τιμόνι"><button>Κανονικό</button><button>Απαλό</button><button>Πολύ απαλό</button></div>'), all = e.querySelectorAll('button');
+  const tell = () => all.forEach((b, i) => b.setAttribute('aria-pressed', steering.soft === i));
+  all.forEach((b, i) => (b.onclick = () => ((steering.soft = i), tell())));
+  tell();
+  return e;
+}
+
 /** Whether they change gears by hand (cab/gears.js), with a line that says how, as soon as it is on. */
 function gears(hud, tell) {
   const e = el('div', 'gears-part'), b = toggle({ name: 'Χειροκίνητες ταχύτητες', act: 'gears', now: () => hand.on, turn: () => hud.onGears?.((hand.on = !hand.on)) }, tell), how = el('div', '', HOW()), was = b.tell;
@@ -102,10 +112,10 @@ export class Options {
         e.tell = () => hud.graphics.tell(e);
         return [e, ...made([full], tell)];
       } },
-      cab: { name: 'Ταξί και οδηγός', says: 'Ταχύτητες, τσιγάρο, ποιος οδηγεί', parts: (tell) => {
+      cab: { name: 'Ταξί και οδηγός', says: 'Τιμόνι, ταχύτητες, τσιγάρο, ποιος οδηγεί', parts: (tell) => {
         const [shift, by] = gears(hud, tell), { pad } = hud;
         shift.tell = () => by.tell();
-        return [who(hud), shift, ...made([smoking], tell), ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), leads('Πλήκτρα χειριστηρίου', (b) => this.padkeys(sheets, b, pad, street)), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', keys)] : [])];
+        return [who(hud), steers(), shift, ...made([smoking], tell), ...(pad?.any ? [leads('Κουμπιά και πεντάλ της τιμονιέρας', (b) => this.wheel(sheets, b, pad, street))] : []), leads('Πλήκτρα χειριστηρίου', (b) => this.padkeys(sheets, b, pad, street)), ...(!TOUCH ? [leads('Πλήκτρα πληκτρολογίου', keys)] : [])];
       } },
     };
   }

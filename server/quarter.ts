@@ -42,13 +42,23 @@ export function aims(nav: Nav): Float64Array {
   }
   return out;
 }
-const WIDE = 900, MARK = 15; // metres: a border further away than that changes nothing for a driver, and how far it has to move until their streets are looked at again
+const AHEAD = 380; // metres from a driver: no car is put into a street further away (RIM in flow.js)
+/** The few streets that go on for so long without a junction that their end may be more than WIDE from whoever drives there: some dozens of 98,000 in Athens. x, z: their middle. near: how far from it one may be. end: as in `aims`. */
+function endless(nav: Nav, aim: Float64Array) {
+  const out: { x: number; z: number; near: number; end: number }[] = [];
+  for (const e of nav.edges as Edge[]) if (e.main) for (const dir of e.one ? [1] : [1, -1]) {
+    const [x, z] = nav.at(e, e.len / 2) as [number, number], near = AHEAD + e.len / 2, end = aim[e.i * 2 + (dir > 0 ? 1 : 0)];
+    if (near + Math.abs(end - z) > WIDE) out.push({ x, z, near, end });
+  }
+  return out;
+}
+const WIDE = 900, MARK = 15; // metres: a border further away than that changes nothing for a driver, unless a street near them leads further, and how far it has to move until their streets are looked at again
 /** What belongs to one quarter: see `part` in flow.js. */
 export class Part {
   from = -Infinity;
   to = Infinity;
   borders: number[] = [];
-  constructor(readonly at: number, private aim: Float64Array) {}
+  constructor(readonly at: number, private aim: Float64Array, private long: ReturnType<typeof endless> = []) {}
   set(borders: number[]) {
     this.borders = borders;
     (this.from = borders[this.at - 1] ?? -Infinity), (this.to = borders[this.at] ?? Infinity);
@@ -67,8 +77,18 @@ export class Part {
   close(z: number) {
     return z >= this.from - 60 && z < this.to + 60;
   }
-  mark(p: { z: number }) {
-    const near = (b: number) => (Math.abs(p.z - b) < WIDE ? Math.round(b / MARK) : p.z < b ? 1e6 : -1e6);
+  /** Is no street of ours near enough for this driver to see a car there, or to have one put there for them? */
+  away(p: { x: number; z: number }) {
+    return (p.z < this.from - WIDE || p.z > this.to + WIDE) && !this.long.some((o) => this.holds(o.end) && Math.hypot(o.x - p.x, o.z - p.z) < o.near);
+  }
+  /** How far south the junction is that decides whose this street is. */
+  end(e: Edge, dir: number) {
+    return this.aim[e.i * 2 + (dir > 0 ? 1 : 0)];
+  }
+  /** Something else as soon as the streets around a driver may belong to others. wide: how far north or south the furthest of their ends is. Μικρή Περιμετρική in Patra goes on for a kilometre without a junction: the border moved past its end, nobody looked again, and one quarter
+      went on putting cars into a street of the other, where it did not see them, all in the same place (29 Dec 2026). */
+  mark(p: { z: number }, wide = 0) {
+    const far = Math.max(WIDE, wide + 60), near = (b: number) => (Math.abs(p.z - b) < far ? Math.round(b / MARK) : p.z < b ? 1e6 : -1e6);
     return near(this.from) * 3e6 + near(this.to);
   }
 }
@@ -130,7 +150,7 @@ export class Quarter extends Streets {
   /** sheets: of all the quarters. at: which of them is ours. */
   constructor(nav: Nav, readonly at: number, private sheets: Sheet[], aim = aims(nav)) {
     super(nav, (id, m) => this.heard.push([id, m]));
-    this.part = this.flow.part = new Part(at, aim);
+    this.part = this.flow.part = new Part(at, aim, endless(nav, aim));
     this.flow.born = at * RANGE;
   }
   /** The city tells the pages, and all of us, how full the streets may be. */

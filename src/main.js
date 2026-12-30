@@ -45,7 +45,7 @@ import { Hud, PaperMap } from './ui/hud.js';
 import { Teleport } from './ui/teleport.js';
 import { snapToRoad } from './game/teleport.js';
 import { Door } from './ui/door.js';
-import { APPLE, BELOW, choose, chosen, earn, FEW, FILMS, found, goesOn, half, HANDS, holds, LEAN, LEVEL, LEVELS, LIGHT, lower, meant, noFilm, PROVED, REAL_CARS, restart, restarted, shed, SMALL, spent, TRIAL, without, yields } from './level.js';
+import { APPLE, BELOW, choose, chosen, earn, FEW, FILMS, found, goesOn, half, HANDS, holds, LEAN, LEVEL, LEVELS, LIGHT, lower, meant, noFilm, PROVED, REAL_CARS, restart, restarted, shed, SIXTY, SMALL, spent, TRIAL, without, yields } from './level.js';
 import { joined } from './cab/joined.js';
 import { lighter } from './world/lean.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
@@ -78,6 +78,7 @@ import { allowed } from './allow.js';
 import { Record } from './game/record.js';
 import { Moves } from './game/moves.js';
 import { Save } from './game/save.js';
+import { steering } from './game/steering.js';
 import { terse } from './picture/terse.js';
 import { OURS, Soon } from './picture/soon.js';
 import { Ahead, ENOUGH, MOST } from './picture/ahead.js';
@@ -254,7 +255,7 @@ canvas.addEventListener('webglcontextlost', () => {
   if (gone++) return;
   // phones take it from a page left in the background. Otherwise this was too much for the machine: just after the start it goes without the next part from now on, and later on, or with none left, there is less of everything
   const away = document.hidden || (front && now - front < 5000), less = away ? undefined : film ? noFilm() : shed(began < Infinity && seen < EARLY && !TRIAL && (!chosen || found())); // a level that is only tried, or that somebody has chosen, is the likeliest to blame
-  record.note('lost', { stage, ready: began < Infinity && Math.round((now - began) / 1000), seen: Math.round(seen), ...(less && { less }), textures, geometries });
+  record.note('lost', { stage, ...(began < Infinity && queues() && { queue: true }), ready: began < Infinity && Math.round((now - began) / 1000), seen: Math.round(seen), ...(less && { less }), textures, geometries });
   if (!away && !less && !lower(true) && now - began < 30_000) return hud.broken();
   const again = (why) => (document.hidden ? document.addEventListener('visibilitychange', () => restart(why, onWay()), { once: true }) : restart(why, onWay()));
   if (away) return again('card');
@@ -340,6 +341,7 @@ view.onThin = () => {
   if (about === 'light') void lighter(cabin.scene, FEWER).then(() => (oneCab(), view.hole?.again(view))); // the levels below have the same cab
 };
 view.onLevel = (to, why) => record.note('level', { to, why });
+view.onTired = (secs) => record.note('sixty', { secs }); // so long it was at 60 a second before it went back to 30
 /** A phone that is slow on the lowest level finds out what its time goes into and tells us, each thing once: picture/costs.js. */
 const costs = !SMALL ? null : (view.costs = new Costs({
   known: APPLE ? [...told(), ...BEFORE] : told(), // an iPhone is never that far behind
@@ -403,6 +405,8 @@ const map = new PaperMap(root, nav, pieces, car);
 
 const game = { record, updates, top, mates, city, nav, pieces, car, traffic, others, people, weather, cabin, sound, hud, clock, map, metro, touch: TOUCH, pad };
 map.pals = mates.pals; // on the map they stand out
+map.names = mates.names;
+map.mates = () => [...others.all.values()].filter((c) => mates.pals.has(c.licence));
 const known = (game.streets = map.known = new Streets(game));
 const fares = (game.fares = new Fares(game));
 const petrol = (game.petrol = new Petrol(game, ROADS.fuel, CITY.id, was?.secs));
@@ -667,6 +671,10 @@ const paying = () => TOUCH && [shop.sheets, hud.mn?.sheets, licence.sheets].some
     Nor does it while the page is out of sight: there an iPhone makes no shaders (mend in warm.js). */
 const GROWN = 900; // ms
 let formed = 0; // since when it is there
+/** They wait in the queue, and its page lies over the street. Until 29 Dec 2026 the light of the street was worked out for them all the same, picture after picture that nobody saw, and all that a picture is made in was kept:
+    of 306 waiting phones in a part of that day's log 15 lost their graphics there, most of them with old Adrenos. Now the card has nothing to do until it is their turn. */
+const queues = () => wasReady && door.open && licence.state === 'wait';
+let entire = false; // the shaders that the start did without are there: they are tried out in what a picture is made in
 const cramped = (now) => !!(formed = paying() ? formed || now : 0) && now - formed > GROWN;
 const settled = async () => { while (paying() || document.hidden) await new Promise((go) => setTimeout(go, 300)); };
 /** And until the cab stands, or for twenty seconds: what comes next stops the picture for a moment. again: it does not. */
@@ -938,6 +946,7 @@ function readInput(dt) {
   if (input.brake < 0.02) input.brake = 0;
   if (input.gas < 0.02) input.gas = 0;
   input.steer = steer;
+  input.soft = steering.soft;
   input.by = pad.holds ? 'wheel' : pad.steer || touch?.steer ? 'thumb' : 'keys';
   gears.foot(car, withClutch ? pad.clutch : null);
   if (gears.slidesIn(car)) sound.gear(true), record.use('gear');
@@ -1041,6 +1050,7 @@ function begin(again) {
     aid = on ? new Aid(car, record) : null;
     record.note('brakes', { on });
   }
+  if (SMALL) record.note('sixty', { on: SIXTY });
   playing = true;
   if (!touch) void sound.relay?.load(); // the indicators have keys only
   if (again && was.spot) goOn();
@@ -1276,8 +1286,10 @@ function tick(dt, now, real = dt) {
     car.told = null;
   }
   if (car.kerb) sound.kerb(car.kerb), pad.shake(car.kerb * 0.3, 70), (car.kerb = 0);
-  view.rest(wasReady && cramped(now));
-  if (!view.rests) city.update(car.x, car.z, dt, playing ? 1 : 3);
+  const queued = queues(), tight = wasReady && cramped(now);
+  if (wasReady) sky.waits = queued;
+  view.rest(tight || (queued && entire));
+  if (!tight) city.update(car.x, car.z, dt, playing ? 1 : 3);
   if (wasReady && playing) south.update(dt, car, fares), dytika.update(dt, car, fares);
   if (wasReady) pieces.update(car, !playing || fares.ride || fares.bound);
   else if (!going) {
@@ -1305,7 +1317,7 @@ function tick(dt, now, real = dt) {
       step(() => (stood.end(), made && made.end()));
       step(() => door.open || (hud.ready(), record.note('ready', { ...took, ...silent(), ...stood.tell(), ...(made && made.tell()), built: { ...built, ...city.when } })));
       step(() => licence.ready());
-      through(bringRest?.(worlds, says ? settled : stands).then((more) => record.note('whole', { ms: Math.round(performance.now() - now), ...more }))), (bringRest = null);
+      through(bringRest?.(worlds, says ? settled : stands).then((more) => (entire = true, record.note('whole', { ms: Math.round(performance.now() - now), ...more })))), (bringRest = null);
       pieces.calm = landmarks.calm = city.far.calm = true;
       city.sx = NaN; // what else one sees from here can come now
       sees(true);
@@ -1358,6 +1370,7 @@ function tick(dt, now, real = dt) {
   sound.update(car, input.gas, weather.felt, weather.wet);
 
   spared('street', kerb, dt);
+  if (queued) return;
   sunlight();
   if (!warm || ((door.open || covered() || phone.isOpen) && wasReady)) return; // nobody sees it, and behind the phone the last picture stays as it is
   renderer.info.reset();

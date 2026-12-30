@@ -17,6 +17,7 @@ const LOOKS = 1000; // whether the cab looks any different: it seldom does
 const ALIVE = 10_000; // and that somebody is at the wheel
 const PATIENCE = 4000; // before we admit that nobody answers
 const AWAY = 170_000; // without touching anything: a little sooner than the city's own three minutes
+const APART = 300_000; // with other streets than the city. After a release its server changes a minute or two later than the site, and two servers of one city not at the same time: that is none of our business
 const OLD = 60_000; // after this long we ask again what pass they have
 const STORE = 'tarifas-city'; // has read what the black screen says
 
@@ -196,7 +197,7 @@ export class Licence {
       if (g.traffic.shared) trams()?.told(m.trams, m.now / 1000); // as long as the cars are our own, so are the trams
       return g.clock.heard(m.now), g.others.hear(m), door.cabs(m.cabs);
     }
-    if (m.t === 'set') return (this.ears = m.ears ?? this.ears), (this.only = m.listen), (this.channel = m.third ?? m.channel), (this.third = !!m.third), (this.there = m.channel && this.channel === 1 ? m.there ?? this.there : 0), (this.elders = this.third && this.channel !== 3 ? m.elders ?? this.elders : 0), this.more(m.radio || 0), this.extra?.band(this.channel, this.third, !!m.channel), this.extra?.show(), m.marks !== undefined && this.extra?.mark(m.marks, m.ranks), m.thanks && this.extra?.thanks(), m.swap && this.extra?.swap(m.swap), m.told && this.extra?.told(m.told), m.cut && this.extra?.cut(m.cut), m.cuts && this.extra?.cuts(m.cuts), m.roomy && this.extra?.roomy(m.roomy); // in here, not as word of its own: a page from before would take that for somebody who speaks
+    if (m.t === 'set') return (this.ears = m.ears ?? this.ears), (this.only = m.listen), (this.channel = m.inside ? 4 : m.third ?? m.channel ?? (m.room ? 1 : undefined)), (this.third = !!m.third), (this.there = m.channel && this.channel === 1 ? m.there ?? this.there : 0), (this.elders = this.third && this.channel !== 3 ? m.elders ?? this.elders : 0), this.more(m.radio || 0), this.extra?.band(this.channel, this.third, !!m.channel, m.room), this.extra?.rooms(!!m.rooms, m.wrong), this.extra?.show(), m.marks !== undefined && this.extra?.mark(m.marks, m.ranks), m.thanks && this.extra?.thanks(), m.swap && this.extra?.swap(m.swap), m.told && this.extra?.told(m.told), m.cut && this.extra?.cut(m.cut), m.cuts && this.extra?.cuts(m.cuts), m.roomy && this.extra?.roomy(m.roomy); // in here, not as word of its own: a page from before would take that for somebody who speaks
     if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.paying && this.line.say({ t: 'pay', on: true }), this.extra?.again();
     if (m.t === 'down') return this.down();
     if (m.t === 'warn') return g.hud.warn(m.secs);
@@ -228,14 +229,21 @@ export class Licence {
       g.fares.talk.check(null);
       return door.out(m.why === 'refund' && this.g.fares.talk.can.paid?.free ? 'code' : m.why, m.until, m.kept);
     }
+    if (m.t === 'map') return this.streets(m.streets);
     if (m.t === 'tail') return g.street.wheels.hear(m);
     if (m.t === 'stands') return g.street.piatsa.hear(m);
     if (m.t === 'top') return g.top.hear(m);
     if (m.t === 'fits') return g.others.dress(m);
-    if (m.t === 'mates') return g.mates.hear(m);
+    if (m.t === 'mates') return g.mates.hear(m), this.extra?.show(); // the friend who speaks may have a name now
     if (m.t === 'bump') return this.bumped(m);
     if (m.t === 'fault') return g.fares.blamed(m);
     this.extra?.hear(m);
+  }
+  /** The city has said which streets it has. If they are not ours for a while, that is noted, once: nobody does anything about it yet. */
+  streets(theirs) {
+    const ours = this.g.nav?.map;
+    if (!ours || theirs === ours) return clearTimeout(this.apart), void (this.apart = null);
+    this.apart ??= setTimeout(() => this.g.record.note('map', { ours: ours.slice(0, 8), city: theirs.slice(0, 8) }), APART);
   }
   /** Something an admin can switch on while the city runs. Its code is only fetched then. since: when, or 0. */
   async more(since) {

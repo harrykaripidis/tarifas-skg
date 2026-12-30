@@ -146,7 +146,7 @@ export class Shop {
   /** Their friends, out of the menu, and the taxis that they could ask. */
   mates(from) {
     const { hud, licence, mates: is, others, car } = this.g, muted = licence.extra?.muted;
-    const e = mates(this.sheets, from, { get city() { return here(); }, own: licence.number, around: () => is.around(others.near, car, (n) => n !== licence.number && !muted?.has(n)), onUse: (what) => hud.onUse?.(what) });
+    const e = mates(this.sheets, from, { get city() { return here(); }, own: licence.number, around: () => is.around(others.near, car, (n) => n !== licence.number && !muted?.has(n)), room: () => licence.extra?.company, onUse: (what) => hud.onUse?.(what) });
     hud.onUse?.('menu mates');
     is.read();
     e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';

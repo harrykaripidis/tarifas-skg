@@ -152,7 +152,7 @@ export class Fares {
     this.sure = null; // the question whether the passenger is to get out, while it is there: see kick.js
     this.slip = null; // the receipt that is there to be read: { ride, line, clip }, and clip is what its film would be made of
     this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
-    this.bound = null; // where the next one goes, see `expect`: { tourist, guest, queue (from a taxi rank), voice, x, z, until, to }
+    this.bound = null; // where the next one goes, see `expect`: { tourist, guest, queue (from a taxi rank), host (says how things are done, host.js), voice, x, z, until, to }
     this.outside = 0; // passengers in a row who got in far from the centre and did not go back to it, see HOMEWARD
     this.lately = JSON.parse(localStorage.getItem(LATELY) || '[]'); // where the last passengers went, newest last
     this.thess = thess; // the phone app that sends a cab to somebody nearby
@@ -665,11 +665,11 @@ export class Fares {
   /** Somebody waves, and the cab slows down. Where they want to go is settled now, for the streets there have to come first. It holds for whoever gets in around here, unless only this voice can say it. */
   async expect(p) {
     if (p.thess && (this.thessDests.has(p.thess) || this.thessPlans.has(p.thess))) return;
-    const { car, pieces } = this.g, { bound } = this;
+    const { car, pieces } = this.g, { bound } = this, host = !!this.host?.greets(p); // whether they are that passenger is known only once the server has answered. Somebody waves right where a shift starts, and until 30 Dec 2026 what was settled before the answer held, and the ride was as long as any other
     if (!pieces) return;
     voiceFor(p, this.fresh);
-    if (bound && bound.tourist === !!p.tourist && bound.queue === !!p.rank && bound.guest === p.guest && (bound.voice === p.voice || !bound.to?.clip) && this.t < bound.until && Math.hypot(bound.x - car.x, bound.z - car.z) < AROUND && (!bound.to || this.still(bound.to))) return;
-    const mine = (this.bound = { tourist: !!p.tourist, queue: !!p.rank, guest: p.guest, voice: p.voice, x: car.x, z: car.z, until: Infinity, to: null }), work = this.choosing(true, mine.tourist, p.voice, p);
+    if (bound && bound.tourist === !!p.tourist && bound.queue === !!p.rank && bound.guest === p.guest && bound.host === host && (bound.voice === p.voice || !bound.to?.clip) && this.t < bound.until && Math.hypot(bound.x - car.x, bound.z - car.z) < AROUND && (!bound.to || this.still(bound.to))) return;
+    const mine = (this.bound = { tourist: !!p.tourist, queue: !!p.rank, guest: p.guest, host, voice: p.voice, x: car.x, z: car.z, until: Infinity, to: null }), work = this.choosing(true, mine.tourist, p.voice, p);
     try {
       for (let given; this.bound === mine; ) {
         const { done, value } = work.next(given);

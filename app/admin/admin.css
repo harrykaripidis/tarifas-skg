@@ -467,6 +467,10 @@ header .kinds { margin-bottom: 0; }
 .say { position: absolute; font-size: 11.5px; line-height: 1; white-space: nowrap; color: var(--soft); }
 b.say { color: var(--ink); }
 /* what came in, and what is taken off it */
+.swing .col > i { position: absolute; left: 50%; width: 9px; height: 9px; margin: 0 0 -4.5px -4.5px; border-radius: 50%; background: var(--ink); visibility: hidden; } .swing .col:hover > i { visibility: visible; }
+.swing .spot { pointer-events: none; }
+.pumps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 24px 32px; }
+.pumps h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 14px; font-size: 14px; } .pumps h3 b { font-size: 20px; } .pumps h3 small { margin-left: auto; font-weight: 400; font-size: 12.5px; color: var(--soft); }
 .chart.flow { padding-left: 46px; }
 .flow .col { padding: 0; }
 .flow .col > i { position: absolute; left: 19%; right: 19%; border-radius: 3px; background: var(--cost); }
@@ -665,6 +669,9 @@ a.plate { text-decoration: none; }
 .line .time:hover { color: var(--ink); text-decoration: underline; }
 .line .plate { width: 30px; height: 20px; border-width: 1.5px; border-radius: 4px; font-size: 12.5px; }
 .line .why { display: block; font-size: 13px; }
+.line .beside { display: block; font-size: 13px; color: var(--soft); }
+.line .doubt { display: block; font-size: 13px; color: var(--soft); }
+.line .doubt.sure { color: var(--bad); font-weight: 700; }
 .line b { color: var(--bad); }
 .line .text { margin-right: 10px; }
 .line .role { display: inline-flex; gap: 0 8px; font-size: 13px; color: var(--soft); white-space: nowrap; }
@@ -712,6 +719,7 @@ a.plate { text-decoration: none; }
 .way { display: inline-grid; place-content: center; justify-self: start; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 4px; background: #cdd9f4; color: var(--ink); font-weight: 800; font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .way[data-n="2"] { background: var(--ink); color: #fff; }
 .way[data-n="3"] { background: var(--cab); }
+.way[data-n="room"] { background: #d9ead3; }
 .way[data-n="0"] { background: linear-gradient(90deg, #cdd9f4 33%, var(--ink) 33% 67%, var(--cab) 67%); color: transparent; }
 .plate.base, .airs .plate.base { width: auto; padding: 0 6px; background: var(--bad); color: #fff; }
 .line.now { align-items: center; background: #fdf0c4; box-shadow: inset 3px 0 var(--cab); animation: now .32s cubic-bezier(.2, .8, .2, 1); }

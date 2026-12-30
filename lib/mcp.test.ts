@@ -106,7 +106,7 @@ test('whatever the panel does a tool does as well, and nobody can add to one wit
 test('whatever a page of the panel reads a tool reads as well', () => {
   const other: Record<string, string> = { 'city.headcount': 'city.count', 'city.maps': 'city.built', 'city.state': 'city.everywhere', 'stats.daily': 'stats.stats', 'stats.answered': 'stats.stats', 'log.everything': 'log.shifts', 'find.found': 'find.bare', 'updates.html': 'updates.everyUpdate', 'terms.shelter': 'terms.sheltered' }; // the same, had in another way
   const from = (file: string, where: RegExp) => [...readFileSync(file, 'utf8').matchAll(where)].flatMap(([, names, lib]) => names.split(',').map((n) => n.trim().split(' as ')[0]).filter((n) => /^[a-z]/.test(n) && !n.startsWith('type ')).map((n) => `${lib}.${n}`));
-  const has = from('lib/mcp.ts', /^import \{(.+)\} from '\.\/([\w/]+)'/gm), pages = globSync('app/admin/**/*.{ts,tsx}').filter((f) => !/admin\/(actions|login|connect|tape)/.test(f)); // no tool plays how drivers sounded, on purpose
+  const has = from('lib/mcp.ts', /^import \{(.+)\} from '\.\/([\w/]+)'/gm), pages = globSync('app/admin/**/*.{ts,tsx}').filter((f) => !/admin\/(actions|login|connect|tape|ear\/)/.test(f)); // no tool plays how drivers sounded, on purpose. ear shows nothing: it only gives a line of the page its pass to the city
   const lacks = pages.flatMap((f) => from(f, /^import \{(.+)\} from '@\/lib\/([\w/]+)'/gm).filter((n) => !/^(admin|cities)\.|^city\.cityOf$/.test(n) && !has.includes(other[n] || n)).map((n) => `${n} of ${f}`));
   assert.ok(pages.length > 20 && has.length > 60);
   assert.deepEqual(lacks, [], 'what a page shows has no tool in lib/mcp.ts');
@@ -256,6 +256,12 @@ test('who sees and opens our Instagram is counted by day, each once in a report,
   const [today] = (await good('read_log', { what: 'counts' })).newest_first;
   assert.deepEqual(Object.entries(today).filter(([k]) => k.startsWith('insta')).sort(), [['insta:drive', 1], ['insta:load', 2], ['insta:load:opened', 1]]);
 });
+test('a page whose streets are not those of its city is counted once, however often a report says so', async () => {
+  const { keep } = await import('./log'), report = (n: number, ...notes: unknown[]) => keep({ visit: ride(320 + n), items: notes.map((more) => [1, 'map', more]) as never }, new Headers());
+  await report(1, { ours: 'a', city: 'b' }, { ours: 'a', city: 'c' });
+  await report(2, { ours: 'a' }, null);
+  assert.equal((await good('read_log', { what: 'counts' })).newest_first[0]['map:apart'], 1);
+});
 test('who hears of the pass for less, and who opens its page, is counted by day', async () => {
   const { keep } = await import('./log'), report = (n: number, ...notes: unknown[]) => keep({ visit: ride(310 + n), items: notes.map((more) => [1, 'less', more]) as never }, new Headers());
   await report(1, {}, { opened: true }, { opened: true });
@@ -339,6 +345,11 @@ test('the city', async () => {
   assert.deepEqual((await settled()).direct, []);
   const { wireless_channels: air, second_channel_opens_at: from } = await good('get_city');
   assert.deepEqual([air, from], [[{ channel: 1, for: 'work', listen: 1, percent_full: 62, drivers_who_spoke: 7 }, { channel: 2, for: 'chat', open_since: '2026-12-25 12:00', listen: 0, percent_full: 10, drivers_who_spoke: 2 }, { channel: 3, for: 'experienced drivers', have_it: 0, listen: 0 }], undefined], 'nothing opens it by itself');
+  assert.deepEqual((await good('get_city')).channels_of_friends, []);
+  Object.assign(cab, { channel: 4, room: 1234 });
+  const { channels_of_friends: [those], wireless_channels: [first1] } = await good('get_city');
+  assert.deepEqual([those.channel, those.drivers.length, those.drivers[0].driver, those.drivers[0].taxi, those.drivers[0].silenced, first1.listen], [1234, 1, '00000000', 7, undefined, 0], 'who is with their friends');
+  Object.assign(cab, { channel: undefined, room: undefined });
   assert.deepEqual([(await good('change_settings', { wireless_second_channel: 'auto' })).now.wireless_second_channel, (await good('get_city')).second_channel_opens_at], ['auto', { percent_full: 65, drivers_who_spoke: 5 }]);
   assert.deepEqual([(await good('change_settings', { wireless_third_channel: 'off' })).now.wireless_third_channel, (await good('get_city')).wireless_channels[2]], ['off', { channel: 3, for: 'experienced drivers', closed: true }]);
   assert.equal((await settled()).licences, 9);
@@ -449,6 +460,12 @@ test('what drivers said on the radio, and what came of it', async () => {
   const [base] = await d.insert(s.talks).values({ secs: 3, at: ago(0.5), text: 'εδώ κέντρο' }).returning(); // an admin
   const [other] = await d.insert(s.talks).values({ ...said, playerId: ME, at: ago(0.2), text: 'στο δύο', channel: 2 }).returning(), heard = async (channel: number) => (await good('search_wireless', { channel })).from_players.map((t: Got) => [t.said, t.channel]);
   assert.deepEqual([(await heard(1)).length, await heard(2), (await good('read_wireless')).cities[0].channels.map((c: Got) => c.in_the_last_hour)], [3, [['στο δύο', 2]], [1, 1, 0]]);
+  const rooms = await d.insert(s.talks).values([1234, 20_000].map((channel, i) => ({ ...said, playerId: i ? YOU : ME, at: ago(0.3 + i / 10), text: `στην παρέα ${i}`, channel }))).returning(), by9 = async (channel: number | string, tool = 'read_wireless') => (await good(tool, { channel })).from_players.map((t: Got) => [t.said, t.channel]);
+  assert.deepEqual([await by9('friends'), await by9('friends', 'search_wireless'), (await by9(20_000)).filter((l: unknown[]) => l[1] !== 'all'), (await heard(1)).length], [[['στην παρέα 0', 1234], ['στην παρέα 1', 20_000]], [['στην παρέα 0', 1234], ['στην παρέα 1', 20_000]], [['στην παρέα 1', 20_000]], 3], 'any of them, or one, and nowhere else');
+  const whole = await good('read_wireless');
+  assert.deepEqual([whole.cities[0].channels_of_friends.in_the_last_hour, !!whole.cities[0].channels_of_friends.last_heard, whole.cities[1].channels_of_friends, whole.from_players.filter((l: Got) => l.channel >= 1000).length], [2, true, { in_the_last_hour: 0, last_heard: null }, 2], 'and among all');
+  await bad('read_wireless', { channel: 7 }, /nvalid/);
+  for (const r of rooms) await d.delete(s.talks).where(eq(s.talks.id, r.id));
   await d.delete(s.talks).where(eq(s.talks.id, other.id));
   for (const [tool, i] of [['read_wireless', {}], ['search_wireless', { text: 'κεντρο' }]] as const) { const [{ at: _, link, ...first }] = (await good(tool, i)).from_players; assert.equal(link, `${HOME}/admin/wireless/said?at=${+base.at}&on=${base.id}&city=athens&channel=1#here`); assert.deepEqual(first, { speaker: 'admin', seconds: 3, said: 'εδώ κέντρο' }); }
   await d.delete(s.talks).where(eq(s.talks.id, base.id));

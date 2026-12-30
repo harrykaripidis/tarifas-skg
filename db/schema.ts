@@ -304,6 +304,14 @@ export const waits = pgTable('waits', {
   city: city(),
 });
 
+/** Every map that has been online (tools/mapver.mjs), written by tools/db.mjs. n is for people to talk about: programs compare the hash. If an old map comes back, it is the old number again. */
+export const maps = pgTable('maps', {
+  city: text().notNull(),
+  hash: text().notNull(),
+  n: integer().notNull(),
+  createdAt: now('created_at'),
+}, (t) => [primaryKey({ columns: [t.city, t.hash] })]);
+
 /** How many were in the city, minute by minute: the city server notes it (server/past.ts), /admin draws it (lib/crowd.ts). */
 export const crowd = pgTable('crowd', {
   at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
@@ -318,8 +326,8 @@ export const afar = pgTable('afar', {
   far: smallint().array().notNull(),
 });
 
-/** A long moment in which the city stood still. All in milliseconds, but at (the clock when it was over) and open (how many seconds it had been the city by then). work: it had a processor. clearing: of that, about how long Node took to clear up its memory. queue: it was ready, but the processors had something else to do. What is left it waited for something, like the disk. Without work and queue the machine does not say. */
-export type Stood = { at: number; ms: number; open: number; work?: number; queue?: number; clearing: number };
+/** A long moment in which the city stood still. All in milliseconds, but at (the clock when it was over) and open (how many seconds it had been the city by then). work: it had a processor. clearing: of that, about how long Node took to clear up its memory. queue: it was ready, but the processors had something else to do. What is left it waited for something, like the disk. Without work and queue the machine does not say. what: the parts of the server that took the longest just then (server/parts.ts), threads being how long it waited for those of the traffic. */
+export type Stood = { at: number; ms: number; open: number; work?: number; queue?: number; clearing: number; what?: Record<string, number> };
 /** How the machine was doing, minute by minute, in megabytes: the city server notes it, get_server tells it (lib/box.ts). */
 export const box = pgTable('box', {
   at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
@@ -430,10 +438,19 @@ export const talks = pgTable('talks', {
   back: timestamp({ withTimezone: true }), // of a strike that took them off the air: until when. Whoever gets another one right after that is off it for longer. null: it did not, or it was before 27 Dec 2026
   carried: text().array().notNull().default([]), // of a strike: the passes that have gone to another browser since then, by their ids. It counts there as well: see follow() in lib/strikes.ts
   trouble: text(), // why it was not written down, or not checked
+  doubt: real(), // of a line that nobody could check: how much Jev alone took it for an attack, contempt or filth, from 0 to 1. null: it was checked, or not even Jev has said
   role: real(), // how much it sounds like a real cabbie, from 0 to 1: see lib/thanks.ts. null: nobody asked
   thanks: text({ enum: ['sent', 'soon', 'most', 'told'] }), // what came of it. null: it did not sound like one
   amiss: boolean().notNull().default(false), // an admin says that this was wrong
 }, (t) => [index('talks_at').on(t.at), index('talks_player').on(t.playerId, t.at)]);
+/** The accounts from which the AI is paid, once one of them was empty: see lib/spent.ts. */
+export const spent = pgTable('spent', {
+  account: text({ enum: ['claude', 'jev'] }).primaryKey(),
+  since: timestamp({ withTimezone: true }).notNull(), // of the first refusal
+  last: timestamp({ withTimezone: true }).notNull(),
+  told: timestamp({ withTimezone: true }), // when an admin was written to about it
+  over: timestamp({ withTimezone: true }), // null: it is still empty
+});
 /** How such a line sounded, while an admin has it recorded (lib/tapes.ts, which also deletes it after 48 hours). It goes with its line, and with the player. Only of drivers who have agreed to it. */
 export const tapes = pgTable('tapes', {
   talkId: uuid('talk_id').primaryKey().references(() => talks.id, { onDelete: 'cascade' }),

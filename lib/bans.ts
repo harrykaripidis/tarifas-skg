@@ -78,6 +78,20 @@ export async function newcomers(quiet: Settings['quiet'], now = Date.now()): Pro
   return new Map([...until].filter(([, t]) => t > now));
 }
 
+export const HOT = 10; // minutes after somebody was cut off in which whoever talks from the same address is pointed out
+export type Beside = { player: string; licence: number | null; at: number };
+/** Which of these lines of the wireless somebody said within HOT minutes after another player at an address of theirs was cut off, whom, as which taxi, and when. For an admin, who decides: it may be the same person in a browser that they had before, for whom newcomers() does not hold, but as well somebody else in the house. Only while that one is still off the air, not where strangers share the address, and like newcomers() worked out anew each time and written down nowhere. */
+export async function beside(lines: string[], quiet: Settings['quiet'], now = Date.now()): Promise<Map<string, Beside>> {
+  const off = still(quiet, now);
+  if (!off.length || !lines.length) return new Map();
+  const l = await rows<Beside & { id: string }>(sql`
+    select distinct on (t.id) t.id, a.player_id as player, (extract(epoch from a.cut_at) * 1000)::float8 as at, (select licence from talks where player_id = a.player_id order by at desc limit 1) as licence
+    from talks t join addresses b on b.player_id = t.player_id join addresses a on a.ip = b.ip and a.player_id <> b.player_id
+    where t.id = any (${ids(lines)}::uuid[]) and a.player_id = any (${ids(off)}::uuid[]) and t.at > a.cut_at and t.at < a.cut_at + ${HOT}::int * interval '1 minute' and ${CROWD}::int > ${strangers(ids(off))}
+    order by t.id, a.cut_at desc`).catch((e) => { if (early(e)) return []; throw e; });
+  return new Map(l.map(({ id, ...who }) => [id, who]));
+}
+
 export type Near = { id: string; last: number; banned: boolean };
 /** Where somebody came from, the last first, and who else came from there: often the same person, but also a family, a café, or strangers on a mobile network. of: how many those are in all. */
 export async function around(player: string, now = Date.now()): Promise<{ addresses: { ip: string; last: number }[]; near: Near[]; of: number }> {

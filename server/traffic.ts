@@ -4,7 +4,7 @@ import { CITY } from '#here';
 import { blame } from '../src/game/blame.js';
 import { hourAt, skyAt } from '../src/game/clock.js';
 import { apart, toBits } from '../src/game/decks.js';
-import { Round, Trail } from '../src/game/errands.js';
+import { Round, Rubbish, Trail } from '../src/game/errands.js';
 import { BOTH, Flow, USUAL } from '../src/game/flow.js';
 import { Nav } from '../src/game/nav.js';
 import { both, SHEETS } from '../src/game/sheets.js';
@@ -12,6 +12,7 @@ import { Squares } from '../src/game/squares.js';
 import type { Fault, Step } from './city';
 import { names, unload } from './handover';
 import type { Thing } from './reports';
+import { Sets } from '../src/game/rubbish.js';
 import { Walls } from '../src/game/walls.js';
 import { DECK, LIT, pack, REACH } from '../src/game/wire.js';
 
@@ -34,8 +35,9 @@ const HONK = 300; // milliseconds that a horn is passed on
 // Milliseconds that a tick may take on average, with everything that is told about it. Above that there are fewer cars for everybody, and below the second number slowly more again.
 // Above OVER it is late at most of its steps, as when others on the same host want the processors all at once: then three times as quickly.
 const OVER = 92, FULL = 78, EASY = 72, FEWEST = 0.45;
+const HOUR = +(process.env.CITY_HOUR || 0); // for a trial: two of them can only be compared if both have the traffic of the same hour
 /** How full the streets may be from now on, if a tick has cost so much on average. */
-export const thinner = (thin: number, cost: number) => (cost > FULL ? Math.max(FEWEST, thin - (cost > OVER ? 0.003 : 0.001)) : cost < EASY ? Math.min(1, thin + 0.001) : thin);
+export const thinner = (thin: number, cost: number) => (process.env.CITY_FULL ? 1 : cost > FULL ? Math.max(FEWEST, thin - (cost > OVER ? 0.003 : 0.001)) : cost < EASY ? Math.min(1, thin + 0.001) : thin);
 const SEEN = { check: 45, closed: 32 }, AROUND = 40; // metres from which one sees that the police stop people, or that a street is closed, and within which other cars are the same queue
 const RUSH = 60; // tries at once to put a car around somebody who has just got here, four ticks long: more would keep the others waiting
 
@@ -43,8 +45,8 @@ export function streets() {
   const read = (f: string, of: string) => JSON.parse(readFileSync(new URL(`../public/${CITY.files}${of}/${f}.json`, import.meta.url), 'utf8'));
   // the whole of it: somebody is always somewhere
   const { graph, places, stops } = both(...SHEETS.map((of) => ({ graph: read('graph', of), places: read('places', of), stops: read('stops', of) })) as Parameters<typeof both>);
-  const walls = new URL(`../public/${CITY.files}pieces/walls.bin`, import.meta.url); // cut when the site is built
-  return Object.assign(new Nav().read(graph, places).serve(stops), existsSync(walls) && { walls: new Walls(readFileSync(walls)) });
+  const [walls, bins] = ['walls', 'rounds'].map((f) => new URL(`../public/${CITY.files}pieces/${f}.bin`, import.meta.url)); // cut when the site is built
+  return Object.assign(new Nav().read(graph, places).serve(stops), existsSync(walls) && { walls: new Walls(readFileSync(walls)) }, existsSync(bins) && { bins: new Sets(new Int32Array(new Uint8Array(readFileSync(bins)).buffer)) });
 }
 
 /** The numbers that the pages know the cars by. */
@@ -149,6 +151,7 @@ export class Streets {
   pages = new Map<string, Page>();
   protected last = 0;
   private beat = 0;
+  private rubbish: Rubbish;
   protected ids = new Numbers();
   private telling = new Telling();
   private spent = 0;
@@ -158,6 +161,7 @@ export class Streets {
   constructor(protected nav: Nav, protected say: (id: string, m: object) => void = () => {}) {
     this.flow = new Flow(nav, USUAL);
     this.flow.thrift = true;
+    this.rubbish = new Rubbish(this.flow);
     this.flow.rush = RUSH;
     this.flow.onHonk = (c: Car) => (c.honk = this.last);
   }
@@ -172,7 +176,7 @@ export class Streets {
   }
   /** One step of the whole traffic, ten times a second. */
   tick(now: number, drivers: Driver[]): void | Promise<boolean> {
-    const from = performance.now(), { flow } = this, dt = Math.min(0.25, (now - this.last) / 1000), hour = hourAt(now), seen = new Set(drivers.map((d) => d.id));
+    const from = performance.now(), { flow } = this, dt = Math.min(0.25, (now - this.last) / 1000), hour = HOUR || hourAt(now), seen = new Set(drivers.map((d) => d.id));
     this.last = now;
     this.beat++;
     this.spare();
@@ -198,6 +202,7 @@ export class Streets {
       if (this.beat % 3 === 0) p.trail.update(p), this.report(p);
       if (flow.home(p)) p.round.update(dt, p, hour, all);
     }
+    this.rubbish.update(hour, all);
     this.number(flow.cars as Car[]);
     this.spent += performance.now() - from;
   }

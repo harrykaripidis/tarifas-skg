@@ -23,6 +23,7 @@ import { Turn, city, heard, judged, line, replied, said } from '@/lib/play';
 import { hostOf, pass } from '@/lib/straight';
 import { SITE } from '@/lib/site';
 import { current, settled } from '@/lib/settings';
+import { credit } from '@/lib/spent';
 import { TRIES, trying } from '@/lib/trying';
 import { free } from '@/lib/tutorial';
 import { keep, named, take } from '@/lib/takes';
@@ -41,7 +42,7 @@ export const maxDuration = 60;
 
 const used = new Map<string, number>(); // since the last time it was written down
 const spend = (what: string, n: number) => void used.set(what, (used.get(what) || 0) + n);
-const HOUSE = services(key, spend);
+const HOUSE = services(key, spend, undefined, undefined, credit);
 const write = () => {
   const e = Object.fromEntries([...used].map(([k, n]) => ['used:' + k, n]));
   used.clear();

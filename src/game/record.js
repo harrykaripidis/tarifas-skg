@@ -64,6 +64,7 @@ export class Record {
   constructor(stats) {
     this.stats = stats;
     this.ready = new Promise((ok) => (this.go = ok));
+    this.late = null;
     this.secs = this.her = this.km = this.at = 0; // her: of these seconds, those with a ταξιτζού at the wheel
     this.thinned = {}; // of these seconds, those on a lower level of detail than the shift began with
     this.input = performance.now(); // when somebody last touched anything
@@ -203,18 +204,43 @@ export class Record {
     this.session = again ? before?.session : undefined;
     this.tutorial = this.session ? before?.tutorial : undefined; // 'on': their first passenger says how things are done, see host.js
     for (const pause of this.session ? [] : [1000, 3000, 0]) {
-      try {
-        ({ session: this.session, tutorial: this.tutorial, drivers: this.drivers } = await send('start', { ...data, ...(!allowed() && { quality: '', loadMs: 0 }), ...this.place, city: here(), visit: this.visit, by: { ...came(), friend: friend() || undefined } }));
-        arrived();
-        break;
-      } catch (e) {
-        console.warn('[record]', e.message);
-        if (/ 4(03|29)$/.test(e.message)) break; // no use asking again
-        await new Promise((ok) => setTimeout(ok, pause));
-      }
+      if (await this.enrol(data)) break;
+      await new Promise((ok) => setTimeout(ok, pause));
     }
     this.at = performance.now() - EVERY + 3e3; // soon the first time: some pages are gone within half a minute, and without a word
+    this.begun = true;
     this.go(!!this.session);
+  }
+  /** Asks our server for a shift. True: no use asking again at once. late: what to ask with later on, if there is none yet. */
+  async enrol(data) {
+    this.late = null;
+    try {
+      const is = await send('start', { ...data, ...(!allowed() && { quality: '', loadMs: 0 }), ...this.place, city: here(), visit: this.visit, by: { ...came(), friend: friend() || undefined } });
+      ({ session: this.session, tutorial: this.tutorial, drivers: this.drivers } = is);
+      if (!this.session) this.late = data; // its database is away
+      arrived();
+      return true;
+    } catch (e) {
+      console.warn('[record]', e.message);
+      const no = / 4(03|29)$/.test(e.message);
+      if (!no) this.late = data;
+      return no;
+    }
+  }
+  /** There was no shift when they began, and so no conversations: on 29 Dec 2026 somebody bought a pass and drove for hours with passengers who did not answer, because our server had not answered in the first four seconds.
+      Asked with every report, and when they want to talk. What they have driven until then is in no shift. */
+  async again() {
+    const data = this.late;
+    if (!data || this.session || !this.begun) return; // while it begins it is asked again as it is
+    await this.enrol({ ...data, fresh: false }); // no first passenger any more who says how things are done
+    if (!this.session) return;
+    this.total += this.secs;
+    this.secs = this.her = this.km = 0;
+    this.thinned = {};
+    this.ready = Promise.resolve(true);
+    this.note('enrolled', { secs: Math.round(this.total) });
+    if (this.ride) this.boards(this.ride);
+    this.onLate?.();
   }
   /** Whether somebody has touched anything lately. */
   get there() {
@@ -242,7 +268,7 @@ export class Record {
   }
   beat(last) {
     this.at = performance.now();
-    if (!this.session && !last) return;
+    if (!this.session && !last) return void this.again();
     const log = this.pack();
     if (!this.session) return void (log && this.pass('log', log, last)); // somebody who never got to play
     if (last && this.secs < 1 && !log) return;
@@ -276,7 +302,10 @@ export class Record {
     this.ride = R;
     R.key = uuid();
     R.from = { t: R.t, km: R.km, lines: R.talk.length }; // a ride that goes on after a break: what came before has been sent
-    this.ready.then((on) => on && quiet(send('board', { session: this.session, ride: R.key, passenger: R.person?.name || '', voice: R.p.voice || '', tourist: !!R.tourist, destination: R.dest.el })));
+    this.ready.then((on) => on && this.boards(R));
+  }
+  boards(R) {
+    quiet(send('board', { session: this.session, ride: R.key, passenger: R.person?.name || '', voice: R.p.voice || '', tourist: !!R.tourist, destination: R.dest.el }));
   }
   /** then: what to do with the answer, as in pass. */
   end(R, outcome, paid, last, then) {

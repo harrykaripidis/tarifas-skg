@@ -159,7 +159,7 @@ test('whoever drives up to it late at night finds somebody waiting in every lane
     for (let far = 365; far > 60; far -= 1.4) {
       Object.assign(me, { x: o.x - o.dx * far, z: o.z - o.dz * far }), (f.time += 0.1), (f.cabs = [me]);
       f.fill([me], 3);
-      for (const c of f.cars) if (!known.has(c)) known.add(c), assert.ok(!f.watched(c.x, c.z, [me]), `${o.name}: one appears before their eyes`);
+      for (const c of f.cars) if (!known.has(c)) known.add(c), assert.ok(!f.watched(c.x, c.z), `${o.name}: one appears before their eyes`);
       f.step(0.1, [me], 0);
     }
     for (let k = 0; k < f.lanes(e, dir).n; k++) {
