@@ -1,11 +1,11 @@
 // The two pages about what one can buy: the pass with which the passengers answer, and the one with the better cab as well. Only downloaded where something is for sale, with their looks and their pictures.
 import { lasts } from '../game/lasts.js';
 import { TICKET, finer } from './finer.js';
-import { ONCE, REAL, because, euros, last, once } from './pay.js';
+import { MOVES, ONCE, REAL, because, euros, last, once } from './pay.js';
 import { closed, refused } from './where.js';
 
 /** What people ask themselves before they press it, and nothing else. The next page has Stripe's form, and shows whichever ways to pay the browser has. */
-const small = (says = '', more = '') => `<p class="small">Οι πελάτες είναι AI.${says} <a href="/oroi" target="_blank">Όροι</a>${more}</p>`;
+const small = (says = '', more = '') => `<p class="small">${MOVES} Οι πελάτες είναι AI.${says} <a href="/oroi" target="_blank">Όροι</a>${more}</p>`;
 /** passes: with more than one, each has a button that says how long it lasts, and pressing it is the choice. The longest is the one that we suggest, and the others are quiet. Until when each is good stands on it, or with only one over it. also: what stands under them. more: as in once(). */
 const foot = (passes, print, also = '', real = '', more = false) => `<footer><p class="once">${passes[1] ? ONCE : once(passes[0], more)}</p>${passes.map((p, i) => `<button class="pay${passes[i + 1] ? ' quiet' : ''}" data-hours="${p.hours}"><b>${lasts(p.hours)}${passes[1] ? `<small>ως ${last(p.hours)}</small>` : ''}</b>${p.was ? `<s>${euros(p.was)}</s>` : ''}<span>${euros(p.cents)}${real && `<small>${real}</small>`}</span></button>`).join('')}${also}<p class="wrong" role="status"></p>${print}</footer>`;
 

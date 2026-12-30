@@ -6,6 +6,7 @@
 //   c/<cx>_<cz>.bin   one 250 m chunk: surfaces, kerbs, buildings, trees, cars, signs
 // With --south the same for the southern suburbs, into public/south/: only what the centre does not have. See south.mjs.
 // With --dytika the western suburbs, into public/dytika/, which join on to both and are made in the same way as the next. See dytika.mjs.
+// With --gaps the three pieces that the first of those forgot, into data/gaps/: what gaps.mjs then puts into that sheet. See there.
 // With --west the stretch of the Kifisos between the two, into data/west/: what west.mjs then puts into both. See there.
 // With CITY_ID=thessaloniki another city, from data/raw/thessaloniki/ into public/thessaloniki/map/: one sheet, with the sea in it. What the tools know about a city: cities/.
 import fs from 'node:fs';
@@ -50,7 +51,7 @@ import { segments, wild, within } from './wild.mjs';
 import { PORT, quarter } from '../src/world/quarters.js';
 import { CITY } from '#here';
 
-const SOUTH = process.argv.includes('--south'), DYTIKA = process.argv.includes('--dytika'), WEST = DYTIKA || process.argv.includes('--west'), W = DYTIKA ? await import('./dytika.mjs') : WEST ? await import('./west.mjs') : null, // only Athens has these two, and they ask for its sheets 
+const SOUTH = process.argv.includes('--south'), GAPS = process.argv.includes('--gaps'), DYTIKA = GAPS || process.argv.includes('--dytika'), WEST = DYTIKA || process.argv.includes('--west'), W = GAPS ? await import('./gaps.mjs') : DYTIKA ? await import('./dytika.mjs') : WEST ? await import('./west.mjs') : null, // only Athens has these two, and they ask for its sheets 
   RAW = path.resolve('data/raw', CITY.files, DYTIKA ? 'dytika' : WEST ? 'west' : ''), RAWS = SOUTH ? [RAW, path.join(RAW, 'south')] : [RAW];
 /** The map that this part joins on to: which chunks it has, and which number each street gets. */
 const JOIN = SOUTH ? S : WEST ? W : null;
@@ -799,7 +800,7 @@ recognisable([...buildings, ...unhoused], { H, file: path.join(OUT, 'landmarks.j
 if (SOUTH) S.others(path.join(OUT, 'landmarks.json'), was('landmarks.json'), log);
 if (quick) process.exit(0);
 const fresh = JOIN ? ((there) => ([x, z]) => !there.some((c) => Math.hypot(c[0] - x, c[1] - z) < 60))([...was('places.json').churches, ...(WEST ? W.base().places.churches : [])]) : () => true;
-fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ ...(DYTIKA ? W.here({ addresses, landmarks }) : { addresses, landmarks }), famous, churches: churches(els, P).filter((c) => fresh(c) && (!DYTIKA || D.isOurs(...c))), ...(SEA && { towns: towns.map((t) => [t.name, t.en]) }) }));
+fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ ...(DYTIKA ? W.here({ addresses, landmarks }) : { addresses, landmarks }), famous, churches: churches(els, P).filter((c) => fresh(c) && (!DYTIKA || W.isOurs(...c))), ...(SEA && { towns: towns.map((t) => [t.name, t.en]) }) }));
 
 // Every building as a simple box for the distant skyline, grouped by square kilometre.
 {

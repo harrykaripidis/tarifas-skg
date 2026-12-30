@@ -35,5 +35,6 @@ test('on a ride: the button says how many are left, after the fifth there is non
   assert.deepEqual(Array.from({ length: 5 }, () => { const { on, left } = press(); return [on, left]; }), [[true, 5], [true, 4], [true, 3], [true, 2], [true, 1]]);
   const no = press();
   assert.deepEqual([no.on, no.left, no.said.length], [false, 0, 1]);
+  assert.match(no.said[0], /και με πάσο.*GPS.*λεφτά του παιχνιδιού/, 'on 30 Dec 2026 somebody who had paid took it for a fault');
   assert.deepEqual([press({ first: true }).on, press({}, true).on], [true, true]);
 });

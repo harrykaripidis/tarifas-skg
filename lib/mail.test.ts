@@ -5,7 +5,7 @@ import { fresh } from './fresh';
 
 // a database of its own, in memory, and a Resend that says what it is told to
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none', RESEND_API_KEY: 're_none', SITE_URL: 'https://www.tarifas.cab' });
-const { claim, grant, revoke } = await import('./pay'), { give } = await import('./codes'), { held } = await import('./hours'), { MORE, letter, link, more, post } = await import('./mail'), { counts } = await import('./log'), { read } = await import('./codes');
+const { OFTEN, claim, grant, revoke } = await import('./pay'), { give } = await import('./codes'), { held } = await import('./hours'), { MORE, letter, link, more, post } = await import('./mail'), { counts } = await import('./log'), { read } = await import('./codes'); const { MOVES } = await import('../src/ui/pay.js');
 
 type Asked = { url: string; key: string; name: string; body: { from: string; to: string; subject: string; text: string; html: string } };
 let asked: Asked[] = [], answers: (() => Response | Promise<Response>)[] = [], said: string[] = [];
@@ -91,6 +91,8 @@ test('it says until when, by the clock of Athens, and its link does not take the
     for (const has of ['AEHK-3479', '48 ώρες με κουβέντα και χωρίς ουρά.', '27 Δεκεμβρίου, 02:50', link('AEHK3479')]) assert.ok(t.includes(has), has);
     assert.doesNotMatch(t, /\?code=|undefined|<img/);
   }
+  for (const t of [text, html]) assert.ok(t.includes(MOVES), 'the same as where it is sold');
+  assert.ok(MOVES.includes(` ${OFTEN} φορές`));
   assert.ok(fine.text.includes('Ταρίφας Excellence: 7 μέρες με κουβέντα και χωρίς ουρά, με καλύτερο ταξί και αναλυτικό χάρτη.'));
 });
 

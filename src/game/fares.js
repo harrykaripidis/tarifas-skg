@@ -1375,7 +1375,7 @@ export class Fares {
   arrow(given = false) {
     const R = this.ride;
     if (this.state !== 'ride' || R.arrow || (bought.guided && !given)) return; // nobody pays half a ride for what the GPS says anyway
-    if (!given && !R.first && !help()) return this.g.hud.toast(`${HELPS} φορές τη μέρα, και τις ζητήσατε. Αύριο πάλι. Με δικό σας GPS δεν έχει όριο.`, 6);
+    if (!given && !R.first && !help()) return this.g.hud.toast(`Ως ${HELPS} φορές τη μέρα, και με πάσο. Αύριο πάλι. Με GPS δεν έχει όριο: το πουλάει ένας πελάτης, με λεφτά του παιχνιδιού.`, 9);
     R.arrow = true;
     R.given = given;
     this.g.record.note('arrow', { ...(given && { given }), t: Math.round(R.t), left: Math.round(R.left) });
