@@ -51,7 +51,8 @@ export const Settings = z.object({
   tutorialShare: z.number().int().min(1).max(100).catch(100), // how many in a hundred of the new ones are in that trial. With more of them everybody who was in it stays where they were
   tutorialAnswers: z.number().int().min(0).max(TASTES).catch(2000), // and how many answers there are in a day from all these passengers together. With none left nobody new gets one until the next day
   sonnet: z.enum(SONNETS).catch('off'), // whether Sonnet writes what the passengers say, in place of Opus (lib/writer.ts). off: for nobody. trial: for one half of those who talk to them, and it is counted how both go on. all: for everybody
-  story: z.enum(STORIES).catch('off'), // whether passengers take up what the driver made up on earlier rides (lib/story.ts). off: nobody's. trial: those of one half of the players who talk to them, and it is counted how both go on. all: everybody's
+  story: z.enum(STORIES).catch('off'), // whether passengers take up what the driver made up on earlier rides (lib/story.ts). off: nobody's. trial: those of one half of the players in it (storyShare), and it is counted how both go on. all: everybody's
+  storyShare: z.number().int().min(1).max(100).catch(6), // how many in a hundred of those who talk to passengers are in that trial, half of them with the story and half without. A larger share moves nobody who is in it already
   storyFor: z.array(z.string()).catch([]), // and players who have it in any case, to try it: they are in neither half
   storyReadings: z.number().int().min(0).max(READINGS).catch(3000), // how often the storyteller reads in a day, for all together. After that nothing new is left until midnight
   gifts: z.number().int().min(0).max(GIFTS).catch(10), // how many passes for two hours one of the rare passengers leaves in a day, for all together (lib/gift.ts). 0: none, and he says nothing of it

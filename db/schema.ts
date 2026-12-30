@@ -503,7 +503,7 @@ export const talks = pgTable('talks', {
   trouble: text(), // why it was not written down, or not checked
   doubt: real(), // of a line that nobody could check: how much Jev alone took it for an attack, contempt or filth, from 0 to 1. null: it was checked, or not even Jev has said
   role: real(), // how much it sounds like a real cabbie, from 0 to 1: see lib/thanks.ts. null: nobody asked
-  thanks: text({ enum: ['sent', 'soon', 'most', 'told'] }), // what came of it. null: it did not sound like one
+  thanks: text({ enum: ['sent', 'soon', 'most', 'told', 'bare'] }), // what came of it. null: it did not sound like one
   amiss: boolean().notNull().default(false), // an admin says that this was wrong
 }, (t) => [index('talks_at').on(t.at), index('talks_player').on(t.playerId, t.at)]);
 /** The accounts from which the AI is paid, once one of them was empty: see lib/spent.ts. */

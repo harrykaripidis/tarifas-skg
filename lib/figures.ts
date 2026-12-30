@@ -13,8 +13,8 @@ export const phase = ({ state, starts, at }: Pick<Results, 'state' | 'starts' | 
 export function places(r: Results): Place[] {
   const { link, radio, guests, posters } = r;
   return [
-    { is: 'radio', title: 'Ραδιόφωνο', figures: [of(radio.people, 'παίκτης άκουσε το σποτ', 'παίκτες άκουσαν το σποτ'), of(radio.heard, 'φορά ακούστηκε συνολικά', 'φορές ακούστηκε συνολικά'), ...(radio.spots.some((s) => s.link || s.opened) ? [opened(radio.opened)] : [])], note: 'Μετράμε μόνο όσους το άκουσαν ολόκληρο. Ο ίδιος παίκτης μπορεί να το ακούσει πολλές φορές.' },
-    { is: 'guests', title: 'Ειδικός επιβάτης', figures: [of(guests.people, 'παίκτης τον πήρε στο ταξί του', 'παίκτες τον πήραν στο ταξί τους'), of(guests.list.reduce((n, g) => n + g.done, 0), 'τον πήγε ως τον προορισμό του', 'τον πήγαν ως τον προορισμό του'), ...(link || guests.opened ? [opened(guests.opened)] : [])], note: 'Μπαίνει μία φορά στο ταξί κάθε παίκτη.' },
+    { is: 'radio', title: 'Ραδιόφωνο', figures: [of(radio.people, 'παίκτης άκουσε το σποτ', 'παίκτες άκουσαν το σποτ'), of(radio.heard, 'φορά ακούστηκε συνολικά', 'φορές ακούστηκε συνολικά'), ...(!radio.spots.length || radio.spots.some((s) => s.link || s.opened) ? [opened(radio.opened)] : [])], note: 'Μετράμε μόνο όσους το άκουσαν ολόκληρο. Ο ίδιος παίκτης μπορεί να το ακούσει πολλές φορές.' },
+    { is: 'guests', title: 'Ειδικός επιβάτης', figures: [of(guests.people, 'παίκτης τον πήρε στο ταξί του', 'παίκτες τον πήραν στο ταξί τους'), of(guests.list.reduce((n, g) => n + g.done, 0), 'τον πήγε ως τον προορισμό του', 'τον πήγαν ως τον προορισμό του'), ...(!guests.list.length || link || guests.opened ? [opened(guests.opened)] : [])], note: 'Μπαίνει μία φορά στο ταξί κάθε παίκτη.' },
     { is: 'posters', title: 'Στάσεις λεωφορείων', figures: posters.shelters ? [[posters.shelters, HANG[phase(r)]], [posters.percent!, '% όλων των στάσεων']] : [], note: posters.shelters ? 'Πόσοι είδαν τις αφίσες δεν το μετράμε.' : 'Οι αφίσες παίρνουν σειρά με τις άλλες στις στάσεις. Πόσοι τις είδαν δεν το μετράμε.' },
   ];
 }
@@ -33,4 +33,15 @@ export function standing({ state, starts, ends, at }: Pick<Results, 'state' | 's
   if (state === 'wait') return { is: 'Δεν έχει αρχίσει ακόμα', left: `Αρχίζει σε ${length(starts! - at)}` };
   if (phase({ state, starts, at }) === 'wait') return { is: 'Δεν έχει αρχίσει ακόμα', left: 'Προγραμματισμένη' }; // switched off: nobody can promise the moment
   return state === 'over' ? { is: 'Τελείωσε', left: '' } : { is: 'Δεν παίζει τώρα', left: 'Είναι κλειστή' };
+}
+
+const DAY = 86400e3, date = (t: number) => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Athens' });
+/** Every day of the campaign, also those on which nothing has happened: all of them before it begins, and the ones so far while it plays. */
+export function calendar(r: Pick<Results, 'state' | 'starts' | 'ends' | 'at' | 'days'>): Results['days'] {
+  const { starts, ends, at, days } = r, last = phase(r) === 'wait' ? (ends ?? starts) : Math.min(at, ends ?? at);
+  if (starts === null || last === null) return days;
+  const from = Date.parse(date(starts)), to = Date.parse(date(Math.max(starts, last - 1))), all = new Map(days.map((d) => [d.day, d])); // one that ends at midnight has nothing of the day after
+  if (to - from > 62 * DAY) return days;
+  for (let t = from; t <= to; t += DAY) { const day = new Date(t).toISOString().slice(0, 10); if (!all.has(day)) all.set(day, { day, heard: 0, met: 0, opened: 0 }); }
+  return [...all.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }

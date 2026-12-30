@@ -47,7 +47,8 @@ const near = (l, x, z, r) => (l.x - x) ** 2 + (l.z - z) ** 2 < r * r;
 /** What else can stand there: trees by their number in props.js (8 is a fan palm in Athens and a privet elsewhere), and small things by theirs in tools/chunk-worker.mjs. */
 const TREES = { orange: 0, mulberry: 1, pine: 2, cypress: 3, palm: 4, plane: 5, bush: 6, thicket: 7, fan: 8, privet: 8 }, THINGS = { scooter: 0, planter: 2, cabinet: 3, bench: 5, bollard: 6, basket: 7, lamp: 8 };
 /** How far the middle of each of them stays from the kerb, in metres; of a kiosk half its width and a hand. */
-const KERBSIDE = { bush: 0.6, thicket: 0.6, fan: 0.6, scooter: 0.6, planter: 0.5, cabinet: 0.45, bench: 0.5, bollard: 0.25, basket: 0.3, lamp: 0.3 }, TREE = 0.45;
+const KERBSIDE = { bush: 0.6, thicket: 0.6, fan: 0.6, scooter: 0.6, planter: 0.5, cabinet: 0.45, bench: 0.5, bollard: 0.25, basket: 0.3, lamp: 0.3 }, TREE = 0.45, HEDGE = 0.4;
+const FOOT = 0.6; // no cab comes so near to a wall: what stands there may stay, even where the map has no pavement
 const AWAY = 4; // metres that something is moved at most. What would have to go further stood on an island that the map does not have
 /** How far out in the road x, z is, below 0 if it is not in the road, and the way back to the nearest kerb: [metres, x, z of the kerb, the way to the road from there]. list: the stones of the kerbs, see kerbs.js. */
 function kerb(list, x, z) {
@@ -127,8 +128,8 @@ export function walls(b, quad) {
   }
 }
 
-/** All that stands out of the walls. L: the pictures of the props. For a rail 'net' is the one before a scaffold, that one sees through: every second dot of its picture is empty, which costs no more than a wall. 'glass' is milky, as that of the game's own balconies. */
-export function build(P, L, b) {
+/** All that stands out of the walls. L: the pictures of the props. For a rail 'net' is the one before a scaffold, that one sees through: every second dot of its picture is empty, which costs no more than a wall. 'glass' is milky, as that of the game's own balconies. asphalt: whether a place is in the street. A hedge that would stand there goes to the kerb, one of kerbs(), or is left out: see `ashore`. others: whether a place is right before another house, whose doors and windows it would hide. */
+export function build(P, L, b, asphalt = () => false, kerbs, others = () => false) {
   const { frames, boxes = [], cloths = [], rails = [], hedges = [], floors = [], sweeps = [], rounds = [] } = b.portrait, y = b.y;
   for (const [f, u0, u1, y0, y1, o0, o1, col, layer = L.plain] of boxes) {
     const { at, r, n } = frames[f];
@@ -150,9 +151,11 @@ export function build(P, L, b) {
     const { at, N3 } = frames[f], e = u1 ?? frames[f].len;
     P.quad(at(u0, o, y + y0), at(e, o, y + y0), at(e, o, y + y0 + high), at(u0, o, y + y0 + high), N3, L[layer], col, (e - u0) / 2, layer === 'net' ? Math.max(1, Math.round(high / 2)) : 1);
   }
-  for (const [f, u0, u1, o, high] of hedges) for (let u = u0, k = 0; u < u1; u += 0.55, k++) for (const [a, c] of [[0.62, 0.3], [0.62, -0.3], [0.05, 0.6]]) {
-    const { at } = frames[f];
-    P.quad(at(u - a, o - c, y - 0.25), at(u + a, o + c, y - 0.25), at(u + a, o + c, y + high + 0.1 * (k % 3)), at(u - a, o - c, y + high + 0.1 * (k % 3)), UP, L.plant, [0x8fa57c, 0x7d936c, 0x9ab088][k % 3]);
+  for (const [f, u0, u1, o, high] of hedges) for (let u = u0, k = 0; u < u1; u += 0.55, k++) {
+    const [x, , z] = frames[f].at(u, o), spot = o > FOOT && asphalt(x, z) ? ashore(kerbs(), x, z, HEDGE, frames[f]) : [x, z];
+    if (!spot || (spot[0] !== x && others(...spot))) continue;
+    const at = (...q) => { const p = frames[f].at(...q); return [p[0] + spot[0] - x, p[1], p[2] + spot[1] - z]; };
+    for (const [a, c] of [[0.62, 0.3], [0.62, -0.3], [0.05, 0.6]]) P.quad(at(u - a, o - c, y - 0.25), at(u + a, o + c, y - 0.25), at(u + a, o + c, y + high + 0.1 * (k % 3)), at(u - a, o - c, y + high + 0.1 * (k % 3)), UP, L.plant, [0x8fa57c, 0x7d936c, 0x9ab088][k % 3]);
   }
   for (const [f, pts, h, up, col] of floors) {
     const q = pts.map(([u, o]) => frames[f].at(u, o, y + h));

@@ -1076,6 +1076,17 @@ test('watching puts nobody out and warns nobody, and off does nothing at all', (
   for (let i = 0; i < 5; i++) off.blow('a', 'b', 2);
   assert.deepEqual([off.put, off.counts], [[], []]);
 });
+test('through a cab that keeps the street shut everybody drives, until it moves on or an admin has switched that off', () => {
+  const c = rough('watch'), idle = () => [!!(c.city.cabs().find((o) => o[0] === 1)![5] & FLAG.idle), c.city.wheels().find((w) => w.id === 'a')!.here];
+  c.blow('a', 'b', 2);
+  assert.deepEqual(idle(), [false, true]);
+  c.city.pass(new Set(['a'])), c.city.pass(new Set(['a']));
+  assert.deepEqual([idle(), c.counts], [[true, false], ['blocked']]);
+  c.city.change({ ...c.settings(), ramming: 'off' });
+  assert.deepEqual(idle(), [false, true]);
+  c.city.change({ ...c.settings(), ramming: 'watch' }), c.city.pass(new Set());
+  assert.deepEqual(idle(), [false, true]);
+});
 test('friends may do to each other what they like', () => {
   const c = rough('on');
   c.city.mates({ friends: [{ of: 'a', is: 'b' }, { of: 'b', is: 'a' }], asks: [], blocked: [] } as never);

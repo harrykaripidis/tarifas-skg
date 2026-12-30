@@ -241,6 +241,9 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
         if (m.t === 'quick') quick = m as Quick;
         if (m.t === 'say') reply += m.text;
         if (m.t === 'words' && m.line) reply = m.line as string;
+        // whether whoever has something to tell takes longer or fails more often than all others (told() in lib/story.ts)
+        if (m.t === 'words' && plain) spend(tells ? 'story:lines' : 'plain:lines', 1), Number(m.first) > LATE && spend(tells ? 'story:late' : 'plain:late', 1);
+        if (m.t === 'end' && m.error && plain) spend(story?.now ? 'story:failed' : 'plain:failed', 1);
         if (m.t === 'words' && arm) spend('writer55:' + arm, 1), Number(m.first) > LATE && spend(`writer55:${arm}:late`, 1);
         if (m.t === 'end' && m.error) failed = m.error as string;
         else out(m);

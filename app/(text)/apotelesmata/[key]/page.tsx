@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { maybeDb } from '@/lib/db';
-import { DAILY, phase, places, standing, type Place } from '@/lib/figures';
+import { calendar, DAILY, phase, places, standing, type Place } from '@/lib/figures';
 import { behind, type Results } from '@/lib/results';
 import { Fresh } from './fresh';
 
@@ -40,25 +40,28 @@ export default async function Page({ params }: PageProps<'/apotelesmata/[key]'>)
   await connection();
   const { key } = await params, r = (await maybeDb()) && (await behind(key));
   if (!r) notFound();
-  const { radio, guests, posters, days } = r, [air, rider, stops] = places(r), cols = (['heard', 'met', 'opened'] as const).filter((k) => (k === 'heard' ? radio.spots.length : k === 'met' ? guests.list.length : r.link || days.some((d) => d.opened) || radio.spots.some((s) => s.link)));
+  const { radio, guests, posters } = r, soon = phase(r) === 'wait', days = calendar(r), [air, rider, stops] = places(r), cols = (['heard', 'met', 'opened'] as const).filter((k) => soon || (k === 'heard' ? radio.spots.length : k === 'met' ? guests.list.length : r.link || days.some((d) => d.opened) || radio.spots.some((s) => s.link)));
   return (
     <main className="results">
       <h1>{r.name}</h1>
       <p>Η διαφήμισή σας στο παιχνίδι Ταρίφας.</p>
       <Status of={r} />
-      {radio.spots.length > 0 && <Figures of={air}>
+      {/* before it begins they see the whole page, with nothing counted yet */}
+      {(soon || radio.spots.length > 0) && <Figures of={air}>
+        {!radio.spots.length && <p>Τα σποτ δεν έχουν ανέβει ακόμα.</p>}
         {radio.spots.length > 1 && <table className="narrow">
           <thead><tr><td>Κάθε σποτ χωριστά</td><td>Παίκτες που το άκουσαν</td><td>Φορές που ακούστηκε</td><td>Φορές που άνοιξε ο σύνδεσμος</td></tr></thead>
           <tbody>{radio.spots.map((s, i) => <tr key={i}><th scope="row">{s.name}</th><td>{num(s.people)}</td><td>{num(s.heard)}</td><td>{s.link || s.opened ? num(s.opened) : '–'}</td></tr>)}</tbody>
         </table>}
       </Figures>}
-      {guests.list.length > 0 && <Figures of={guests.list.length > 1 ? { ...rider, title: 'Ειδικοί επιβάτες' } : rider}>
+      {(soon || guests.list.length > 0) && <Figures of={guests.list.length > 1 ? { ...rider, title: 'Ειδικοί επιβάτες' } : rider}>
         {guests.list.length > 1 ? <table className="narrow">
           <thead><tr><td>Κάθε επιβάτης χωριστά</td><td>Παίκτες που τον πήραν</td><td>Τον πήγαν ως τον προορισμό</td><td>Φορές που άνοιξε ο σύνδεσμος</td></tr></thead>
           <tbody>{guests.list.map((g) => <tr key={g.name}><th scope="row">{g.name}</th><td>{num(g.people)}</td><td>{num(g.done)}</td><td>{r.link || g.opened ? num(g.opened) : '–'}</td></tr>)}</tbody>
-        </table> : <p>Στο παιχνίδι λέγεται {guests.list[0].name}.</p>}
+        </table> : <p>{guests.list.length ? `Στο παιχνίδι λέγεται ${guests.list[0].name}.` : 'Δεν έχει μπει ακόμα στο παιχνίδι.'}</p>}
       </Figures>}
-      {posters.pictures.length > 0 && <Figures of={stops}>
+      {(soon || posters.pictures.length > 0) && <Figures of={stops}>
+        {!posters.pictures.length && <p>Οι αφίσες δεν έχουν ανέβει ακόμα.</p>}
         <div className="posters">{posters.pictures.map((a) => <img key={a.hash} src={`/posters/${a.hash}`} width={512} height={789} alt={a.name} />)}</div>
       </Figures>}
       {days.length > 0 && cols.length > 0 && <>

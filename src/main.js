@@ -570,16 +570,26 @@ if (!was?.spot || nowhere) atFirst();
 if (nowhere) Object.assign(was.spot, { x: car.x, z: car.z, h: car.h });
 
 // ---- controls
-const keys = new Set(), down = new Map(); // the actions that are held now (hotkeys.js), and how many keys hold each
-const press = (act) => act && (down.set(act, (down.get(act) || 0) + 1), keys.add(act));
-const lift = (act) => {
+const keys = new Set(), down = new Map(); // the actions that are held now (hotkeys.js), and which keys hold each
+const token = (e) => `${e.code}${e.isTrusted === false ? ':pad' : ''}`; // a controller's own key is not the keyboard's
+const press = (act, held) => {
   if (!act) return;
-  const n = (down.get(act) || 0) - 1;
-  if (n > 0) down.set(act, n);
-  else down.delete(act), keys.delete(act);
+  const which = down.get(act) || new Set();
+  which.add(held);
+  down.set(act, which);
+  keys.add(act);
+};
+const lift = (act, held) => {
+  if (!act) return;
+  const which = down.get(act);
+  if (!which || !which.delete(held)) return;
+  if (!which.size) down.delete(act), keys.delete(act);
 };
 const letGo = () => (keys.clear(), down.clear());
 hotkeys.subscribe(() => (letGo(), sound.horn(false), fares.talk.release(), hud.relabel?.())); // a key that was changed does nothing more as it was
+// A key that is let go where the page does not hear of it would drive on by itself, as in ui/held.js: the window loses the focus, the right button opens its menu, the page is put away, or a Mac lets go of Cmd while the page hears nothing.
+addEventListener('contextmenu', () => (letGo(), sound.horn(false), fares.talk.release()), true);
+document.addEventListener('visibilitychange', () => document.hidden && (letGo(), sound.horn(false), fares.talk.release()));
 let station = null;
 const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state, sound.volume);
 const onair = (game.onair = new OnAir(sound, { say: (m) => licence.line.say(m), show: (on, whose) => (face(), hud.advert(on && whose)), note: (...a) => record.note(...a) }));
@@ -797,8 +807,11 @@ addEventListener('keydown', (e) => {
   if (/^(Arrow|Space)/.test(e.code) && playing && !hud.card) e.preventDefault();
   const louder = { '+': 1, '=': 1, '-': -1, _: -1 }[e.key]; // what is printed on it: these keys are not in the same place everywhere
   if (louder && playing) return volume(louder);
-  if (e.repeat) return;
-  press(act);
+  if (e.repeat) {
+    press(act, token(e)); // a key that goes on saying that it is down is down, also if we have let go of it above (see ui/held.js)
+    return;
+  }
+  press(act, token(e));
   if (e.code === 'Backquote' || e.key === '`') return void technical();
   if (e.key === '?' || e.code === 'Slash') return e.preventDefault(), hud.help(); // in Firefox this key opens the search in the page, and every key after it is written there
   if (!playing) return;
@@ -854,12 +867,16 @@ addEventListener('keydown', (e) => {
   if (act === 'visit') hud.visit();
 });
 addEventListener('keyup', (e) => {
+  if (e.key === 'Meta') return letGo(), sound.horn(false), fares.talk.release(); // a Mac says nothing of what is let go while Cmd is down
   const act = hotkeys.actionOf(e.code, e.isTrusted === false);
-  lift(act);
+  lift(act, token(e));
   if (act === 'horn') sound.horn(false);
   if (act === 'talk') fares.talk.release(true);
+}, true); // also when it is let go in a text field, see ui/held.js
+addEventListener('blur', (e) => {
+  if (e.target === window) letGo(); // that a button or a field in it is no longer the one in use lets go of nothing
+  sound.horn(false), fares.talk.release();
 });
-addEventListener('blur', () => (letGo(), sound.horn(false), fares.talk.release()));
 // Looking around: click once and the mouse turns your head, click again (or Esc) to let go. Dragging works too.
 let drag = null, idle = 0;
 const FINGER = 10; // pixels that a finger may miss by
@@ -906,6 +923,7 @@ const over = (on, strip) => {
   if (title !== canvas.title) canvas.title = title;
   if (hand !== canvas.style.cursor) canvas.style.cursor = hand;
 };
+canvas.addEventListener('contextmenu', (e) => playing && e.preventDefault()); // nothing in it is for the street, and while it is open it has the keys
 canvas.addEventListener('pointerdown', (e) => {
   if (map.open) return map.toggle(false);
   drag = { x: e.clientX, y: e.clientY, far: 0 };
@@ -1292,6 +1310,7 @@ function tick(dt, now, real = dt) {
   const movers = [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...street.police.solid, ...street.onward.solid], does = aid && playing && fares.done < RIDES ? aid.drives(dt, input, weather.wet, movers) : input;
   car.update(dt, does, weather.wet, movers);
   if (playing) for (const h of car.hits) sound.crash(h.force), pad.shake(h.force / 9), record.hit(h, car, does), h.by && licence.ran(h);
+  if (playing) street.police.witness(car.hits);
   if (car.pulse) playing && (sound.abs(), pad.shake(0.12, 50)), (car.pulse = false);
   if (car.told) {
     if (playing) sound.stall(car.told === 'died'), car.told === 'died' && (pad.shake(0.4, 160), hud.toast('Έσβησε. Πατήστε τον συμπλέκτη και ξαναπαίρνει', 4));

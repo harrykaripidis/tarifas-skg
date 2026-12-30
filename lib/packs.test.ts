@@ -7,7 +7,7 @@ import { fresh } from './fresh';
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
 const { db } = await import('./db'), s = await import('../db/schema'), { GUESTS } = await import('../src/game/guests.js'), { H, W, hang, spread } = await import('../src/world/posters.js');
 const { adverts, divide, hanging, hangUp, light, showing, takeDown } = await import('./ads'), { keep, radioAdverts, spots, turnOn, wasHeard, wasOpened, wentOut } = await import('./radio'), { board, finish, forget, start } = await import('./play');
-const { allPacks, called, dropPack, gotIn, keepPack, instant, newKey, openedTheirs, putIn, sponsors, typed } = await import('./packs'), { behind, results } = await import('./results'), { length, places, standing } = await import('./figures'), { reserved, state } = await import('./runs'), { hold } = await import('./settings'), { MINOR } = await import('./terms');
+const { allPacks, called, dropPack, gotIn, keepPack, instant, newKey, openedTheirs, putIn, sponsors, typed } = await import('./packs'), { behind, results } = await import('./results'), { calendar, length, places, standing } = await import('./figures'), { reserved, state } = await import('./runs'), { hold } = await import('./settings'), { MINOR } = await import('./terms');
 
 const HOUR = 3600e3, book = GUESTS as Record<string, object>;
 before(async () => {
@@ -182,4 +182,12 @@ test('the advertiser reads whether it plays and how long is left', () => {
   assert.deepEqual(of('runs', at - D, at + 2 * D), ['Παίζει τώρα', 'Τελειώνει σε 2 ημέρες']);
   assert.deepEqual(of('runs', null, null), ['Παίζει τώρα', 'Δεν έχει οριστεί τέλος']);
   assert.deepEqual([of('over', at - D, at - H), of('off', at - D, null), of('off', null, null), of('off', at + D, at + 4 * D)], [['Τελείωσε', ''], ['Δεν παίζει τώρα', 'Είναι κλειστή'], ['Δεν παίζει τώρα', 'Είναι κλειστή'], ['Δεν έχει αρχίσει ακόμα', 'Προγραμματισμένη']]);
+});
+
+test('the days of a campaign are all there, with nothing on those that had nothing', () => {
+  const noon = (d: number) => Date.UTC(2027, 0, d, 10), some = [{ day: '2027-01-05', heard: 3, met: 1, opened: 0 }], of = (state: 'off' | 'wait' | 'runs' | 'over', at: number, ends: number | null = noon(7), days = some) => calendar({ state, at, starts: noon(4), ends, days }).map((d) => [+d.day.slice(8), d.heard]);
+  assert.deepEqual(of('off', noon(1), undefined, []), [[4, 0], [5, 0], [6, 0], [7, 0]]), assert.deepEqual(of('wait', noon(1), undefined, []).length, 4);
+  assert.deepEqual([of('runs', noon(6)), of('runs', noon(5), null), of('over', noon(20))], [[[4, 0], [5, 3], [6, 0]], [[4, 0], [5, 3]], [[4, 0], [5, 3], [6, 0], [7, 0]]]);
+  assert.deepEqual(of('over', noon(20), Date.UTC(2027, 0, 6, 22)).length, 3, 'it ended at midnight in Athens');
+  assert.deepEqual(calendar({ state: 'runs', at: noon(6), starts: null, ends: null, days: some }), some);
 });

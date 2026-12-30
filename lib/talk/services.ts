@@ -15,7 +15,7 @@ import { LOST, MARKS, OWN, WHICH, WHITHER, court, judge, noAsk, outAsk, passenge
 import { GANGS, type Gangs, SORTED, type Sorted, aimed, ganging, gangs, sorts, suspect } from './first';
 import { naturally } from './natural';
 import { type Used, type Who, bill as billed } from './prices';
-import { DOUBTS, EXTREME, GRIM, IDLE, INSULTS, JUDGED, PACKED, PRESSES, ROLE, RULING, SONGS, SWAPS, YOUNG, appeal, asked, chatting, company, extreme, game, grim, idle, insults, numbered, often, pack, presses, sieve, swaps, talked, young, type Air, type Heard, type Judged, type Ruling } from './referee';
+import { DOUBTS, EXTREME, GRIM, IDLE, INSULTS, JUDGED, PACKED, PRESSES, ROLE, RULING, SONGS, SWAPS, TELLS, YOUNG, appeal, asked, chatting, company, extreme, game, grim, idle, insults, numbered, often, pack, presses, sieve, swaps, talked, young, type Air, type Heard, type Judged, type Ruling } from './referee';
 import { type Cast, type Read, TOLD, type Told, reads, teller } from './teller';
 import { CAREFUL, RATE, SPEAKS, VOICE } from './voices';
 
@@ -206,10 +206,10 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       spent('air-ms', secs * 1000);
       return (await r.json()).text.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
     },
-    /** How likely each of the things that are not allowed there is, from 0 to 1. cabbies: and how much it sounds like a real cabbie, and not like somebody who talks about the game. */
-    async doubt(said: string, cabbies = false): Promise<{ doubt: Record<keyof typeof DOUBTS, number>; role: number | null }> {
-      const a = await jev({ said }, { ...DOUBTS, ...(cabbies && { role: ROLE, game: game(there()) }) }, 3000);
-      return { doubt: { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul, contact: a.contact.noul }, role: a.role && a.game ? (a.role.noul + 1 - a.game.noul) / 2 : null };
+    /** How likely each of the things that are not allowed there is, from 0 to 1. cabbies: and how much it sounds like a real cabbie, and not like somebody who talks about the game. tells: and how much there is in it. */
+    async doubt(said: string, cabbies = false): Promise<{ doubt: Record<keyof typeof DOUBTS, number>; role: number | null; tells: number | null }> {
+      const a = await jev({ said }, { ...DOUBTS, ...(cabbies && { role: ROLE, tells: TELLS, game: game(there()) }) }, 3000);
+      return { doubt: { attack: a.attack.noul, hate: a.hate.noul, filth: a.filth.noul, contact: a.contact.noul }, role: a.role && a.game ? (a.role.noul + 1 - a.game.noul) / 2 : null, tells: a.tells?.noul ?? null };
     },
     /** Whether it could be a strike. before: what was said just before it. youth: somebody else there may be under 18 (lib/shield.ts). */
     referee: (said: Heard, before: Heard[], youth = false) => (youth && spent('guard-youth', 1), small<Ruling>({ rules: sieve(there()), content: asked(said, before, undefined, false, youth), schema: RULING, what: 'ruling' })),

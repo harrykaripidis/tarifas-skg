@@ -250,6 +250,7 @@ export class Fares {
       this.stars = this.stars.slice(-30).map((n) => Math.round(Math.max(Math.min(n, STAR), n - more) * 1000) / 1000);
       this.save(), hud.stats(this);
       if (this.ride) this.fault = { own: force, force, kind: 'car', fault: true, of: this.ride };
+      if (!again) this.g.street?.police?.caught(); // a patrol car may have been near
     }
     const lost = before - this.rating;
     record.note('blame', { share, why, force, ...(lost > 0 && { lost: +lost.toFixed(3) }), ...(last && { last }), ...(apart && { apart }) });
@@ -1122,7 +1123,7 @@ export class Fares {
     if (speed < 3) R.wait += dt;
     const tariff = meterTariff.rate(clock.hour);
     R.way = (R.way ?? (R.km - step) * RATES[tariff]) + step * RATES[tariff]; // each kilometre at the tariff of its own hour: what has been driven gets no dearer at midnight, and no cheaper at five
-    R.rig ??= bought.has.has('meter') ? RIGGED : 1; // for the whole ride: nothing is put in or taken out with somebody in the back
+    R.rig ??= bought.seen.has('meter') ? RIGGED : 1; // for the whole ride: nothing is put in or taken out with somebody in the back
     const still = 1.8 + (R.wait / 3600) * WAITING, fare = (still + R.way) * R.rig;
     R.most = (still + R.way * Math.min(1, (R.dist * 1.4 + 200) / 1000 / (R.km || 1))) * R.rig; // nobody pays for a tour of the city
     const shown = Math.floor(fare * 20) / 20;

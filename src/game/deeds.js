@@ -39,7 +39,7 @@ export function deed(what, m) {
     seller: () => m.yes && !m.left && m.ware,
     kalanta: () => m.yes && !m.left && m.coin > 0 && 'coin',
     washer: () => m.yes && !m.left && !m.missed && 'paid',
-    check: () => (m.ran ? 'ran' : !m.left && !m.again && (m.meter ? 'meter' : m.fine ? 'fined' : 'blew')),
+    check: () => (m.crash ? 'crash' : m.ran ? 'ran' : !m.left && !m.again && (m.meter ? 'meter' : m.fine ? 'fined' : 'blew')),
     closed: () => m.in && 'in',
     omen: () => m.theme,
     fireworks: () => 'saw',

@@ -10,7 +10,7 @@ import type { Services } from './talk/services';
 import type { Told } from './talk/teller';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
-const { db } = await import('./db'), { count } = await import('./guard'), { settle, settled } = await import('./settings'), { arm, drawn } = await import('./trials'), { EACH, boards, brought, carries, read, told, tries } = await import('./story'), { reads, sound, teller } = await import('./talk/teller'), { copy, prune } = await import('./kept');
+const { db } = await import('./db'), { count } = await import('./guard'), { settle, settled } = await import('./settings'), { arm, drawn } = await import('./trials'), { EACH, tales, boards, brought, carries, read, told, tries } = await import('./story'), { reads, sound, teller } = await import('./talk/teller'), { copy, prune } = await import('./kept');
 const now = Date.now, WHO: string = CITIES.athens.talk.people.find((p: { is: string }) => p.is === 'chrysa')!.name;
 let later = 0, n = 0, given: Parameters<Services['tell']>[] = [], says: Told = { notebook: 'Pigeons move to Larissa.', beats: [{ after: 2, who: WHO, what: 'Her cousin in Λάρισα has new pigeons.' }] };
 Date.now = () => now() + later;
@@ -107,7 +107,7 @@ test('one reading at a time, so many in a day, and one that fails leaves everyth
   await settle({ storyReadings: 3000 });
 });
 test('a trial: one half has it, and both are drawn when they part', async () => {
-  await settle({ story: 'trial' }), wait();
+  await settle({ story: 'trial', storyShare: 100 }), wait();
   const a = await driver('on'), b = await driver('off');
   await ride(a), await ride(b);
   assert.deepEqual([await arm('story', a.who), await arm('story', b.who)], [null, null]);
@@ -117,6 +117,21 @@ test('a trial: one half has it, and both are drawn when they part', async () => 
   const t = await told();
   assert.equal(t.today.brought, 2);
   assert.deepEqual([t.on.people, t.off.people, t.says], [1, 1, 'early']);
+});
+test('of a small share only a few are in it, and nobody is asked twice', async () => {
+  await settle({ storyShare: 6 }), wait();
+  let out = id(); while (drawn('story', out, 6)) out = id();
+  let within = id(); while (drawn('story', within, 6) !== 'on') within = id();
+  for (const who of [out, within]) {
+    await ask(sql`insert into players (id) values (${who})`);
+    const [{ id: shift }] = await ask<{ id: string }>(sql`insert into sessions (player_id) values (${who}) returning id`);
+    for (let i = 0; i < 6; i++) await ride({ who, shift });
+  }
+  assert.deepEqual([await arm('story', out), !!(await row(out)), await arm('story', within), !!(await row(within))], [null, false, 'on', true]);
+  const [last] = (await ask<{ id: string }>(sql`select id from rides where player_id = ${within} order by started_at desc limit 1`));
+  await brought(within, last.id, 'One.');
+  const { list } = await tales(), t = list.find((l) => l.player === within)!;
+  assert.deepEqual([list[0].beats.some((b) => b.talk), t.notebook, t.beats.find((b) => b.ride === last.id)?.talk?.length], [true, says.notebook, 4]);
 });
 test('only what is any good is kept of what it answers, and a driver cannot write tags', () => {
   const cast = [{ name: 'Α', about: '' }], b = (after: number, what = 'x', who = 'Α') => ({ after, who, what });

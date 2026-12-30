@@ -335,9 +335,10 @@ export async function greet(_: Told, f: FormData): Promise<Told> {
 /** The story that goes on between rides (lib/story.ts): for whom, and how often it is read in a day. */
 export async function tellOn(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
-  const story = STORIES.find((s) => s === text(f, 'to')), most = Number(text(f, 'readings') || NaN);
+  const story = STORIES.find((s) => s === text(f, 'to')), most = Number(text(f, 'readings') || NaN), share = Number(text(f, 'share'));
+  if (!Number.isInteger(share) || share < 1 || share > 100) return { error: 'Στη δοκιμή μπαίνουν από 1 ως 100 στους 100.' };
   if (!story || !Number.isInteger(most) || most < 0 || most > READINGS) return { error: `Οι αναγνώσεις την ημέρα είναι από 0 ως ${READINGS}.` };
-  await changeCity({ story, storyReadings: most });
+  await changeCity({ story, storyShare: share, storyReadings: most });
   revalidatePath('/admin/players/story');
   return { ok: 'Αποθηκεύτηκε.' };
 }

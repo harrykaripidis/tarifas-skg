@@ -13,18 +13,18 @@ import { CHANNELS, type Channel, ROOM } from '../server/turns';
 import { holds } from './find';
 import { owe } from './owed';
 import { GOOD, hold, settled } from './settings';
-import { APART as QUIET, EVENING, type Guard, HARD, JOINS, MORE, READ, WITHIN, childish, courting, courts, crowded, deadly, extremist, hunters, lower, minor, refuses, youths } from './shield';
+import { APART as QUIET, EVENING, type Guard, HARD, JOINS, MORE, READ, WITHIN, childish, courting, courts, crowded, deadly, extremist, hunters, lower, minor, refuses, slurs, youths } from './shield';
 import { behind, retire } from './strikes';
 import { KEEP, drop as dropTapes, sheet, silent, tape, wav, young } from './tapes';
 import { CHATS, type Heard, ROLE, type Judged, type Ruling, chatting, second } from './talk/referee';
 import type { Services } from './talk/services';
 import { EVER, EXTREME, MINOR, child, sheltered } from './terms';
-import { ENOUGH, type Outcome, due, tally } from './thanks';
+import { ENOUGH, type Outcome, TELLING, due, tally } from './thanks';
 import { why } from './why';
 
 export const CUTS = [{ mins: 60, is: '1 ώρα' }, { mins: 12 * 60, is: '12 ώρες' }, { mins: 7 * 24 * 60, is: '1 εβδομάδα' }]; // how long a strike takes them off the air: the first one, the second, and the third and all after it ... Until 29 December 2026 it was 5 minutes, an hour and a day
 export const HASTY = { mins: 24 * 60, is: '1 μέρα' }; // and at least so long whoever gets the next one within SOON
-export const WORST = { mins: 24 * 60, is: '1 μέρα' }; // and at least so long, also the first time, for the worst: racist or homophobic abuse of another driver, a threat, their mother, abuse of one who may be a child, and sexual remarks about anybody under 18. Claude says so, and only when it is sure (since 30 December 2026)
+export const WORST = { mins: 24 * 60, is: '1 μέρα' }; // and at least so long, also the first time, for the worst: racist or homophobic abuse of another driver, a threat, their mother, abuse of one who may be a child, a call to attack somebody by first name and surname, and sexual remarks about anybody under 18. Claude says so, and only when it is sure (since 30 December 2026)
 const BRIEF = { mins: 5, is: '5 λεπτά' }; // what the first one was until then: such strikes are on the page for a week
 export const SPAN = 7; // ... in so many days: after that one counts no more. It was two from 27 to 29 December 2026. Not more than KNOWN: then nobody knows of it any more
 export const KNOWN = 7; // and for so many days we know who got one, for /admin/wireless
@@ -67,7 +67,7 @@ export type Warning = { swap: true; next: number };
 /** What an admin hears of at once (lib/alarm.ts). contact: a child has been asked for an account or the like, or has given one out. danger: somebody may mean to kill or badly hurt a real person. */
 export type Alarm = 'young' | 'pack' | 'contact' | 'danger';
 /** rude: it may be an insult. hard: how likely it is a word against somebody, says Jev. loose: it may be a song or chatter. role: how much it is in role, if Jev has said. id: null if it was an admin. gang: whether the small Claude thinks that several go for one there, if it has been asked. row: where it is written down. strike: what it was one for, twice if as the second insult. */
-type Line = Heard & { id: string | null; at: number; channel: Channel | 0; rude: boolean; hard: number; scorn?: boolean; lewd?: boolean; doubt?: number; loose?: boolean; role?: number | null; row?: string; strike?: Kind; twice?: true; gang?: Promise<boolean> };
+type Line = Heard & { id: string | null; at: number; channel: Channel | 0; rude: boolean; hard: number; scorn?: boolean; lewd?: boolean; bare?: boolean; doubt?: number; loose?: boolean; role?: number | null; row?: string; strike?: Kind; twice?: true; gang?: Promise<boolean> };
 /** city: whose channel it is. report: they have said this, which may be news of the street. True if that has brought them a star (server/reports.ts). held: they have held the key for so long, and whether there was nothing in it, neither a word nor a tune. Before anybody has judged it. two: whether there are two channels right now. roomy: they keep singing or chattering on the first, and there is room for that on the second. again: they have read that and sing on. free: who of them could read that they and some others have room there, and company: these do. */
 type Outside = { city?: string; ears: Pick<Services, 'words' | 'doubt' | 'referee' | 'appeal' | 'doubted' | 'insults' | 'suspect' | 'ganging' | 'passed' | 'presses' | 'young' | 'extreme' | 'grim' | 'swaps' | 'pack' | 'idle' | 'company'>; told: (id: string, s: Strike | Young | Extreme | Warning, channel: Channel) => void; alarm?: (what: Alarm, at: number) => void; thank?: (id: string) => void; report?: (said: { id: string; licence: number; at: number; channel?: Channel | 0 }, text: string) => boolean; held?: (id: string, nothing: boolean, secs: number) => void; two?: () => boolean; roomy?: (id: string, again: boolean) => void; free?: (ids: string[]) => string[]; company?: (ids: string[]) => void; now?: () => number };
 
@@ -123,7 +123,7 @@ export class Moderator {
     if (line.id && minor(text, at, recent.map((l) => ({ text: l.text, at: l.at, own: l.id === id })))) this.ages.set(id, line);
     return { line, before: recent.filter((l) => at - l.at < TALK).slice(-LINES) };
   }
-  /** Whether it is a strike. Without Jev Claude hears all of it. Before anybody is cut off it is written down once more, without a hint of what to expect, and the large one decides on both: nobody gets a strike for a word that was misheard. role: how much it sounds like a real cabbie, if we want to know and Jev has said. twice: it is none by itself, but their second insult. That is looked for where Jev or the small one saw an attack. shields: it matters whether somebody there may be under 18. Then Claude hears all of it as well: a hint has no word that Jev would notice. early: whether the small one may already look if several go for one (`pack`). */
+  /** Whether it is a strike. Without Jev Claude hears all of it. Before anybody is cut off it is written down once more, without a hint of what to expect, and the large one decides on both: nobody gets a strike for a word that was misheard. role: how much it sounds like a real cabbie, if we want to know and Jev has said. twice: it is none by itself, but their second insult. That is looked for where Jev or the small one saw an attack. shields: it matters whether somebody there may be under 18. Then Claude hears all of it as well: a hint has no word that Jev would notice. The same goes for a disability as an insult (`slurs`). early: whether the small one may already look if several go for one (`pack`). */
   private async rule(said: Line, before: Line[], cabbies: boolean, again: () => Promise<string>, shields: boolean, early: boolean): Promise<Ruled> {
     const { ears } = this.o, none = { verdict: 'none', why: '' } as const;
     const jev = await ears.doubt(said.text, cabbies).catch((e) => console.warn('[wireless] Jev:', why(e).slice(0, 40))); // no more of it: it could have the words in it
@@ -132,11 +132,14 @@ export class Moderator {
     said.hard = jev?.doubt.attack ?? 0;
     said.scorn = (jev?.doubt.hate ?? 0) >= SCORN;
     said.lewd = (jev?.doubt.filth ?? 0) >= LEWD;
+    said.bare = (jev?.tells ?? 1) < TELLING;
     const several = early ? this.crowd(said) : null;
     if (several) said.gang = ears.ganging(several); // beside the ruling: nobody is cut off later because of it
     const young = shields ? youths(said, this.lines.filter((l) => l.at <= said.at && said.at - l.at < TWICE && near(l, said.channel)), [...this.ages.values()]) : null, heard = young ? [...new Set([...young, ...before])].sort((a, b) => a.at - b.at) : before;
-    if (doubt !== null && doubt < DOUBT && !young) return { ...none, role };
+    const slur = slurs(said.text);
+    if (doubt !== null && doubt < DOUBT && !young && !slur) return { ...none, role };
     const small = grave(doubt, null) ? null : (await ears.referee(said, heard, !!young)).verdict;
+    if (slur && small !== null && small !== 'none') said.scorn = true; // if it is no strike in the end, it is not thanked either
     if (grave(doubt, small)) {
       const text = await again(), r = text ? await ears.appeal(said, text, heard, hunted, !!young) : none;
       if (r.verdict !== 'none') return { ...r, worst: !!r.worst && !hunted && r.verdict !== 'contact', role }; // whoever shouts back at several who go for them is not off for a day
@@ -196,7 +199,7 @@ export class Moderator {
     const ever = extreme !== null && guard === 'on', kind: Kind | null = ever ? 'extreme' : r.verdict === 'none' ? null : r.verdict, had = kind && !ever ? await strikes(id) : [], quiet = kind ? (await settled()).quiet[id] : 0, fresh = !kind || (ever ? !(quiet >= EXTREME) : !(quiet > at)); // what they said before they were cut off for the last one is still the same outburst
     const same = kind === 'contact' && fresh && (this.warned.get(id) ?? 0) > at, warn = kind === 'contact' && fresh && !same && guard === 'on' && child === null && (await this.warns(line, again).catch((e) => (console.warn('[wireless] swap:', why(e)), false))), counts = fresh && !same && !warn;
     const role = kind ? null : r.role, told = !kind && !line.scorn && !!text && channel !== 2 && channel < ROOM && thanks === 'on' && !!this.o.report?.({ id, licence, at, channel }, text); // whoever attacks somebody is not thanked for the traffic report that came with it. News of the street belong on the first channel, where the work is, or on the third, among those who know the streets: on the second, for chatter, they bring nothing and mark nothing, and neither do they among friends in a room of their own, where good words bring no star either: nobody else hears them
-    const good = told ? { outcome: 'told' as const, first: false } : role !== null && role >= ENOUGH && channel < ROOM && !line.scorn && !line.lewd ? await due(id, at) : null;
+    const good = told ? { outcome: 'told' as const, first: false } : role !== null && role >= ENOUGH && channel < ROOM && !line.scorn && !line.lewd ? (line.bare ? { outcome: 'bare' as const, first: false } : await due(id, at)) : null;
     const [kept] = await rows<{ id: string }>(sql`
       insert into talks (city, channel, player_id, licence, at, secs, text, strike, why, counts, trouble, role, thanks, back) select ${city}, ${channel}::int, id, ${licence}::int, ${then}, ${secs}::real, ${text}, ${kind ?? (child !== null && guard === 'on' ? 'young' : null)}, ${ever ? extreme : kind ? `${warn ? `${WARNED} ` : ''}${r.why}` : noted(child === null && extreme === null ? wooing : guard, child ?? extreme ?? press)}, ${kind || child === null ? counts : false}, ${trouble}, ${role}::real, ${good && good.outcome}, ${warn ? new Date(at).toISOString() : null}::timestamptz
       from players where id = ${id} returning id`); // whoever has had everything about them deleted is not there any more

@@ -45,6 +45,7 @@ import { lay } from '../src/game/tram.js';
 import { Nav, ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 import * as S from './south.mjs';
+import * as shoulder from './shoulder.mjs';
 import { segments, wild, within } from './wild.mjs';
 import { PORT, quarter } from '../src/world/quarters.js';
 import { CITY } from '#here';
@@ -324,6 +325,7 @@ for (const e of els.values()) {
   else if (one && cls[0] <= 2) hw = 3.6;
   if (/_link$/.test(t.highway)) hw = Math.min(hw, 3);
   if (now?.hw) ({ hw } = now);
+  if (now?.room) hw += now.room / 2; // an emergency lane on the right: `aside` moves the middle over by half of it, so that the left edge stays where it was
   const lined = lanes > 1 && cls[0] <= 2 && !!PLACE.lined?.test(spelt(t.name)); // as wide as two lanes, but cars stand along the kerb
   if (lined) lanes = one ? 1 : 2;
   ways.push({
@@ -481,12 +483,12 @@ const kerb = (x, z) => [...eHash.query(x - 12, z - 12, x + 12, z + 12)].reduce((
 
 // ---------------------------------------------------------------- traffic signals
 for (const n of gNodes) n.deg = n.e.filter((e) => e.cls < 6).length;
-const dm = (v) => Math.round(v * 10);
+const dm = (v) => Math.round(v * 10), spare = (e) => shoulder.room(e, names[e.name][0]), { packed } = shoulder;
 const graph = (sides) => ({
   names,
   nodes: gNodes.map((n) => (n.sig ? [dm(n.x), dm(n.z), n.cl, +n.axis.toFixed(2)] : [dm(n.x), dm(n.z)])),
   // a, b, class, name, oneway, half-width dm, speed, main, lanes, [x,z,...], pavement dm, parked cars dm, where people walk (see sides), bus lanes (see streets.mjs) plus 4 under trolley wires
-  edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), e.keeps ?? (sides?.[e.i] || 0), ...(e.bus || e.wire ? [e.bus + 4 * e.wire] : [])]),
+  edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), e.keeps ?? (sides?.[e.i] || 0), ...(e.bus || e.wire || spare(e) ? [e.bus + 4 * e.wire] : []), ...(spare(e) ? [packed(shoulder.lanes(e, spare(e)))] : [])]),
   boundary: boundary.flatMap((p) => [dm(p[0]), dm(p[1])]),
   ...(trams && { tram: trams.data }),
 });
@@ -883,7 +885,7 @@ for (const e of edges) {
   };
   const a = gNodes[e.a], b = gNodes[e.b];
   bin(...bbOf(e.pts), 'edges', {
-    i: e.i, pts: e.pts, cls: e.cls, hw: e.hw, walk: e.walk, one: e.one, lanes: e.lanes, len: e.len, gap: e.gap, park: e.park,
+    i: e.i, pts: e.pts, cls: e.cls, hw: e.hw, spare: spare(e), walk: e.walk, one: e.one, lanes: e.lanes, len: e.len, gap: e.gap, park: e.park,
     ta: e.opens?.[0] ? 0 : trim(a), tb: e.opens?.[1] ? 0 : trim(b), sa: +(a.sig && a.deg > 2), sb: +(b.sig && b.deg > 2), name: e.name, da: a.deg, db: b.deg, bus: e.bus, wire: e.wire, tree: treeOf(names[e.name][0], e.cls, e.i), treeless: e.one && !!PLACE.treeless?.test(names[e.name][0]), leafy: !!PLACE.leafy?.test(names[e.name][0]), die: dieOf(names[e.name][0], e.name, e.i),
     ...(e.fast && { fast: true }), ...(e.up && { up: e.up, roof: !!e.tags?.tunnel && e.tags.tunnel !== 'no' }), ...forWorker(e, edges),
   });

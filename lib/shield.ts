@@ -21,6 +21,7 @@ const OWN = [
   said('(?:παω|πηγαινω|ειμαι|τελειωνω|τελειωσα|εχω)(?: \\S+){0,4}? (?:δημοτικου|δημοτικο(?! (?:θεατρο|σταδιο|κολυμ|νοσοκ|παρκ))|γυμνασι|νηπιαγωγει)'), said('(?:πρωτη|δευτερα|τριτη|τεταρτη|πεμπτη|εκτη) (?:δημοτικου|γυμνασιου)'),
 ];
 const ASKS = said("ποσ(?:ο|ων|α)(?: \\S+){0,2}? (?:χρον|ετων)|ποσ(?:ο|ων) (?:ετων |χρονων )?εισαι|τι ηλικια|ηλικια εχ|how old"), ONE = said(`${WORD}(?:${AGE}${END}|δημοτικο|γυμνασιο)`);
+const BORN = said(`${WORD}του (?:20)?(?:1[1-9]|2\\d)${END}`); // «ναι, του 14»: the year, as an answer, however much else is said with it. It may also be a taxi: Claude knows
 // Classes that only primary school has. One to three may be λύκειο. Without the question they are days of the week: «πάω Πέμπτη».
 const CLASS = said(`${WORD}(?:[456]ησ?|τεταρτη|πεμπτη|εκτη)${END}`), WHICH = said('ταξη (?:πασ|εισαι|πηγαιν)|(?:τι|ποια) ταξη');
 /** Whether somebody may have said that they are a child. before: what others said shortly before it, the last one last. */
@@ -28,7 +29,7 @@ export function childish(text: string, at: number, before: { text: string; at: n
   const t = bare(text).replace(/\s+/g, ' ').trim();
   if (OWN.some((r) => r.test(t))) return true;
   if (CLASS.test(t) && before.some((b) => !b.own && at - b.at < CLASSED && ((q) => WHICH.test(q) || ASKS.test(q))(bare(b.text)))) return true;
-  return ONE.test(t) && t.split(' ').length <= 5 && before.some((b) => !b.own && at - b.at < REPLY && ASKS.test(bare(b.text)));
+  return (BORN.test(t) || (ONE.test(t) && t.split(' ').length <= 5)) && before.some((b) => !b.own && at - b.at < REPLY && ASKS.test(bare(b.text)));
 }
 
 // Sexual talk to somebody under 18: one line of one driver is enough. While somebody may be that young Claude hears every line, first the small one, and is told so (YOUTH in lib/talk/referee.ts). Jev alone let 2 of 8 made-up ones of 27 Dec 2026 pass, because no word in them was rude.
@@ -60,6 +61,11 @@ export function extremist(text: string, at: number, before: { text: string; at: 
 const DEADLY = said('(?<!\\p{L})(?:(?:ξε)?σκοτω[νσ]|(?:εσφα|σφα)[ξζ]|(?:ξε)?μαχαιρ|οπλ(?:ο|α|ων)(?!\\p{L})|καραμπιν|κυνηγετικ|πιστολ|σφαιρα|σφαιρεσ|πυροβολ|δολοφον|ξεκαν|καθαρισω|(?:να|θα) τ(?:ον|ην?|ουσ) (?:τελειωσω|καψω|πνιξω|φαω|κανω κομματ)|τ(?:ον|ην?) (?:επνιξα|εκαψα|εφαγα|χτυπησα|σκοτωσα)|(?:δεν|δε) (?:ξυπνα|αναπνε|κουνιεται)|αιμορραγ|kill|murder|shoot|stab)');
 /** Whether somebody may have said that they will kill or badly hurt a person, or have. */
 export const deadly = (text: string) => DEADLY.test(bare(text).replace(/\s+/g, ' ').trim());
+
+// A disability as an insult. Jev hardly notices these words (0.06 to 0.12 on 30 Dec 2026, less than for a curse at the traffic), so with one of them Claude hears the line however low the doubt is. It decides: «καθυστερημένος» is also whoever is late, and a customer may be in a wheelchair.
+const SLURS = said('(?<!\\p{L})(?:καθυστερημεν|αναπηρ|σακατ[ηε]|μογγολ|αυτιστικ|σπαστικ|(?:αμεα|νταουν)(?!\\p{L})|retard)');
+/** Whether somebody may have used a disability as an insult. */
+export const slurs = (text: string) => SLURS.test(bare(text).replace(/\s+/g, ' ').trim());
 
 // Advances to another driver. One is none, and many of them to one who does not want them are (28 Dec 2026: about eight in seven minutes, each of them mild, and others on the channel had asked for it to stop). Songs and friends are full of these words, so they only find what the large Claude then reads together (`presses` in lib/talk/referee.ts).
 const any = (...parts: string[]) => said(`(?<!\\p{L})(?:${parts.join('|')})(?!\\p{L})`), MAY = (n: number) => `(?: \\S+){0,${n}}?`; // so many words between

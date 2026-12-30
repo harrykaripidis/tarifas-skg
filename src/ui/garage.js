@@ -269,7 +269,7 @@ export class GaragePage {
       return { id, price, b, tells };
     });
     this.fresh = () => {
-      for (const { id, price, b, tells } of all) (tells.textContent = !bench.hasWare(id) ? `${price} €` : horns && id !== bench.goods.horn ? 'Δική σας' : 'Στο ταξί'), b.setAttribute('aria-pressed', String(id === bench.trial));
+      for (const { id, price, b, tells } of all) (tells.textContent = !bench.hasWare(id) ? `${price} €` : horns && id !== bench.goods.horn ? 'Δική σας' : bench.goods.away.has(id) ? 'Στο συρτάρι' : 'Στο ταξί'), b.setAttribute('aria-pressed', String(id === bench.trial));
     };
     return [list];
   }

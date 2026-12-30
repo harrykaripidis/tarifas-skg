@@ -30,7 +30,7 @@ export default async function Page() {
           <Gauge part={full} warn={full > 0.8} />
         </section>
         <Mine key={String(!!me && s.storyFor.includes(me))} known={!!me} on={!!me && s.storyFor.includes(me)} />
-        <Tell key={`${s.story} ${s.storyReadings}`} now={s.story} readings={s.storyReadings} most={READINGS} />
+        <Tell key={`${s.story} ${s.storyShare} ${s.storyReadings}`} now={s.story} share={s.storyShare} readings={s.storyReadings} most={READINGS} />
         {on.people + off.people > 0 && (
           <section>
             <header><h2>Η δοκιμή</h2><span className={SAYS[t.says][0]}>{SAYS[t.says][1]}</span></header>

@@ -81,7 +81,7 @@ export class Bench {
     return 'fit';
   }
   short(price) { return Math.max(0, Math.ceil(price - this.fares.money)); }
-  /** The one large button: { does, text, price, short, why }, or null where there is nothing to press. does: 'buy', 'take', 'fit', 'part' (one of GOODS) or 'pass'. car: which one 'take' takes. why: what stands over it. */
+  /** The one large button: { does, text, price, short, why }, or null where there is nothing to press. does: 'buy', 'take', 'fit', 'part' (one of GOODS), 'stow' (the rigged meter comes out, or goes back in, for nothing) or 'pass'. car: which one 'take' takes. why: what stands over it. */
   get offer() {
     const { garage, tab, kind, shown, trial } = this, busy = this.busy() && 'Πρώτα η κούρσα: έχετε πελάτη στο ταξί.';
     const sold = (does, price) => { const short = this.short(price); return { does, price, short, text: `Αγορά, ${price} €`, off: !!busy || short > 0, why: busy || (short ? `Σας ${short === 1 ? 'λείπει' : 'λείπουν'} ${short} €.` : 'Πληρώνεται από τις κούρσες σας.') }; };
@@ -97,6 +97,7 @@ export class Bench {
     if (this.wares) {
       const [, , price, why] = this.wares.find(([id]) => id === trial) || [];
       if (price === undefined) return { why: '' };
+      if (trial === 'meter' && this.hasWare(trial)) { const out = this.goods.away.has(trial); return { does: 'stow', text: out ? 'Βάλτε το' : 'Βγάλτε το', off: !!busy, why: busy || (out ? `Στο συρτάρι. ${why}` : `Στο ταξί. ${why}`) }; }
       if (this.hasWare(trial)) return { why: tab === 'horn' ? busy || why : `Το έχετε. ${why}` };
       const is = sold('part', price);
       return busy ? is : { ...is, why: is.short ? `${is.why} ${why}` : why };
@@ -109,6 +110,7 @@ export class Bench {
     const { offer, garage, kind, trial, shown } = this;
     if (!offer?.does || offer.does === 'pass') return null;
     if (this.busy()) return 'busy';
+    if (offer.does === 'stow') return this.stows(trial);
     if (offer.short) return 'poor';
     if (offer.does === 'take') return garage.take((this.shown = offer.car), this.pass()), this.note({ take: offer.car }), 'take';
     const { price } = offer;

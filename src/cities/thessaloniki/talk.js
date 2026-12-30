@@ -278,6 +278,12 @@ const radio = [
   { name: 'ROCK RADIO', fm: '104.7', url: 'https://s9.yesstreaming.net:2199/proxy/anyhowmo/stream' },
   { name: 'IMAGINE', fm: '89.7', url: 'https://imagine897.radioca.st/stream' },
   { name: 'LIBERO', fm: '107.4', url: 'https://radio.libero.fm:10750/live' },
+  { name: 'ZOO', fm: '90.8', url: 'https://netradio.live24.gr/zoo908thess' },
+  { name: 'REPUBLIC', fm: '100.3', url: 'https://netradio.live24.gr/republicthess' },
+  { name: 'RAINBOW', fm: '89', url: 'https://stream.radiojar.com/akf7zea5kzuvv' },
+  { name: '1055 ROCK', fm: '105.5', url: 'https://radio.1055rock.gr:31056/live' },
+  { name: 'ΧΡΩΜΑ', fm: '105.8', url: 'https://hroma1058thess.live24.gr/hroma1058thess' },
+  { name: 'WE RADIO', fm: '89.4', url: 'https://radio.1055rock.gr:32667/live' },
   'ΔΕΥΤΕΡΟ', 'KOSMOS', 'ΤΡΙΤΟ', 'ZEPPELIN', 'ΕΡΑ ΣΠΟΡ', 'ME GUSTA', 'LAKKA SOULI', 'MUST X', 'ΚΑΣΕΤΑ',
 ];
 

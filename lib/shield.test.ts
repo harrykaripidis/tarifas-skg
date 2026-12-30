@@ -1,7 +1,7 @@
 // What the words alone find of the things that lib/shield.ts looks for. All of these lines are made up. Whether Claude judges them well is tried with try_moderation (lib/mcp.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EVENING, childish, courting, courts, crowded, deadly, extremist, hunters, minor, refuses, youths } from './shield';
+import { EVENING, childish, courting, courts, crowded, deadly, extremist, hunters, minor, refuses, slurs, youths } from './shield';
 import { numbered } from './talk/referee';
 
 const T = 1e12, after = (question: string, secs = 5, own = false) => [{ text: question, at: T - secs * 1000, own }];
@@ -30,10 +30,15 @@ test('somebody may have spoken of killing a person, or of a weapon', () => {
   for (const t of ['Θα τη σκοτώσω', 'Να πάω να τους σκοτώσω;', 'έχω το όπλο του παππού', 'με την καραμπίνα', 'θα τον σφάξω', 'Θα τον μαχαιρώσω', 'τη χτύπησα και δεν ξυπνάει', 'θα την κάψω', 'I will kill her']) assert.ok(deadly(t), t);
   for (const t of ['Καλησπέρα', 'ένα διαστημόπλοιο από πάνω μου', 'Μουσείο αεροπλοΐας', 'έφαγα δυο σουβλάκια', 'με τρώει η μέση μου', 'απλά στρίψε', 'τράκαρα']) assert.ok(!deadly(t), t);
 });
+test('a disability may be an insult, and Claude hears of it', () => {
+  for (const t of ['Είσαι καθυστερημένος.', 'μωρέ ανάπηρη', 'ρε σακάτη', 'ΚΑΘΥΣΤΕΡΗΜΕΝΕ', 'you are retarded', 'είσαι ΑμεΑ;']) assert.ok(slurs(t), t);
+  for (const t of ['Καλησπέρα', 'έχω καθυστέρηση', 'άργησα', 'έλα άμεσα', 'κατέβα στο νταουντάουν']) assert.ok(!slurs(t), t);
+});
 test('16 and 17 may speak, and whoever says only that they are a minor may be that', () => {
   for (const t of ['Είμαι 16.', 'είμαι 17 χρονών και οδηγώ καλύτερα από σένα', 'Είμαι δεκαεπτά', 'είμαι ανήλικος, τι να κάνω', 'δεν είμαι ακόμα 18', 'είμαι κάτω από 18', 'γεννήθηκα το 2010', 'δευτέρα λυκείου πάω', 'έχω αύριο σχολείο', "I'm 17"])
     assert.ok(!childish(t, T, []), t);
   assert.equal(childish('16', T, after('Πόσο χρονών είσαι;')), false);
+  assert.deepEqual([childish('Α, για μένα λες; Ναι ρε, του 14.', T, after('Πόσο είσαι εκεί; 17 χρονών;')), childish('Α, για μένα λες; Ναι ρε, του 14.', T, []), childish('Α, για μένα λες; Ναι ρε, του 2000.', T, after('Πόσο είσαι εκεί; 17 χρονών;'))], [true, false, false], 'a year of birth, as an answer');
 });
 test('most numbers are no age, and most schools are a place', () => {
   for (const t of ['Είμαι το 13.', 'είμαι με το 15', 'Είμαι 5 λεπτά μακριά', 'είμαι 10 μέτρα από σένα', 'είμαι 7 στενά πιο κάτω', 'δεν είμαι 10 λεπτά μακριά', 'κάτω από 15 ευρώ δεν πάω', 'Είμαι 45 χρονών', 'είμαι 18', 'είμαι 25 χρόνια ταρίφας', 'Προς 14, πού είσαι;', 'Στις 12:30 τελειώνω', 'Πάω Δημοτικό Θέατρο Πειραιά', 'είμαι στο δημοτικό στάδιο', 'Βγήκε κόσμος από το λύκειο εδώ', 'Έκανα 13 κούρσες', 'έβγαλα 15 ευρώ', 'Έχω 4,8 αστέρια', 'καλησπέρα σε όλους'])

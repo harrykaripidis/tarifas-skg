@@ -90,7 +90,10 @@ export default {
   grand: (name, area, cx, cz, style, r) => (style === 0 || style === 2) && area > 240 && centre(cx, cz) && r > 0.86,
   low: inside([[-860, 80], [-740, 80], [-690, 170], [-690, 200], [-750, 260], [-800, 260]]), // the fish market and the sheds on the pier of the Φάρος, which stood there as flats and hid it
   /** Κορίνθου has two lanes and cars along the left-hand kerb, and Γούναρη is wider than the map's two lanes: from somebody who lives there. */
-  newer: Object.fromEntries([...[410671083, 661039340, 661039339, 1394237686, 151680379, 1394535740, 1394535738, 1394535739].map((id) => [id, { hw: 4.2 }]), ...[221065945, 32386312, 1578335544, 151680751, 851676135, 421000844, 1052824955, 849895130].map((id) => [id, { hw: 4.3 }])]),
+  newer: Object.fromEntries([...[410671083, 661039340, 661039339, 1394237686, 151680379, 1394535740, 1394535738, 1394535739].map((id) => [id, { hw: 4.2 }]), ...[221065945, 32386312, 1578335544, 151680751, 851676135, 421000844, 1052824955, 849895130].map((id) => [id, { hw: 4.3 }]),
+    // the open road beyond the tolls, and on the side of Ρίο where OpenStreetMap notes the emergency lane; a player who drives there missed it. Not right at the tolls, where the lanes fan out
+    ...[479387354, 518943626, 1299697966, 518943627, 389929633, 193913074, 574895102, 622810847, 1192688833, 1192688834, 1293721423, 621779069, 1293721422, 1192688829, 389929634].map((id) => [id, { room: 2.4, aside: 1.2 }])]),
+  shoulder: /^Ιόνια Οδός$/, // it has an emergency lane: tools/shoulder.mjs
   left: /^Κορίνθου$/,
   /** Metres: a street with one lane each way gets the room that there is between its houses if a lane is narrower than this (tools/widen.mjs). Παλαιών Πατρών Γερμανού had 4.8 m between its kerbs, and its houses stand 8.6 m apart: the map's line is not in the middle there. From somebody who lives there. */
   both: 2.8,

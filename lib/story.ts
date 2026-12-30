@@ -10,7 +10,7 @@ import { said } from './play';
 import { type Settings, current, settle, settled } from './settings';
 import type { Services } from './talk/services';
 import { type Cast, type Read, type Told, sound } from './talk/teller';
-import { type Arm, apart, enrol, says, till } from './trials';
+import { type Arm, apart, drawn, enrol, says, till } from './trials';
 
 export const FIRST = 2, EVERY = 5; // rides with a talk, before the first reading and between two
 export const WORTH = 2; // answers from which on a ride counts as one with a talk
@@ -22,10 +22,10 @@ const BUSY = 2; // minutes: a reading that has not come back by then never will
 const cast = (city: Id): Cast[] => CITIES[city].talk.people.filter((p: { is: string }) => p.is !== 'sloane'); // no tourist
 
 /** Whether somebody has the storyteller. ask: draw them, if they have not been. */
-async function has(player: string, { story, storyFor }: Settings, ask: boolean): Promise<boolean> {
+async function has(player: string, { story, storyFor, storyShare }: Settings, ask: boolean): Promise<boolean> {
   if (storyFor.includes(player)) return true;
   if (story !== 'trial') return story === 'all';
-  return ask && (await enrol('story', player, 100)) === 'on';
+  return ask && (await enrol('story', player, storyShare)) === 'on';
 }
 const row = async (player: string) => (await (await db()).select().from(stories).where(eq(stories.playerId, player)))[0];
 /** Rides with a talk that it has not read, the last ones only, the oldest first. What was said in hatred it never gets. */
@@ -46,6 +46,7 @@ const due = (beats: Beat[], ride: number, city: string) => {
 export async function boards(player: string, city: Id, S: Services): Promise<{ next?: string; read?: () => Promise<unknown> }> {
   const s = await current();
   if (s.story === 'off' && !s.storyFor.includes(player)) return {};
+  if (s.story === 'trial' && !s.storyFor.includes(player) && !drawn('story', player, s.storyShare)) return {}; // most of them, while the trial is small: nothing is looked up for them
   const is = await row(player);
   if (!is) {
     // they are drawn at the moment in which the two halves part, and not before: whoever never talks is in neither
@@ -106,6 +107,14 @@ export async function tries(player: string, on: boolean) {
   await settle({ storyFor: on ? [...rest, player].slice(-TRYING) : rest });
 }
 
+/** What the storyteller has left, for whoever looks after it: the last who had something brought up first, and then the last read. talk: the ride on which a passenger had it. */
+export async function tales(page = 0, most = 10) {
+  const list = await rows<{ player: string; notebook: string; beats: Beat[]; rides: number; at: string }>(sql`
+    select player_id as player, notebook, beats, rides, at from stories where notebook <> '' or beats <> '[]'::jsonb
+    order by exists (select from jsonb_array_elements(beats) b where b ->> 'ride' is not null) desc, at desc limit ${most + 1} offset ${page * most}`);
+  return { further: list.length > most, list: await Promise.all(list.slice(0, most).map(async (t) => ({ ...t, beats: await Promise.all(t.beats.map(async (b) => ({ ...b, talk: b.ride ? await said(t.player, b.ride) : null }))) }))) };
+}
+
 /** One half since each of them was drawn. next: drove on the day after, out of `due`, those for whom that day is over. rides, minutes: begun after that. */
 export type Half = { people: number; rides: number; minutes: number; next: number; due: number; buyers: number; cents: number };
 const DAY = (t: string) => sql.raw(`(${t} at time zone 'Europe/Athens')::date`);
@@ -120,7 +129,8 @@ export async function told() {
         count(*) filter (where s.next and ${DAY('t.at')} < ${today} - 1)::int as next, count(*) filter (where ${DAY('t.at')} < ${today} - 1)::int as due
       from t left join r using (player) left join s using (player) group by 1`),
     till('story'),
-    rows<{ readings: number; brought: number; cost: number }>(sql`select coalesce(sum(n) filter (where key = 'all:story'), 0)::int as readings, coalesce(sum(n) filter (where key = 'used:story:brought'), 0)::int as brought, coalesce(sum(n) filter (where key = 'used:for:story'), 0)::float / 1e6 as cost from usage where day = ${today}`),
+    rows<{ readings: number; brought: number; cost: number } & Record<'lines' | 'late' | 'failed' | 'others' | 'others_late' | 'others_failed', number>>(sql`select coalesce(sum(n) filter (where key = 'all:story'), 0)::int as readings, coalesce(sum(n) filter (where key = 'used:story:brought'), 0)::int as brought, coalesce(sum(n) filter (where key = 'used:for:story'), 0)::float / 1e6 as cost,
+      ${sql.join(([['lines', 'story:lines'], ['late', 'story:late'], ['failed', 'story:failed'], ['others', 'plain:lines'], ['others_late', 'plain:late'], ['others_failed', 'plain:failed']] as const).map(([as, key]) => sql`coalesce(sum(n) filter (where key = ${'used:' + key}), 0)::int as ${sql.raw(as)}`), sql`, `)} from usage where day = ${today}`),
     settled(),
   ]);
   const of = (arm: Arm): Half => { const { people = 0, rides = 0, minutes = 0, next = 0, due = 0 } = list.find((r) => r.arm === arm) || {}; return { people, rides, minutes, next, due, buyers: paid[arm].buyers, cents: paid[arm].cents }; };

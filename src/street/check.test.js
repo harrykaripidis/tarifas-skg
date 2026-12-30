@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const nothing = () => null;
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }), localStorage: { getItem: nothing, setItem() {} }, document: { createElement: () => ({ getContext: nothing }) }, window: globalThis });
 globalThis.location = { search: '?q=high', href: 'http://x/', protocol: 'http:', host: 'x' };
-const { Police } = await import('./check.js'), { SAY } = await import('../game/check.js'), { bought } = await import('../game/bought.js');
+const { Police } = await import('./check.js'), { SAY } = await import('../game/check.js'), { POLICE } = await import('../game/flow.js'), { bought } = await import('../game/bought.js');
 
 /** A street from west to east with a line at 0, and a cab 30 m before it. money: in its pocket, luck: what every die shows. */
 function street({ money = 50, luck = 0.9, ride = null, smoker = {}, talk = {}, at = 0 } = {}) {
@@ -48,6 +48,10 @@ test('a meter that shows too much is seen now and then, costs more than anything
   assert.deepEqual([seen, missed, broke].map((s) => [s.g.fares.money, s.which().at(-1), s.toasts, s.notes[0][1].fine, s.notes[0][1].meter]), [
     [30, 'meter', ['Πρόστιμο για το ταξίμετρο: −20 €'], 20, true], [50, 'zero', [], undefined, undefined], [1.5, 'broke', [], undefined, undefined]]);
   assert.equal(poor.notes[0][1].fine, 8, 'never more than half of what they have');
+  bought.stow('meter', true);
+  const out = street({ luck: 0.39 });
+  out.drive(8, 9, -1), out.drive(0, 12), assert.deepEqual([out.g.fares.money, out.which().at(-1)], [50, 'zero'], 'in the drawer of the garage nobody sees it');
+  bought.stow('meter', false);
   ran.drive(9, 9), assert.deepEqual([ran.g.fares.money, ran.which().at(-1), ran.notes[0][1].meter], [40, 'gone', undefined]);
 });
 test('whoever drives through is shouted at, and pays for certain', () => {
@@ -100,4 +104,43 @@ test('whoever stops well before the line is tested where they stand, once somebo
   far.drive(8, 9, -14), far.drive(0, 6), assert.deepEqual(far.which(), [], 'nobody shouts it from the line'), far.drive(0, 12), assert.equal(far.which().at(-1), 'zero', 'but they do not wait for ever');
   up.drive(8, 9, -14), up.drive(0, 4), up.drive(2, 9, -1), assert.deepEqual([up.which(), up.g.fares.money], [[], 50], 'moving up to the line is no offence'), up.drive(0, 14), assert.equal(up.which().at(-1), 'zero');
   away.drive(8, 9, -20), away.drive(0, 14), assert.deepEqual([away.which(), away.notes], [[], []], 'further away nobody has stopped for them');
+});
+
+/** A cab on an open road with one patrol car so many metres away, that runs into somebody. */
+function crash({ money = 50, away = 30, look = POLICE, hit = {}, talk = {} } = {}) {
+  const s = street({ money, talk }), { police, g } = s, them = {}, saw = (more = {}) => police.witness([{ kind: 'car', own: 6, by: null, them, ...hit, ...more }]);
+  police.posts = [], (g.nav.checks.on = []), (g.traffic.cars = [{ x: g.car.x + away, z: g.car.z, look }]);
+  police.st.sounds.whoop = () => {};
+  const wait = (secs) => { for (let t = 0; t < secs; t += 0.1) police.update(0.1, true); };
+  return { ...s, saw, wait, patrol: g.traffic.cars[0] };
+}
+test('a crash within sight of a patrol car costs a fine, once', () => {
+  const s = crash();
+  s.saw(), assert.equal(s.g.fares.money, 50, 'the passenger cries out first');
+  s.saw(), s.wait(3), assert.deepEqual([s.which(), s.g.fares.money, s.toasts, s.notes], [['crash'], 40, ['Πρόστιμο, τρακάρατε μπροστά σε περιπολικό: −10 €'], [['check', { crash: true, fine: 10 }]]]);
+  s.saw(), s.wait(3), assert.equal(s.g.fares.money, 40, 'the same crash goes on');
+  s.wait(20), s.saw(), s.wait(3), assert.equal(s.g.fares.money, 30, 'this is another one');
+});
+test('the fine stays to be read also while the passenger talks', () => {
+  for (const own of [false, true]) {
+    const s = crash({ talk: { busy: true } });
+    s.saw(own ? { them: s.patrol } : {}), s.wait(3), assert.deepEqual([s.which(), s.toasts.length, s.toasts[0].startsWith('Πρόστιμο')], [[own ? 'ours' : 'crash'], 1, true]);
+  }
+});
+test('whose fault a crash with another player was stays to be read next to the fine', () => {
+  const s = crash(), { fares } = s.g;
+  Object.assign(fares, { t: 100, toldAt: 100, told: 'Φταίτε εσείς.' }), s.police.caught(), (fares.t = 101.5), s.wait(3);
+  assert.deepEqual(s.toasts, ['Φταίτε εσείς. Πρόστιμο, τρακάρατε μπροστά σε περιπολικό: −10 €']);
+});
+test('no fine where nobody saw it, or where it was nobody’s fault, or not ours', () => {
+  for (const [why, more] of [['too far', { away: 60 }], ['no police', { look: 5 }], ['a touch', { hit: { own: 1 } }], ['they ran into us', { hit: { own: -4 } }], ['a wall', { hit: { kind: 'wall' } }], ['a player: the city decides', { hit: { by: {} } }]]) {
+    const s = crash(more);
+    s.saw(), s.wait(3), assert.deepEqual([s.g.fares.money, s.notes], [50, []], why);
+  }
+});
+test('the patrol car itself has its own words, a player who is to blame pays, and who has nothing is let off', () => {
+  const own = crash(), blamed = crash(), broke = crash({ money: 1 });
+  own.saw({ them: own.patrol }), own.wait(3), assert.deepEqual([own.which(), own.notes[0][1]], [['ours'], { crash: true, own: true, fine: 10 }]);
+  blamed.police.caught(), blamed.wait(3), assert.equal(blamed.g.fares.money, 40);
+  broke.saw(), broke.wait(3), assert.deepEqual([broke.which(), broke.g.fares.money], [['spared'], 1]);
 });

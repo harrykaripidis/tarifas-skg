@@ -412,7 +412,7 @@ beats(STEP, () => {
   if (now < away && !city.together) return;
   go(now);
 });
-setInterval(timed('jams', () => { if (open && Date.now() >= away) jams.look(Date.now(), traffic.streetsOf(), city.drivers.flatMap(({ id, licence, at, idle, away }) => (at && !idle && !away ? [{ id, licence, x: at[0], z: at[1] }] : []))); }), LOOKS);
+setInterval(timed('jams', () => { if (open && Date.now() >= away) jams.look(Date.now(), traffic.streetsOf(), city.drivers.flatMap(({ id, licence, at, idle, away }) => (at && !idle && !away ? [{ id, licence, x: at[0], z: at[1] }] : []))), city.pass(jams.blocks); }), LOOKS);
 setInterval(timed('second', () => { if (open) city.tick(), adverts.tick(); }), 1000);
 setInterval(() => { // a word now and then, so that they know the line is good, and whether there still is a radio
   for (const l of ears) if (l.channel && l.channel !== tuned(l)) (l.channel = 1), onto(l); // it has closed. When there is one again they are not taken there without having asked

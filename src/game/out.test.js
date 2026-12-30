@@ -310,7 +310,7 @@ test('nearly there, or on the first ride, they stay in and pay', async () => {
     assert.ok(paid(r), `${x}`);
   }
 });
-test('a meter that somebody has been at shows a fifth more, the passenger pays that, and all else goes by the honest fare', async (t) => {
+test('a meter that somebody has been at shows a quarter more, the passenger pays that, and all else goes by the honest fare', async (t) => {
   const { bought, RIGGED } = await import('./bought.js'), luck = Math.random;
   t.after(() => (bought.has.delete('meter'), (Math.random = luck)));
   Math.random = () => 0.5;
@@ -325,6 +325,10 @@ test('a meter that somebody has been at shows a fifth more, the passenger pays t
   assert.ok(plain.fare > 6 && Math.abs(more.fare - plain.fare * RIGGED) < 0.02, `${plain.fare} ${more.fare}`);
   assert.deepEqual([more.tip, more.proper, more.half, plain.rig, plain.note.rig], [plain.tip, plain.proper, plain.half, 0, undefined]);
   assert.ok(more.rig === more.note.rig && Math.abs(more.rig - (more.fare - plain.fare)) < 0.02 && Math.abs(more.earned - plain.earned - more.rig) < 0.02);
+  bought.stow('meter', true);
+  const out = ride({ x: 900 });
+  await out.go(0.3), assert.equal(out.f.ride.rig, 1, 'it has been taken out');
+  bought.stow('meter', false);
   const short = await drive(true, 0.5);
   assert.deepEqual([short.fare, short.rig], [4, 0], 'the least that a ride costs stays what it is');
 });

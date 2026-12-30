@@ -175,12 +175,12 @@ type Io = Partial<Pick<Around, 'there' | 'standing'>> & {
   blame?(a: Step[], b: Step[]): Fault; // who of two has caused it that they ran into each other: the share of the first
   rammed?(what: Rammed): void; // somebody has driven into others again and again. mild: nothing comes of it, it is only written down
   warned?(id: string): number; // for how many seconds this one would be out the next time
-  tally?(what: 'apart' | 'warned'): void;
+  tally?(what: 'apart' | 'warned' | 'blocked'): void;
   spoke?(what: Spoken): void; // somebody has finished, and it is to be written down, and checked if it was a driver
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
-type Rules = Omit<Settings, 'open' | 'direct' | 'friends' | 'mates' | 'rewards' | 'tastes' | 'gifts' | 'refundDays' | 'cap' | 'tutorial' | 'tutorialShare' | 'tutorialAnswers' | 'fine' | 'pick' | 'sonnet' | 'story' | 'storyFor' | 'storyReadings' | 'breaks' | 'speak' | 'tape' | 'thanks' | 'guard' | 'courting' | 'first' | 'banned' | 'parked' | 'ramming' | 'members' | 'second' | 'third'> & Partial<Pick<Settings, 'speak' | 'tape' | 'thanks' | 'banned' | 'parked' | 'ramming' | 'members' | 'second' | 'third'>>;
+type Rules = Omit<Settings, 'open' | 'direct' | 'friends' | 'mates' | 'rewards' | 'tastes' | 'gifts' | 'refundDays' | 'cap' | 'tutorial' | 'tutorialShare' | 'tutorialAnswers' | 'fine' | 'pick' | 'sonnet' | 'story' | 'storyFor' | 'storyShare' | 'storyReadings' | 'breaks' | 'speak' | 'tape' | 'thanks' | 'guard' | 'courting' | 'first' | 'banned' | 'parked' | 'ramming' | 'members' | 'second' | 'third'> & Partial<Pick<Settings, 'speak' | 'tape' | 'thanks' | 'banned' | 'parked' | 'ramming' | 'members' | 'second' | 'third'>>;
 /** Somebody who speaks. channel: 0 is all, for an admin. sent: how many tenths of a second have come from them. pieces: their words so far, if they are to be written down, and the same in better sound. */
 type Air = { id: string; licence: Voice; channel: Channel | 0; since: number; last: number; late: number; sent: number; pieces: Uint8Array[] | null; fine: Uint8Array[] };
 
@@ -196,6 +196,7 @@ export class City {
   private trails = new WeakMap<Person, Step[]>(); // where everybody was in the last seconds
   private faults = new Map<string, { at: number; by: string } & Fault>(); // of the crashes a moment ago, by who has met whom. by: whose share it is
   private rams: Rams;
+  private blocks = new Set<string>(); // who keeps a street shut
   private friends = new Set<string>(); // two who are friends in the game, both ways: what they do to each other is their own business
   private airs: Air[] = []; // who speaks: one on each channel, or an admin on all of them
   private second = 0; // since when there is a second channel, or 0
@@ -1165,9 +1166,14 @@ export class City {
   }
   /** Cut off, and not only for a moment. */
   private gone = (p: Person, now: number) => p.lost > 0 && now - p.lost > T.blip;
-  /** Nobody at the wheel: others drive through this one. */
+  /** These keep a street shut (jams.ts): until they have moved, everybody drives through them, as if nobody sat at the wheel. */
+  pass(blocks: Set<string>) {
+    for (const id of blocks) if (!this.blocks.has(id)) this.io.tally?.('blocked');
+    this.blocks = new Set(blocks);
+  }
+  /** Nobody at the wheel, or they keep the street shut: others drive through this one. */
   private asleep(p: Person, now: number) {
-    return now - p.atTime > T.still || now - this.since(p, now) > T.idle;
+    return ((this.settings.ramming ?? 'off') !== 'off' && this.blocks.has(p.id)) || now - p.atTime > T.still || now - this.since(p, now) > T.idle;
   }
   /** When they last touched anything. Whoever has parked to see the fireworks is at the wheel without it, as long as their page is there: one that is hidden says nothing. */
   private since(p: Person, now: number) {

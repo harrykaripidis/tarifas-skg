@@ -34,12 +34,19 @@ test('from Thessaloniki one goes over to the second Thessaloniki, never to an At
 test('from the queue of one Athens into the other: as many as there are seats, and then until both are equally long', () => {
   const go = (free, mine, theirs, here = 'athens', to = 'athens2') => Array.from({ length: mine }, (_, i) => twin({ [here]: 0, [to]: free, queue: { [here]: mine, [to]: theirs } }, here, i + 1)).filter(Boolean).length;
   assert.equal(go(135, 100, 0), 100, 'room for all of them');
-  assert.equal(go(135, 335, 0), 235, 'the first 135 drive at once, and of the other 200 every second one goes');
+  assert.equal(go(135, 335, 0), 235, 'the first 135 drive at once, and of the other 200 the last hundred go');
   assert.equal(go(0, 300, 100), 100, 'both are 200 long then');
   assert.equal(go(0, 110, 100), 0, 'not for a few places');
   assert.equal(go(2, 10, 0), 0, 'the last seats are gone by the time they get there');
   assert.equal(go(0, 100, 300), 0);
   assert.equal(go(50, 40, 0, 'athens2', 'athens'), 40, 'and the other way round');
+});
+test('nobody is further back in the other queue than they were in this one', () => {
+  for (const [mine, theirs] of [[150, 124], [180, 124], [300, 100], [250, 0]]) {
+    const free = { athens: 0, athens2: 0, queue: { athens: mine, athens2: theirs } }, gone = Array.from({ length: mine }, (_, i) => i + 1).filter((p) => twin(free, 'athens', p));
+    assert.ok(gone[0] > theirs + gone.length, `${mine} and ${theirs}: also the last of them to arrive`);
+  }
+  assert.equal(twin({ athens: 0, athens2: 0, queue: { athens: 150, athens2: 124 } }, 'athens', 6), null, 'the sixth stays the sixth');
 });
 test('nobody goes over where there is no other server, or it does not answer', () => {
   assert.equal(twin({ patra: 90, thessaloniki: 0, queue: { patra: 0, thessaloniki: 300 } }, 'thessaloniki', 1), null);
