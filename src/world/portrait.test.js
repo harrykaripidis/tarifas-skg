@@ -111,9 +111,12 @@ test('there is a net for scaffolds, and a machine without its picture gets cloth
 });
 
 test('the numbers beside the doors take nothing from the houses round a measured one', async () => {
-  const was = globalThis.fetch, without = await piece('detail'), of = nth(...PLACE), n = 3000;
-  globalThis.fetch = async (u) => (String(u).includes('numbers/') ? new Response(Uint16Array.of(of, n, ...Array(n).fill(7))) : was(u));
-  const got = await piece('detail'); globalThis.fetch = was;
+  const was = globalThis.fetch, of = nth(...PLACE), n = 3000, numbers = (answer) => async (u) => (String(u).includes('numbers/') ? answer() : was(u));
+  globalThis.fetch = numbers(() => new Response(null, { status: 404 })); // no numbers file, wherever the pieces happen to be built already
+  const without = await piece('detail');
+  globalThis.fetch = numbers(() => new Response(Uint16Array.of(of, n, ...Array(n).fill(7))));
+  const got = await piece('detail');
+  globalThis.fetch = was;
   const corners = ({ props: { col } }) => col.length / 4, plates = corners(got) - corners(without);
   assert.ok(plates > 0 && plates % 4 === 0, `${plates}`);
   assert.ok(got.props.pos.every(Number.isFinite));
