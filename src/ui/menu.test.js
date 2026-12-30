@@ -6,7 +6,7 @@ Object.assign(globalThis, {
   matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {}, localStorage: { getItem: nothing, setItem() {} }, sessionStorage: { getItem: nothing, setItem() {}, removeItem() {} },
   location: new URL('https://www.tarifas.cab/?q=medium'), document: { referrer: '', activeElement: null, body: {}, addEventListener() {}, documentElement: { dataset: {} }, createElement: () => ({ getContext: nothing, classList: { toggle() {} }, setAttribute() {}, append() {} }) },
 });
-const { Menu, cityHref } = await import('./menu.js');
+const { Menu, cityHref, beyond } = await import('./menu.js');
 const { way } = await import('../cities/signs.js');
 
 test('who has come from the other city can still begin a new game', () => {
@@ -65,4 +65,13 @@ test('the start screen links to the source code and leaves out the removed links
     globalThis.document = savedDocument;
     globalThis.setTimeout = savedTimeout;
   }
+});
+
+test('those in the other cities are counted without the one that the page is in', () => {
+  const towns = { athens: 261, thessaloniki: 132, patra: 31, larissa: 0 };
+  assert.equal(beyond(towns, 'athens'), 'και 163 σε άλλες πόλεις');
+  assert.equal(beyond(towns, 'thessaloniki'), 'και 292 σε άλλες πόλεις');
+  assert.equal(beyond({ athens: 261, thessaloniki: 132 }, 'athens2'), 'και 132 στη Θεσσαλονίκη', 'only one: by its name');
+  assert.equal(beyond({ athens: 261 }, 'athens'), '');
+  assert.equal(beyond(undefined, 'athens'), '', 'from a server of before');
 });
