@@ -202,6 +202,7 @@ export class Fares {
       if (this.hail.includes(this.thessHail)) this.drop(this.thessHail);
       this.thessHail = null;
     }
+    this.p = null;
     this.thess?.cancel?.();
     for (const req of this.thessOffers?.() || []) this.thess?.reject?.(req.id);
     this.forgetThess();
@@ -940,6 +941,7 @@ export class Fares {
       const p = this.p, [tx, tz] = (speed > 2.5 ? null : this.pair?.door(p, dt)) ?? [car.x + c * door(p) - s * 1.35, car.z + s * door(p) + c * 1.35];
       const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       void this.expect(p);
+      if (p.rank && rank?.fare !== p) return void ((this.state = 'free'), (this.p = null)); // took too long, and now it is the next cab's turn
       if (speed > 2.5) {
         p.stride = 0;
         if (this.nears(p)) return; // only wants to stop closer to them: they stand still until it has
@@ -949,6 +951,7 @@ export class Fares {
           this.drop(p);
           this.forgetThess(p.thess);
         } else if (!p.rank) this.hail.push(p); // or by the sign of the rank
+        this.p = null;
         this.state = 'free';
         this.g.record.note('drove off', { metres: Math.round(d) });
         return;
