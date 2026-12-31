@@ -35,7 +35,7 @@ export class Garage {
     this.low = this.low > now ? until : 0;
     this.save();
   }
-  owns(kind, id) { const f = fitOf(kind, id); return !!f && (f.gift ? bought.has.has(f.gift) : !f.price || this.own.has(`${kind}:${id}`) || Object.entries(FREE).some(([gift, is]) => is[0] === kind && is[1] === id && bought.has.has(gift))); }
+  owns(kind, id) { const f = fitOf(kind, id); return !!f && (f.gift ? bought.has.has(f.gift) || (!!f.price && this.own.has(`${kind}:${id}`)) : !f.price || this.own.has(`${kind}:${id}`)); }
   /** What there is of a kind for this driver: all but what others have from us. */
   all(kind) { return FITS[kind].all.filter(([id, , , gift]) => !gift || this.owns(kind, id)); }
   /** Some things have come from us. What goes on a cab goes on their cab at once, unless they have chosen something else for that place. */
@@ -55,7 +55,7 @@ export class Garage {
     else (this.car = id), (this.low = until);
     this.save();
   }
-  buyFit(kind, id) { this.own.add(`${kind}:${id}`), this.save(); }
+  buyFit(kind, id) { if (fitOf(kind, id)?.gift) return; this.own.add(`${kind}:${id}`), this.save(); }
   put(car, kind, id) { if (this.owns(kind, id)) (this.fits(car)[kind] = id), this.save(); }
   /** What a car looks like, as cars.js has it: { car, on }. */
   look(id) { return { car: id, on: Object.fromEntries(Object.keys(FITS).map((kind) => [kind, this.fits(id)[kind] || FITS[kind].all[0][0]])) }; }

@@ -88,7 +88,7 @@ export type Saved = ReturnType<City['save']>;
 type Voice = number | typeof BASE;
 /** Who alone may speak on it for now: those who have paid for their pass, or an admin (`speak` in lib/settings.ts). */
 export type Only = Exclude<Mode, 'open'>;
-export type Out = 'idle' | 'late' | 'elsewhere' | 'admin' | 'refund' | 'near' | 'rammed' | 'old'; // near: somebody new, from the address of somebody who is kept out. rammed: they went on driving into others (rams.ts). old: from an app below the lowest version that an admin has set
+export type Out = 'idle' | 'late' | 'elsewhere' | 'admin' | 'refund' | 'near' | 'rammed' | 'old' | 'crowd'; // crowd: too many without a pass are here from their address (doorstep.ts). near: somebody new, from the address of somebody who is kept out. rammed: they went on driving into others (rams.ts). old: from an app below the lowest version that an admin has set
 export type ToPlayer =
   | { t: 'wait'; place: number; of: number; soon?: true; eta?: Eta; pass?: true } // soon: the city was just restarted and does not know yet how many are free. pass: waiting does not help, for now only whoever has a pass drives here
   | { t: 'offer'; licence: number; secs: number | null; spawn: Spawn; until?: number } // null: nobody is waiting, take your time. spawn: so that the page can load the place meanwhile. until: when what they have paid for ends
@@ -180,7 +180,7 @@ type Io = Partial<Pick<Around, 'there' | 'standing'>> & {
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
-type Rules = Omit<Settings, 'open' | 'direct' | 'friends' | 'mates' | 'rewards' | 'tastes' | 'gifts' | 'refundDays' | 'cap' | 'tutorial' | 'tutorialShare' | 'tutorialAnswers' | 'fine' | 'pick' | 'sonnet' | 'story' | 'storyFor' | 'storyShare' | 'storyReadings' | 'breaks' | 'speak' | 'tape' | 'thanks' | 'guard' | 'courting' | 'first' | 'banned' | 'parked' | 'ramming' | 'members' | 'second' | 'third'> & Partial<Pick<Settings, 'speak' | 'tape' | 'thanks' | 'banned' | 'parked' | 'ramming' | 'members' | 'second' | 'third'>>;
+type Rules = Omit<Settings, 'open' | 'direct' | 'friends' | 'mates' | 'rewards' | 'tastes' | 'gifts' | 'refundDays' | 'cap' | 'tutorial' | 'tutorialShare' | 'tutorialAnswers' | 'fine' | 'pick' | 'sonnet' | 'story' | 'storyFor' | 'storyShare' | 'storyReadings' | 'breaks' | 'speak' | 'tape' | 'thanks' | 'guard' | 'courting' | 'first' | 'banned' | 'parked' | 'ramming' | 'members' | 'second' | 'third' | 'perAddress'> & Partial<Pick<Settings, 'speak' | 'tape' | 'thanks' | 'banned' | 'parked' | 'ramming' | 'members' | 'second' | 'third' | 'perAddress'>>;
 /** Somebody who speaks. channel: 0 is all, for an admin. sent: how many tenths of a second have come from them. pieces: their words so far, if they are to be written down, and the same in better sound. */
 type Air = { id: string; licence: Voice; channel: Channel | 0; since: number; last: number; late: number; sent: number; pieces: Uint8Array[] | null; fine: Uint8Array[] };
 
@@ -270,6 +270,10 @@ export class City {
     return [...this.people.values()].filter((p) => states.includes(p.state));
   }
   /** Has a pass that is still good, bought or given. It is this that counts, not the number on the roof. */
+  /** Who is here without a pass, waiting or at the wheel. */
+  get guests() {
+    return [...this.people.values()].filter((p) => !this.vip(p)).map((p) => p.id);
+  }
   private vip = (p: Person) => !!p.paid && p.paid.until > this.io.now();
   /** Those still on the line, first in line first: whoever has a pass, then those whom a friend has sent, then the others as they came. Whoever has just lost the connection keeps the place but cannot be offered anything. */
   private queue() {
@@ -371,8 +375,8 @@ export class City {
     this.settle();
   }
   /** Somebody new comes from an address that is shut until then. */
-  refuse(id: string, until: number) {
-    this.io.send(id, { t: 'out', why: 'near', until });
+  refuse(id: string, until?: number, why: Out = 'near') {
+    this.io.send(id, { t: 'out', why, ...(until && { until }) });
     this.io.close(id);
   }
   /** Somebody new. */

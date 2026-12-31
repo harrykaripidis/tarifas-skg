@@ -26,6 +26,7 @@ import { veterans } from '../lib/veterans';
 import { why } from '../lib/why';
 import { Adverts } from './adverts';
 import { Cabs, older } from './cabs';
+import { Doorstep } from './doorstep';
 import { EVERY as LOOKS, Jams, type SavedJams } from './jams';
 import { type Bought, type Cab, City, type Saved, type ToPlayer, telling } from './city';
 import { lately, out, spent, tells, timed } from './parts';
@@ -53,13 +54,14 @@ process.env.DB_POOL ||= '3'; // connections to the database, and one more that l
 
 if (!secret()) throw new Error('SESSION_SECRET is not set: the city could not tell who anybody is');
 const nap = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-type Line = { ws: WebSocket; player: string; joined: boolean; tokens: number; heard: boolean; near?: boolean; k?: number; high?: boolean; still?: boolean; channel?: Channel }; // near: the page knows that a list of cabs may be only those nearby. k: and their short form (server/cabs.ts), and says at which beat this one hears of all of them. high: and any number that a cab can have (KNOWN in src/game/wire.js). still: see `watch` below. channel: of the radio, for one of the `ears` who has chosen another than the first
+type Line = { ws: WebSocket; player: string; from: string; joined: boolean; tokens: number; heard: boolean; near?: boolean; k?: number; high?: boolean; still?: boolean; channel?: Channel }; // near: the page knows that a list of cabs may be only those nearby. k: and their short form (server/cabs.ts), and says at which beat this one hears of all of them. high: and any number that a cab can have (KNOWN in src/game/wire.js). still: see `watch` below. channel: of the radio, for one of the `ears` who has chosen another than the first
 let open = false, closing = false; // open: this is the city. There is never more than one: a new one waits until it has taken over from the one before
 let calls = 0; // since we began: whoever calls first hears first of all the cabs, and so on
 const lines = new Map<WebSocket, Line>(), here = new Map<string, Line>(); // every connection, and the one each player is in the city with
 const ears = new Set<Line>(); // who only listens to the radio: no place in the queue, no licence, and nobody in the city knows of them
 let apps: Awaited<ReturnType<typeof newest>> = {}; // the lowest version of each of our own apps that gets in, among other things
 let doors = new Map<string, number>(); // the addresses from which nobody new gets in, and until when
+const doorstep = new Doorstep(() => city.settings.perAddress ?? 0); // how many are here from one address
 let desk: Line | null = null; // the one of them on which an admin speaks, or was the last to
 /** Which channel somebody on the menu or in /admin hears: the first as long as there is no other. Who only watches another sees nothing then, because they watch the first as well. */
 const chosen = (l: Line, n: unknown): Channel => ((n === 2 && (city.two || l.still)) || (n === 3 && (city.third || l.still)) ? (n as number) : 1), tuned = (l: Line) => chosen(l, l.channel);
@@ -236,6 +238,12 @@ function bought(paid: unknown, id: string): Bought | null {
 /** Whether it says that they go in front of those who wait, this once: they are new, and a friend has sent them (place() in lib/pay.ts). */
 const early = (first: unknown, id: string) => +((typeof first === 'string' && signed(first, `first ${id} `)) || 0) > Date.now();
 
+/** Whether they were at the wheel a moment ago, before the city was started anew. */
+function atWheel(ticket: unknown, id: string) {
+  const [state, , , at] = ((typeof ticket === 'string' && signed(ticket, HERE + id + ' ')) || '').split(' ');
+  return state === 'drive' && Date.now() - +at < 180_000;
+}
+
 /** Whether the web has signed this for /admin, a moment ago. */
 function web(stamp: unknown, what = WEB) {
   const until = +((typeof stamp === 'string' && signed(stamp, what)) || 0), now = Date.now();
@@ -255,7 +263,7 @@ const server = createServer(async (req, res) => {
     return what ? void res.writeHead(200, { 'content-type': 'application/json' }).end(what) : void res.writeHead(204).end();
   }
   await ready();
-  if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers, ranks: city.ranks, second: city.two, fill: city.fill, handover: city.handover, traffic: { ...traffic.state, jams: jams.lasting } });
+  if (req.url === '/city/drivers') return say(200, { ...city.counts, address: doorstep.most(city.guests, [...lines.values()].map((l) => l.from)), drivers: city.drivers, ranks: city.ranks, second: city.two, fill: city.fill, handover: city.handover, traffic: { ...traffic.state, jams: jams.lasting } });
   if (req.url === '/city/brief') return say(200, brief());
   if (req.url === '/city/traffic') return say(200, jams.state(Date.now()));
   if (req.url === '/city/streets') return say(200, Object.fromEntries(city.drivers.flatMap((d) => (d.at ? [[d.licence, traffic.street(...d.at)]] : []))));
@@ -296,6 +304,8 @@ server.on('upgrade', async (req, socket, head) => {
   if (!(shown === null ? ours(req) : home(req)) || !id) return refuse('403 Forbidden');
   if (!open) await ready();
   if (socket.destroyed) return;
+  const from = came(String(req.headers['x-forwarded-for'] || ''));
+  if (!doorstep.calls(from, [...lines.values()].map((l) => l.from))) return refuse('503 Service Unavailable');
   if (closing || lines.size >= CROWD || [...lines.values()].filter((l) => l.player === id).length >= EACH) return refuse('503 Service Unavailable');
   sockets.handleUpgrade(req, socket, head, (ws) => {
     if (shown !== null) own++, ws.once('close', () => own--);
@@ -304,7 +314,7 @@ server.on('upgrade', async (req, socket, head) => {
 });
 
 function connected(ws: WebSocket, id: string, ip: string) {
-  const l: Line = { ws, player: id, joined: false, tokens: BURST, heard: true };
+  const l: Line = { ws, player: id, from: came(ip), joined: false, tokens: BURST, heard: true };
   lines.set(ws, l);
   setTimeout(() => l.joined || ws.terminate(), SHY);
   ws.on('pong', () => (l.heard = true));
@@ -341,7 +351,8 @@ function connected(ws: WebSocket, id: string, ip: string) {
       adverts.dial(id, false); // the other page's: this one says so itself
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
       if (key('DATABASE_URL')) void seen(id, ip).catch((e) => console.warn('[city] address:', why(e))); // also of whoever is kept out: that is how we know them again
-      const until = doors.get(came(ip)) || 0, pass = bought(paid, id), come = () => city.join(id, typeof ticket === 'string' ? ticket : undefined, pass, stands === true, early(first, id), top === true, mates === true, garage === true, tooOld(apps, app));
+      const until = doors.get(came(ip)) || 0, pass = bought(paid, id), come = () => (doorstep.in(id, l.from), city.join(id, typeof ticket === 'string' ? ticket : undefined, pass, stands === true, early(first, id), top === true, mates === true, garage === true, tooOld(apps, app)));
+      if (!pass && !city.barred(id) && !city.people.has(id) && !atWheel(ticket, id) && !doorstep.room(l.from, city.guests)) return city.refuse(id, undefined, 'crowd');
       if (until < Date.now() || pass || city.barred(id) || city.people.has(id)) return come();
       return void played(id).catch(() => true).then((yes) => {
         if (closing || here.get(id) !== l) return;
@@ -447,11 +458,11 @@ setInterval(() => {
   }
 }, SILENCE);
 
-// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone. CITY_RADIO=1: with the radio. CITY_MEMBERS=1: only whoever has a pass drives. CITY_RAMMING=1: with what comes of driving into others. CITY_VETERANS=1: all who drive have the third channel of the radio. CITY_RAMMING=1: whoever keeps driving into others is put out (server/rams.ts). CITY_SECOND=on|off|auto: whether the radio has a second channel always, never, or only while the first is full. CITY_TELLS=10: says every ten seconds how it is doing (server/parts.ts). CITY_HOUR=18.5, CITY_FULL=1: the traffic of that hour all the time, and none of it left out however late the city is (server/traffic.ts).
+// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone. CITY_RADIO=1: with the radio. CITY_MEMBERS=1: only whoever has a pass drives. CITY_RAMMING=1: with what comes of driving into others. CITY_ADDRESS=2: so many without a pass from one address. CITY_VETERANS=1: all who drive have the third channel of the radio. CITY_RAMMING=1: whoever keeps driving into others is put out (server/rams.ts). CITY_SECOND=on|off|auto: whether the radio has a second channel always, never, or only while the first is full. CITY_TELLS=10: says every ten seconds how it is doing (server/parts.ts). CITY_HOUR=18.5, CITY_FULL=1: the traffic of that hour all the time, and none of it left out however late the city is (server/traffic.ts).
 tells(() => { const { each, step, cars, busy } = traffic.since(); return { driving: city.counts.driving, waiting: city.counts.waiting, cars, thin: Math.round(traffic.state.thin * 100) / 100, step, each, busy }; });
-const { CITY_LICENCES, CITY_RADIO, CITY_MEMBERS, CITY_VETERANS, CITY_RAMMING, CITY_SECOND } = process.env;
+const { CITY_LICENCES, CITY_RADIO, CITY_MEMBERS, CITY_VETERANS, CITY_RAMMING, CITY_ADDRESS, CITY_SECOND } = process.env;
 const second = SECONDS.find((s) => s === CITY_SECOND?.trim().toLowerCase()); // anything else: as it was before
-if (CITY_LICENCES || CITY_RADIO || CITY_MEMBERS || CITY_RAMMING || second) city.change({ ...city.settings, ...(CITY_RAMMING && { ramming: 'on' as const }), licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0, members: !!CITY_MEMBERS, ...(second && { second }) });
+if (CITY_LICENCES || CITY_RADIO || CITY_MEMBERS || CITY_RAMMING || CITY_ADDRESS || second) city.change({ ...city.settings, ...(CITY_RAMMING && { ramming: 'on' as const }), licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0, members: !!CITY_MEMBERS, perAddress: +CITY_ADDRESS! || 0, ...(second && { second }) });
 if (CITY_VETERANS) setInterval(() => city.veterans(city.younger), 1000);
 if (key('DATABASE_URL')) {
   let last = Promise.resolve(), next: Promise<void> | null = null; // however many ask while one look goes on, one more is enough for all of them
@@ -502,6 +513,10 @@ if (key('DATABASE_URL')) {
     if (CITY.id === FIRST && minutes++ % 15 === 0) void credits().catch((e) => console.warn('[city] credits:', why(e)));
   }, 60_000);
   setInterval(see, 3000); // word of a change can get lost
+  setInterval(() => { // not each time: whoever calls a thousand times a second would have us write as often
+    const n = doorstep.turned(city.people);
+    if (n) void use({ 'address:full': n }).catch(() => {});
+  }, 10_000);
   let ranking = false; // one after the other, however slow the database is
   setInterval(() => {
     if (!open || closing || ranking) return;

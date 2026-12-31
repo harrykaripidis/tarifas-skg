@@ -295,8 +295,9 @@ export class Streets {
   standing(x: number, z: number) {
     return standing(this.flow.cars as Car[], x, z);
   }
-  /** Every car with its street, for server/jams.ts. */
+  /** Every car with its street, for server/jams.ts. None while nobody drives: then no car moves (see tick), and that is no jam. */
   *streetsOf(): Iterable<[Car, number]> {
+    if (!this.pages.size) return;
     for (const c of this.flow.cars as (Car & { route: Way[]; i: number })[]) yield [c, streetOf(c)];
   }
   /** How many cars there are, and how full the streets are. */

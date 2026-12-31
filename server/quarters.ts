@@ -191,6 +191,7 @@ export class Quarters {
   }
   /** As in server/traffic.ts. */
   *streetsOf(): Iterable<[Car, number]> {
+    if (!this.pages.size) return; // as in traffic.ts: nothing moves while nobody drives
     for (const c of this.cars as Seen[]) if (c.way !== undefined) yield [c, c.way]; // of those that the city before left behind only once they have driven here
   }
   get state() {

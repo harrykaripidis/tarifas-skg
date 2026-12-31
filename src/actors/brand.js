@@ -1,4 +1,4 @@
-// The logo of Wealthyhood, who advertise in the game: only on what we give to them (GIFTS in game/bought.js), never on anything for sale. It is theirs, so it is not ours to redraw: traced from the banners that they sent, all in one colour.
+// What is written on the cabs of whoever has it from us. First the logo of Wealthyhood, who advertise in the game: only on what we give to them (GIFTS in game/bought.js), never on anything for sale. It is theirs, so it is not ours to redraw: traced from the banners that they sent, all in one colour.
 // Here for whoever draws it on a cab (finery.js) or into one (cab/trinkets.js).
 
 /** How large it is, in the numbers of the outlines below. The mark stands at its left end. */
@@ -11,5 +11,21 @@ export function logo(g, x, y, w, only = false) {
   g.save();
   g.translate(x, y), g.scale(w / (only ? LOGO.mark : LOGO.w), w / (only ? LOGO.mark : LOGO.w));
   g.fill(new Path2D(only ? MARK : MARK + NAME), 'evenodd');
+  g.restore();
+}
+
+// And the name of TipSoolCS, who plays the game on Twitch, for whoever comes with one of his codes. These letters are ours and no logo of his.
+const LETTERS = { T: 'M0 0h10v3h-3.5v11h-3v-11h-3.5z', I: 'M0 0h3v14h-3z', P: 'M0 0h8l2 2v5l-2 2h-5v5h-3zM3 3v3h4v-3z', S: 'M2 0h8v3h-7v2.5h5l2 2v4.5l-2 2h-8v-3h7v-2.5h-5l-2-2v-4.5z', O: 'M2 0h6l2 2v10l-2 2h-6l-2-2v-10zM3 3v8h4v-8z', L: 'M0 0h3v11h7v3h-10z', C: 'M2 0h8v3h-7v8h7v3h-8l-2-2v-10z' };
+/** How large it is, in the numbers of LETTERS, and where its CS begins. */
+export const TIP = { w: 97, h: 14, cs: 74.25 };
+/** Into a canvas, w wide, from x and y on, in the colour that is set. */
+export function tip(g, x, y, w) {
+  g.save();
+  g.translate(x, y), g.scale(w / TIP.w, w / TIP.w);
+  for (const [i, c] of [...'TIPSOOLCS'].entries()) {
+    if (i === 7) g.translate(2, 0); // a little room before CS
+    g.fill(new Path2D(LETTERS[c]), 'evenodd');
+    g.translate(c === 'I' ? 4.5 : 11.5, 0);
+  }
   g.restore();
 }

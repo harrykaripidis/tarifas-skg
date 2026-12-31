@@ -46,8 +46,10 @@ export function way(from, to) {
   return { km: r.km, past: r.ends[0] === from ? r.past : r.past.map(([town, at]) => [town, r.km - at]).reverse() };
 }
 const MOST = 3; // as many have room on the printed sheet of the street, see street/kit.js
-/** The other cities that a page may show: [{ id, km }]. here: the one it is in; open: those that whoever looks at it may see, with a blank between. */
-export const onwards = (here, open) => (open || '').split(' ').flatMap((id) => (isCity(id) && way(here, id) ? [{ id, km: way(here, id).km }] : [])).slice(0, MOST);
+/** All other cities that a page may show: [{ id, km }]. here: the one it is in; open: those that whoever looks at it may see, with a blank between. */
+export const others = (here, open) => (open || '').split(' ').flatMap((id) => (isCity(id) && way(here, id) ? [{ id, km: way(here, id).km }] : []));
+/** Those with a road sign over the street. If there are more than have room, the last one is the newest, and nobody would hear of it: it has a sign in any case. The words under the start button name them all. */
+export const onwards = (here, open) => { const all = others(here, open); return all.length > MOST ? [...all.slice(0, MOST - 1), all.at(-1)] : all; };
 /** What stands in the road behind somebody who has come so far, 0 to 1: the last town, or nothing yet. */
 export const passed = ({ km, past }, done) => past.findLast(([, at]) => at <= km * done)?.[0] || '';
 

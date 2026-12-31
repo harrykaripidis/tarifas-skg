@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { U } from '../world/materials.js';
 import { spent } from '../world/photo.js';
 import { FITS } from '../game/cars.js';
-import { LOGO, logo } from './brand.js';
+import { LOGO, logo, TIP, tip } from './brand.js';
 import { BLURRED, FINER, WHEEL } from './sway.js';
 
 /** The places in the lists of cars.js by name, so that a number in the shader says what it is. */
@@ -22,8 +22,9 @@ function picture() {
   if (brand) return brand;
   const c = document.createElement('canvas'), g = c.getContext('2d');
   (c.width = WIDE), (c.height = Math.round((WIDE * LOGO.h) / LOGO.w));
-  g.fillStyle = '#000', g.fillRect(0, 0, c.width, c.height), (g.fillStyle = '#fff');
+  g.fillStyle = '#000', g.fillRect(0, 0, c.width, c.height), (g.fillStyle = '#f00'), (g.globalCompositeOperation = 'lighter'); // the logo is in the red of it, and the name of TipSoolCS in the green
   logo(g, (WIDE * (1 - 1 / PAD)) / 2, (c.height * (1 - 1 / PAD)) / 2, WIDE / PAD);
+  (g.fillStyle = '#0f0'), tip(g, (WIDE * (1 - 1 / PAD)) / 2, (c.height - (WIDE / PAD) * (TIP.h / TIP.w)) / 2, WIDE / PAD);
   brand = spent(new THREE.CanvasTexture(c));
   brand.anisotropy = 4;
   return brand;
@@ -148,6 +149,37 @@ export const FINERY_GLSL = /* glsl */ `
     return mix(c, vec3(.92), fitMark(e, px.zx, .4) * up * step(.5, p.x));
   }
 
+  /** TipSoolCS, who plays Counter-Strike and this: all but the roof dark, with splinters towards the back, his name on the doors and the bumper, and a crosshair on the bonnet. */
+  float fitTipName(vec2 q, vec2 px, float wide){
+    q.x -= .16 * q.y; // leaning forward
+    vec2 s = vec2(wide, wide * ${(LOGO.h / LOGO.w).toFixed(5)}) * ${PAD.toFixed(3)}, u = q / s + .5;
+    if (abs(u.x - .5) > .5 || abs(u.y - .5) > .5) return 0.;
+    return smoothstep(.2, .8, textureGrad(tBrand, u, vec2(px.x / s.x, 0.), vec2(0., px.y / s.y)).g);
+  }
+  /** Metres to the edge of a crosshair: four strokes, a ring and a dot. */
+  float fitCross(vec2 q, float r){
+    vec2 a = abs(q); float l = length(q);
+    return min(min(abs(l - .68 * r) - .055 * r, l - .09 * r), max(min(a.x, a.y) - .06 * r, abs(max(a.x, a.y) - .66 * r) - .34 * r));
+  }
+  vec3 fitTip(vec3 p, vec3 n, vec3 px, float side, float up, vec3 c){
+    const vec3 HOT = vec3(.95, .2, .012), ICE = vec3(.02, .5, .56), WHITE = vec3(.88);
+    float s = p.z > 0. ? 1. : -1., w = max(px.x, px.y);
+    vec2 q = vec2(s * p.x - .02 * s, p.y - .635), e = vec2(-p.z, uFitAt.y - .62 - p.x);
+    vec3 all = mix(vec3(.012, .013, .017), vec3(.045, .048, .058), smoothstep(-.02, .02, sin(p.x * 5.2 + p.y * 7.) + sin(p.x * 3.1 - p.y * 9. + 1.)) * step(w, .08));
+    // splinters: the edge of each goes up and down in straight lines
+    float z = abs(fract((p.y + .3 * abs(p.z)) * 3.1) - .5) * 2., y = abs(fract((p.y + .3 * abs(p.z)) * 2.3 + .35) - .5) * 2.;
+    float back = p.x + .98 - .62 * z * z, blue = p.x + 1.2 - .5 * y, front = 1.62 + .34 * y - p.x;
+    all = mix(all, HOT, max(fitOver(back, 3. * w), fitOver(abs(front) - .035, 3. * w) * (1. - up))); // none on the bonnet, where the crosshair is
+    all = mix(all, vec3(.012, .013, .017), fitOver(back + .1, 3. * w));
+    all = mix(all, ICE, fitOver(abs(blue + .2) - .06, 3. * w));
+    c = mix(all, c, fitOver(max(1.07 - p.y, max(abs(p.z) - .82, -1.72 - p.x)), w)); // as fitWealthy
+    float doors = fitTipName(q, px.xy, 1.5) * side, bumper = fitTipName(vec2(p.z, p.y - .56), px.zy, .8) * smoothstep(-.6, -.75, n.x) * step(p.x, -1.5);
+    float cs = ${(TIP.cs / TIP.w - 0.5).toFixed(4)};
+    c = mix(c, q.x - .16 * q.y > 1.5 * cs ? HOT : WHITE, doors);
+    c = mix(c, p.z - .16 * (p.y - .56) > .8 * cs ? HOT : WHITE, bumper);
+    return mix(c, HOT, fitOver(fitCross(e, .3), max(px.x, px.z)) * up * step(.5, p.x));
+  }
+
   /** The paint c with a sticker on it. p: where on the car, in metres. px: how much of that a dot holds, along each axis. */
   vec3 fitStuck(int which, vec3 p, vec3 n, vec3 px, vec3 c){
     float side = smoothstep(.45, .6, abs(n.z)), up = smoothstep(.22, .34, n.y), ends = fitOver(abs(p.x) - uFitAt.y + .26, px.x);
@@ -212,6 +244,7 @@ export const FINERY_GLSL = /* glsl */ `
     if (which == ${K.wealthy}) return fitWealthy(0, p, n, px, side, up, c);
     if (which == ${K.wealthyblue}) return fitWealthy(1, p, n, px, side, up, c);
     if (which == ${K.wealthynight}) return fitWealthy(2, p, n, px, side, up, c);
+    if (which == ${K.tipsool}) return fitTip(p, n, px, side, up, c);
     return c;
   }
 

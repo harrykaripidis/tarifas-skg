@@ -1,7 +1,7 @@
 // The first page: a poster over the street outside. What stands on it depends on who comes: for the first time, with a shift to go on with, or with a pass.
 import { CITY } from '#here';
 import { LOOK } from '#look';
-import { FIRST, SIGNS, cameFrom, depart, into, mapOf, onwards, passed, real, way, where } from '../cities/signs.js';
+import { FIRST, SIGNS, cameFrom, depart, into, mapOf, onwards, others, passed, real, way, where } from '../cities/signs.js';
 import { lasts } from '../game/lasts.js';
 import { label as keyLabel } from '../game/hotkeys.js';
 import { tell, watch } from '../game/streams.js';
@@ -60,7 +60,7 @@ function wrongKey({ error, why }) {
 function old({ money, stars, secs, rank, spot }) {
   const mean = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 5, { ride } = spot || {};
   const where = spot?.street ? `${spot.street}.` : '', rider = ride ? ` Μέσα περιμένει ${ride.p.woman ? 'μια πελάτισσα' : 'ένας πελάτης'} για ${bare(ride.dest.el)}.` : '';
-  const goes = anew({ money, stars, secs }, 1 + onwards(CITY.id, document.documentElement.dataset.cities).length);
+  const goes = anew({ money, stars, secs }, 1 + others(CITY.id, document.documentElement.dataset.cities).length);
   return `<div class="old"><p><b>Η βάρδια σας</b><strong>${euro(money)}</strong><span>★ ${mean.toFixed(1).replace('.', ',')}</span><span class="rank">${esc(rank)}</span></p>
     ${where || rider ? `<p>${esc((where + rider).trim())}</p>` : ''}
     ${goes ? `<p class="wipe">${esc(goes)}</p>` : ''}</div>`;
@@ -84,7 +84,7 @@ function signs() {
 
 /** The same in words, right under the start button: the road sign alone was taken for scenery, also by those who looked for the other city (29 Dec 2026). */
 function change() {
-  const open = onwards(CITY.id, document.documentElement.dataset.cities);
+  const open = others(CITY.id, document.documentElement.dataset.cities);
   if (!open.length) return '';
   const link = ({ id }, says = '') => `<a href="${esc(cityHref(SIGNS[id].path))}" data-city="${id}">${says}${into(id)}</a>`;
   return `<p class="change">Είστε ${where(CITY.id)}. ${open.length > 1 ? `Αλλαγή σε ${open.slice(0, -1).map((o) => link(o)).join(', ')} ή ${link(open.at(-1))}` : link(open[0], 'Αλλαγή σε ')}</p>`;

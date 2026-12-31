@@ -36,5 +36,5 @@ export function Listen({ hash, clip, gain, name, look = 'plain' }: { hash?: stri
       wait(false);
     }
   };
-  return <button type="button" className={look} aria-label={name && `${is}: ${name}`} data-on={on || undefined} disabled={busy} onClick={press}>{is}</button>;
+  return <button type="button" className={look} aria-label={name && `${is}: ${name}`} data-on={on || undefined} data-bad={bad || undefined} disabled={busy} onClick={press}>{is}</button>;
 }

@@ -17,9 +17,9 @@ export const HORNS = { '': 'Του ταξί', wheezy: 'Βραχνή', limo: 'Λ�
 /** What it is called where the money is taken. */
 export const NAMES = { tree: 'Δεντράκι', magnet: 'Μαγνητάκι', dog: 'Σκυλάκι', brakes: 'Φρένα', tyres: 'Λάστιχα', nuts: 'Κάστανα', gps: 'GPS', souvlaki: 'Σουβλάκι', fringe: 'Κρόσσια', leopard: 'Λεοπάρ', lights: 'Φωτάκια', doily: 'Σεμεδάκι', coffee: 'Φρέντο', cigar: 'Πούρα', bougatsa: 'Μπουγάτσα', atlas: 'Αναλυτικός χάρτης', wheezy: 'Βραχνή κόρνα', limo: 'Παλιά κόρνα', truck: 'Κόρνα νταλίκας', melody: 'Κόρνα με σκοπό', meter: 'Πειραγμένο ταξίμετρο' };
 /** What nobody sells: it comes from us alone (give_things in lib/mcp.ts), and only who has it hears that there is such a thing. */
-export const GIFTS = { potato: 'Πατατούλα', patatoulis: 'Αυτοκόλλητο Πατατούλης', wealthyhood: 'Αυτοκόλλητα Wealthyhood', scent: 'Αρωματικό Wealthyhood' };
-/** Those of them that go on the outside of a cab, as garage.js calls it, and what is put on at once. The garage sells the potato to everybody else; what is not for sale at all says so itself (`gift` in cars.js). */
-export const FREE = { patatoulis: ['sticker', 'potato'], wealthyhood: ['sticker', 'wealthy'] };
+export const GIFTS = { potato: 'Πατατούλα', patatoulis: 'Αυτοκόλλητο Πατατούλης', wealthyhood: 'Αυτοκόλλητα Wealthyhood', scent: 'Αρωματικό Wealthyhood', tipsool: 'Αυτοκόλλητο TipSoolCS' };
+/** Those of them that go on the outside of a cab, as garage.js calls it, and what is put on at once. None of them is for sale (`gift` in cars.js). */
+export const FREE = { patatoulis: ['sticker', 'potato'], wealthyhood: ['sticker', 'wealthy'], tipsool: ['sticker', 'tipsool'] };
 const GONE = new Set(['nuts', 'souvlaki', 'coffee', 'cigar', 'bougatsa']); // before long
 export const called = (id) => NAMES[id] ?? GIFTS[id];
 /** What stays in a cab. */
