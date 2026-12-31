@@ -246,7 +246,7 @@ export class GaragePage {
   }
   fits() {
     const { bench } = this, { kind } = bench, list = make('div', 'picks', '', { role: 'group', 'aria-label': FITS[kind].name });
-    const all = FITS[kind].all.map(([id, name, price]) => {
+    const all = garage.all(kind).map(([id, name, price]) => {
       const b = make('button', '', '', { type: 'button' }), tells = make('em'), patch = PATCH[kind]?.[id];
       if (patch) { const i = make('i', '', '', { 'aria-hidden': 'true' }); (i.style.background = patch), b.append(i); }
       b.append(make('span', '', name), tells), list.append(b);

@@ -1,4 +1,5 @@
 // What Claude and Jev are asked, and how the conversation is laid out for them.
+import { PAIRS } from '../../src/game/pairs.js';
 import { isGreek } from '../../src/game/tales.js';
 
 export type Said = { who: 'd' | 'p'; text: string };
@@ -8,10 +9,12 @@ export type Question = {
   at: Local; who: string; english: boolean; person: Person; ride: string; talk: Said[]; asked: string[];
   rumour?: string; news?: string; map?: string; rhythm: (typeof RHYTHMS)[number];
   role?: string; // of one who is not like the others, see roles.ts. Whoever asks brings it along
-  guide?: string; // the same for the first passenger of somebody new (host() in roles.ts). It is long and says nothing about who they are, so it stands with the rules and stays in the cache for all of them
+  guide?: string; // the same for the first passenger of somebody new (host() in roles.ts). It is long and says nothing about who they are, so it stands with the rules and stays in the cache for all of them. For two who got in together TWO in two.ts
   fresh?: boolean; // the passenger has just said where to go, and the driver may still refuse (src/game/refuse.js)
   money?: Money; // the two speak of paying
   story?: { what: string; now: boolean }; // something from an earlier ride has reached them (lib/story.ts). now: and they may not have said so yet
+  pair?: string; // two who got in together (src/game/pairs.js), and in whose voices they answer: lib/talk/two.ts
+  voices?: [string, string];
   sells?: boolean; // they have a GPS for sale, and the driver has the money (src/game/dealer.js)
 };
 
@@ -160,11 +163,12 @@ const RHYTHM = {
   rest: 'The subject has had a good run. Let it come to rest: one plain closing remark about what you heard, no question and nothing new.',
   alone: 'The driver has not answered and is probably busy with the road. That is fine. Say one more sentence about the subject yourself, why it is on your mind or what you heard about it, as one talks to oneself. No question, no reproach, no mention of the silence.',
 };
-/** How the passenger has begun their lines more than once lately. Told only as a rule they went on with it: on 29 Dec 2026 one said «Με … ευρώ εγώ …» eight times on one ride. */
+/** How the passenger has begun their lines more than once lately. The name before what the second of two says is not part of it. Told only as a rule they went on with it: on 29 Dec 2026 one said «Με … ευρώ εγώ …» eight times on one ride. */
 export function worn(talk: Said[]) {
-  const first = talk.filter((l) => l.who === 'p').slice(-WORN).map((l) => l.text.match(/[\p{L}’']+/u)?.[0].toLowerCase() || '').map((w) => (/^μ[’']$/.test(w) ? 'με' : w));
+  const first = talk.filter((l) => l.who === 'p').slice(-WORN).map((l) => l.text.slice(SECONDS.find((n) => l.text.startsWith(n))?.length || 0).match(/[\p{L}’']+/u)?.[0].toLowerCase() || '').map((w) => (/^μ[’']$/.test(w) ? 'με' : w));
   return [...new Set(first.filter((w, i) => w && first.indexOf(w) !== i))];
 }
+const SECONDS = Object.values(PAIRS).map(({ who }) => who[1].name + ': '); // two.ts, noted
 const WORN = 12; // of their lines: what is longer ago nobody remembers
 /** What the odd thing is about. Left to choose, it was a kiosk or a cat on every other ride. */
 const ODD = ['a lift', 'a swimming pool', 'a bakery', 'a ferry', 'a post office', 'a statue', 'a staircase', 'a church bell', 'a dog', 'a tortoise', 'a gym', 'a school', 'a hotel', 'a library', 'a cinema', 'a fountain', 'a car park', 'a barber', 'a museum',
@@ -181,9 +185,17 @@ ${deal ? `You have agreed to pay ${euros(deal)} in all, fare included. You stand
 ` : ''}You pay what the meter says and not a cent more. If the driver wants more, you notice at once, as anybody would, and it is an old trick to you. Your answer is about what they want: the size of the sum, what one gets for that much, or the reason they gave, seen from your own work, purse and temper. What else that money would buy is a joke for once in the ride. You laugh, bristle, tease, or ask what the rest is for. To read out the meter is the dullest answer there is, for they can see it too: do that once in the ride at the most, and not first. But it is clear that you will not pay it: you do not agree, hand it over or promise it, not for later and not by phone or bank either, and you never say that you have paid already. Nor do you name another sum, or say on what condition you would pay, such as a receipt: they would take it for a yes. If they want less than the meter says, you are pleased and still pay what it says.
 If they insist, you never go round in circles: say something new, shorter and firmer each time, and after the second time it is settled for you. A crash, a detour or rudeness in this ride is a good reason to give nothing on top. Asked for a tip, you say that you will see when you get out, and name no sum. You pay in cash and have the right money.`}
 While you settle this, no word about what you spoke of before.`;
-/** Whether this answer may be the one for it: not while they speak of the way or of money. */
-export const brings = (q: Question) => !!q.story?.now && !q.map && !q.money && q.rhythm !== 'alone';
-const HEARD = ' And there is what is in <heard>: it has happened to you or has come to your ears, and you have been meaning to mention it. If you have not said it yet in this talk and the moment is right, say it now instead, in passing, in one plain sentence, and leave it there: do not explain it, do not ask whether the driver knows anything about it, and do not say that it came from them. The moment is right when they only greet you, make small talk, are quiet or speak of something close to it. It is not when they ask you something, have just told you something of their own, are rude or are upset: then answer that, and it waits. Once it is said, you know no more than what is in <heard>, and are as calm about it as about the weather.';
+/**
+ * Whether this answer may be the one for it: in a lull, when the driver has said something short that asks for nothing. Not while they speak of the way or of money, not when they have just asked
+ * something, and not when the passenger has, for then this is their answer and wants a word. Until then it waits, and no chance is lost. If there is no lull on this ride, nothing is said.
+ */
+export const brings = (q: Question) => {
+  const last = q.talk.at(-1)?.text || '', before = q.talk.at(-2)?.text || '';
+  return !!q.story?.now && !q.map && !q.money && q.rhythm !== 'alone' && !ASKS.test(last) && !ASKS.test(before) && last.trim().split(/\s+/).length <= LULL;
+};
+const ASKS = /[;?\u037e]/, LULL = 8; // words
+/** With little to weigh: asked to find the right moment itself, Claude thought about it for seconds before the first word. And whole: said in half a sentence, and as if it followed from what the driver had said, nobody understood it (the owner, 31 Dec 2026). */
+const HEARD = ' If the driver is rude or upset, forget the rest of this. Otherwise, unless you have told it already, now you tell what is in <heard>, in two short sentences. The first answers what the driver has just said, and nothing else. The second begins as people do who have been wanting to tell something, and tells it so that somebody who hears of it for the first time understands it: who, where, what happened and what came of it, in at most 25 words. If you heard it from others, say so. No question. You know no more about it than that.';
 const speaks = (p: Person, english: boolean, at: Local) => (english ? 'Speaks English.' : `Speaks Greek${p.woman ? ', a woman' : ', a man'}.${p.away ? ' ' + (at.away || '') : ''}`.trim());
 /** What the one who gives the marks reads. A page from before this was added does not say who the passenger was. */
 export const court = (talk: Said[], at: Local, p?: Person) => `${p ? `<passenger>${p.name}, ${p.about}. ${`${p.woman ? 'A woman' : 'A man'}. ${(p.away && at.away) || ''}`.trim()}</passenger>\n` : ''}<conversation>\n${lines(talk)}\n</conversation>`;

@@ -9,7 +9,7 @@ import { newer } from './newer.js';
 import { Options } from './options.js';
 import { TOUCH, hold } from './touch.js';
 import { SYSTEM, leave } from './where.js';
-import { PRICES } from '../game/bought.js';
+import { PRICES, bought } from '../game/bought.js';
 import { signed } from '../game/doors.js';
 import { label as keyLabel } from '../game/hotkeys.js';
 import { brief } from '../game/onair.js';
@@ -139,10 +139,10 @@ export class Hud {
   voices(on) {
     this.tk.querySelector('.off').hidden = on;
   }
-  /** How many times the fare the conversation is worth so far. */
+  /** How many times the fare the conversation is worth so far. The last word is said at the end, about all of it, and may be less (`arrive` in fares.js): on 30 Dec 2026 drivers saw ×3 here and ×2,2 on the receipt, and took it for a mistake. */
   thirst(times) {
     const e = this.tk.querySelector('em');
-    e.textContent = times ? `×${times.toFixed(1).replace('.', ',')}` : '';
+    e.innerHTML = times ? `×${times.toFixed(1).replace('.', ',')}<small>ως τώρα</small>` : '';
     e.classList.toggle('top', times >= 2.5);
   }
   /** A word from an older driver. go: a way to begin. */
@@ -167,7 +167,7 @@ export class Hud {
     this.new.hidden = !lost;
     const [costs, more] = this.new.querySelectorAll('i'), none = !free && !left;
     this.new.classList.toggle('none', none);
-    costs.textContent = free ? 'δωρεάν στην πρώτη' : none ? 'αύριο πάλι' : 'μισή κούρσα';
+    costs.textContent = free ? 'δωρεάν στην πρώτη' : none ? 'μόνο με GPS' : 'μισή κούρσα';
     more.textContent = free || none || left === Infinity ? '' : left > 1 ? `μένουν ${left}` : 'μένει 1';
   }
   /** Who sits in the back: shown in the corner of their note, and cleared when they get out. special: the owner of the fork, who gives a little extra. */
@@ -376,7 +376,7 @@ export class Hud {
     const row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`;
     const { story } = r, x = (n) => '×' + n.toFixed(1).replace('.', ',');
     this.rc.innerHTML = `<span class="shut"><button aria-label="Κλείσιμο">×</button></span><section><h2>ΑΠΟΔΕΙΞΗ</h2><p>${esc(r.to)}</p><hr>
-      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare - (r.rig || 0)))}${r.rig ? row('Πειραγμένο ταξίμετρο', euro(r.rig)) : ''}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${r.proper ? row('Ούτε πεζοδρόμιο ούτε ανάποδα', euro(r.proper)) : ''}${r.extra ? row('Παζάρι', euro(r.extra)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.bumps ? row('Τρακαρίσματα', '−' + euro(r.bumps)) : ''}${r.half ? row('Οι οδηγίες', '−' + euro(r.half)) : ''}${r.swap ? row(SWAP.what, '−' + euro(r.swap)) : ''}
+      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare - (r.rig || 0)))}${r.rig ? row('Πειραγμένο ταξίμετρο', euro(r.rig)) : ''}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${r.proper ? row('Ούτε πεζοδρόμιο ούτε ανάποδα', euro(r.proper)) : ''}${r.extra ? row('Παζάρι', euro(r.extra)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}<br>στο σύνολο`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.bumps ? row('Τρακαρίσματα', '−' + euro(r.bumps)) : ''}${r.half ? row('Οι οδηγίες', '−' + euro(r.half)) : ''}${r.swap ? row(SWAP.what, '−' + euro(r.swap)) : ''}
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (r.proper || 0) + (r.extra || 0) + (story?.sum || 0) - r.cut - (r.bumps || 0) - r.half - (r.swap || 0))}</span></div>${r.swap ? SWAP.seen.map(([a, b]) => row(a, b)).join('') : ''}
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '<span>★</span>' : ''}</p></section><section>
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : r.remark ? `<div class="tale"><b>«${esc(r.remark)}»</b></div>` : ''}
@@ -708,6 +708,8 @@ function rank(g, a, b, k) {
   g.fillText(word ? 'ΤΑΞΙ' : 'Τ', a, b + 0.5);
 }
 
+/** Why a tap on the paper leads nowhere, or ''. On 30 Dec 2026 a driver tapped a garage again and again: they had just paid for a pass, and took the map for broken. */
+export const lost = (guide) => (!bought.has.has('gps') ? `Διαδρομή βγάζει μόνο το GPS: ${PRICES.gps} €, στα γκαράζ` : bought.off ? 'Το GPS σας είναι σβηστό' : guide && !guide.free ? 'Το GPS πάει όπου θέλει ο πελάτης' : '');
 /** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins, and after that only roughly.
     from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
@@ -775,6 +777,7 @@ export class PaperMap {
     }
     this.atlas?.show();
     if (this.pinned?.el) this.pinned = null; // that no street goes there they have read
+    this.note = '';
     if (this.car) this.turn();
     this.view ??= this.mark || this.thessTo || this.thessOffers?.length ? this.both() : { ...this.part, k: openZoom() };
     this.draw();
@@ -825,7 +828,10 @@ export class PaperMap {
   /** A tap on the paper. With a GPS and nobody in the back that is where it leads to, and a tap on the pin takes it out again. */
   pin(u, v) {
     const { guide, view } = this, box = this.c.getBoundingClientRect(), x = view.x + (u - box.x - box.width / 2) / view.k, z = view.z + (v - box.y - box.height / 2) / view.k;
-    if (!guide?.free) return;
+    if (this.here) return;
+    this.note = lost(guide);
+    if (this.note) return this.draw();
+    if (!guide) return; // it is on its way
     if (guide.goal && Math.hypot(guide.goal.px - x, guide.goal.pz - z) * view.k < FINGER) return guide.clear(), this.draw();
     const mine = (this.pinned = { x, z, el: '' }); // at once: its streets may take a while
     this.draw();
@@ -967,7 +973,8 @@ export class PaperMap {
       g.strokeStyle = pal ? PLATE.cab : '#16150f';
       g.lineWidth = 2;
       g.beginPath();
-      g.roundRect(a - 13, b - 10, 26, 20, 5);
+      const wide = c.licence > 999 ? 17 : 13;
+      g.roundRect(a - wide, b - 10, wide * 2, 20, 5);
       g.fill();
       g.stroke();
       g.fillStyle = pal ? PLATE.cab : PLATE.ink;
@@ -1117,6 +1124,10 @@ export class PaperMap {
       g.fillText(t, from, low);
     };
     if (this.guide?.free && !this.guide.goal && !this.pinned) say('Πατήστε όπου θέλετε να σας πάει το GPS', one, PEN);
+    // the circle is only roughly where they are, while the others show up with a number. Whoever looks at the one in /admin is not on it
+    // and how one gets a GPS is what drivers ask each other most of all. Upright, a phone has room for the short of it
+    // With only one kind of place on the map neither is said: the signs would lie on the words
+    if (this.note) say(this.note, one, HERE);
     if (!only && this.known.on.size && this.known.ready) {
       const { n, of } = this.known;
       const many = n === 1 ? 'ένας δρόμος' : `${n} δρόμοι`;

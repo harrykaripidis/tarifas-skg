@@ -687,9 +687,12 @@ for (const e of els.values()) {
   if (e.type !== 'node' || !t?.name || !(t.shop || t.amenity || t.tourism)) continue;
   if (/^(bench|parking|bicycle_parking|post_box|atm|drinking_water|fountain|waste_basket|telephone|parking_entrance|artwork|information|attraction|viewpoint)$/.test(t.amenity || t.tourism || '')) continue;
   const p = P(e);
-  const poi = { x: p[0], z: p[1], name: t.name.slice(0, 26), kind: poiKind(t) };
-  pois.push(poi);
-  poiRemember(poi);
+  const kind = poiKind(t), name = PLACE.board ? PLACE.board(t.name, kind) : t.name;
+  if (name) {
+    const poi = { x: p[0], z: p[1], name: name.slice(0, 26), kind };
+    pois.push(poi);
+    poiRemember(poi);
+  }
 }
 // Named business buildings mapped as ways or multipolygon relations: their middle, not the first corner.
 const POI_SKIP = /^(bench|parking|bicycle_parking|post_box|atm|drinking_water|fountain|waste_basket|telephone|parking_entrance|artwork|information|attraction|viewpoint|place_of_worship|school|university|college|kindergarten|hospital|clinic|doctors|dentist|veterinary|fuel|bus_station|marketplace|townhall|police|fire_station|post_office|library|courthouse|prison|community_centre|social_facility|childcare|nursing_home)$/;
@@ -716,7 +719,9 @@ for (const e of els.values()) {
   if (POI_SKIP.test(t.amenity || t.tourism || '')) continue;
   const p = repPoint(e);
   if (!p) continue;
-  const poi = { x: p[0], z: p[1], name: t.name.replace(/\s+/g, ' ').trim().slice(0, 26), kind: poiKind(t), extra: true };
+  const kind = poiKind(t), clean = t.name.replace(/\s+/g, ' ').trim(), name = PLACE.board ? PLACE.board(clean, kind) : clean;
+  if (!name) continue;
+  const poi = { x: p[0], z: p[1], name: name.slice(0, 26), kind, extra: true };
   if (!poiNorm(poi.name) || poiThere(poi.x, poi.z, poi.name)) continue;
   pois.push(poi), poiRemember(poi);
 }

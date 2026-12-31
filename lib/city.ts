@@ -1,6 +1,7 @@
 // What the web asks of the city servers (server/index.ts), for /admin: there is one for each city. A city believes a request that is signed and a few seconds old at most.
 import { existsSync } from 'node:fs';
 import { FIRST, SIGNS, doorOf, isCity, mapOf } from '../src/cities/signs.js';
+import type { Next } from '../server/eta';
 import type { Jam, Traffic } from '../server/jam';
 import { seal } from './guard';
 
@@ -50,6 +51,22 @@ export async function state(city: string = FIRST): Promise<State | null> {
 }
 /** All that answer, the first one first. */
 export const everywhere = async () => (await Promise.all(built().map(async (city) => ({ city, now: await state(city) })))).flatMap(({ city, now }) => (now ? [{ city, now }] : []));
+/** The version that this process runs, and since when. commit: null at home. */
+export const RUNS = { commit: process.env.COMMIT || null, since: Date.now() - Math.round(process.uptime() * 1000) };
+/** How things are in a city in a few numbers, and nobody's name. lines: open connections, and own: how many of them came to the city's own door and not by the front. blocks: how many cabs keep a street shut (server/jams.ts).
+    next, lines, blocks, runs: not from a city server of before 31 Dec 2026. */
+export type Brief = { licences: number; driving: number; offered: number; waiting: number; paid: number; cars?: number; thin?: number; next?: Next; lines?: { all: number; own: number }; blocks?: number; runs?: typeof RUNS };
+export async function brief(city: string = FIRST): Promise<Brief | null> {
+  try {
+    const r = await ask(city, '/city/brief');
+    if (r.ok) return await r.json();
+    if (r.status !== 404) return null;
+    const s = await state(city);
+    return s && { licences: s.licences, driving: s.drivers.length, offered: s.offered, waiting: s.waiting, paid: s.drivers.filter((d) => d.paid).length, cars: s.traffic?.cars, thin: s.traffic?.thin };
+  } catch {
+    return null;
+  }
+}
 /** The street that each cab is in, by its number. Null when the city does not answer, or is one from before it could tell. */
 export async function streets(city: string = FIRST): Promise<Record<number, string> | null> {
   try {

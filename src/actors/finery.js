@@ -1,7 +1,10 @@
 // The coat of the real cars (models.js) with all that the garage sells drawn on it: rims, signs, stickers and dark glass. Nothing here moves a corner of the car: it is all in the shader.
 // Fetched, and made by the card, only once somebody is in the street who has been there (`tailor` in vehicles.js). The number comes from fits.js, and is 0 for a cab as it left the factory, which then looks as in the plain coat.
+import * as THREE from 'three';
 import { U } from '../world/materials.js';
+import { spent } from '../world/photo.js';
 import { FITS } from '../game/cars.js';
+import { LOGO, logo } from './brand.js';
 import { BLURRED, FINER, WHEEL } from './sway.js';
 
 /** The places in the lists of cars.js by name, so that a number in the shader says what it is. */
@@ -12,8 +15,22 @@ const { wheels: W, sign: S, sticker: K, tint: T } = NO;
 const HOOK = ['######', '#.....', '#.###.', '#...#.', '#####.'].join('');
 const KEY = [...HOOK].reduce((n, c, i) => n + (c === '#' ? 2 ** i : 0), 0);
 
+const PAD = 1.04, WIDE = 1024; // the picture of the logo has a little room all round it, or its edge would be cut off where it is small
+let brand = null;
+/** One picture for all cars, made when the first of them is. */
+function picture() {
+  if (brand) return brand;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  (c.width = WIDE), (c.height = Math.round((WIDE * LOGO.h) / LOGO.w));
+  g.fillStyle = '#000', g.fillRect(0, 0, c.width, c.height), (g.fillStyle = '#fff');
+  logo(g, (WIDE * (1 - 1 / PAD)) / 2, (c.height * (1 - 1 / PAD)) / 2, WIDE / PAD);
+  brand = spent(new THREE.CanvasTexture(c));
+  brand.anisotropy = 4;
+  return brand;
+}
+
 export const FINERY_GLSL = /* glsl */ `
-  uniform vec2 uFitAt; uniform vec3 uFitRim; uniform float uFitClock;
+  uniform sampler2D tBrand; uniform vec2 uFitAt; uniform vec3 uFitRim; uniform float uFitClock;
   // d: metres to an edge, less than 0 inside. w: how many metres of it there are in a dot
   float fitOver(float d, float w){ return 1. - smoothstep(-.5, .5, d / max(w, 1e-4)); }
   // squares, already mixed as far as a dot holds several of them: so they turn grey far away, and do not crawl
@@ -101,6 +118,36 @@ export const FINERY_GLSL = /* glsl */ `
     return mix(c, mix(vec3(.012), vec3(.16, .17, .2), smoothstep(.01, .002, abs(h.y - .008)) * .8), fitOver(peak, w));
   }
 
+  /** How much of a dot the logo in the picture tBrand covers. q: metres from the middle of it, as one reads. wide: how wide all of it is. */
+  float fitLogo(vec2 q, vec2 px, float wide){
+    vec2 s = vec2(wide, wide * ${(LOGO.h / LOGO.w).toFixed(5)}) * ${PAD.toFixed(3)}, u = q / s + .5;
+    if (abs(u.x - .5) > .5 || abs(u.y - .5) > .5) return 0.;
+    return smoothstep(.2, .8, textureGrad(tBrand, u, vec2(px.x / s.x, 0.), vec2(0., px.y / s.y)).r);
+  }
+  /** The mark alone, which stands at the left end of it. */
+  float fitMark(vec2 q, vec2 px, float wide){
+    float all = wide * ${(LOGO.w / LOGO.mark).toFixed(5)};
+    return abs(q.x) > wide * .53 ? 0. : fitLogo(q - vec2(.5 * (all - wide), 0.), px, all);
+  }
+  /** Metres to the edge of one of the leaves that the mark is made of: two of its corners are round. */
+  float fitLeaf(vec2 q, vec2 b, float r){ if (q.x * q.y < 0.) r = .012; vec2 d = abs(q) - b + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
+  /** What Wealthyhood have from us. how: 0 their logo on a cab of the usual colour, 1 all but the roof blue, 2 the same by night. The colours are those of their posters, a little darker than on paper, because light falls on them here. */
+  vec3 fitWealthy(int how, vec3 p, vec3 n, vec3 px, float side, float up, vec3 c){
+    const vec3 BLUE = vec3(.045, .08, .6), LIGHT = vec3(.085, .14, .78), NAVY = vec3(.0015, .003, .022), DEEP = vec3(.006, .012, .13);
+    float s = p.z > 0. ? 1. : -1., w = max(px.x, px.y);
+    vec2 q = vec2(s * p.x - .02 * s, p.y - .635), e = vec2(-p.z, uFitAt.y - .62 - p.x); // on the doors, and on the bonnet for whoever stands before it
+    float back = fitLogo(vec2(p.z, p.y - .56), px.zy, .66) * smoothstep(-.6, -.75, n.x) * step(p.x, -1.5); // and on the bumper, which is what one sees of a cab most of the time
+    if (how == 0) {
+      c = mix(c, mix(BLUE, LIGHT, smoothstep(-1., 1., q.x + q.y)), fitOver(fitLeaf(q, vec2(.86, .185), .185), w) * side);
+      c = mix(mix(c, vec3(.92), fitLogo(q, px.xy, 1.36) * side), BLUE, back);
+      return mix(c, BLUE, fitMark(e, px.zx, .36) * up * step(.5, p.x));
+    }
+    vec3 all = mix(how == 1 ? BLUE : NAVY, how == 1 ? LIGHT : DEEP, smoothstep(-1.5, 2.6, p.x + p.y));
+    c = mix(all, c, fitOver(max(1.07 - p.y, max(abs(p.z) - .82, -1.72 - p.x)), w)); // the roof stays as it is, or nobody would take it for a cab
+    c = mix(c, vec3(.92), max(fitLogo(q, px.xy, 1.5) * side, back));
+    return mix(c, vec3(.92), fitMark(e, px.zx, .4) * up * step(.5, p.x));
+  }
+
   /** The paint c with a sticker on it. p: where on the car, in metres. px: how much of that a dot holds, along each axis. */
   vec3 fitStuck(int which, vec3 p, vec3 n, vec3 px, vec3 c){
     float side = smoothstep(.45, .6, abs(n.z)), up = smoothstep(.22, .34, n.y), ends = fitOver(abs(p.x) - uFitAt.y + .26, px.x);
@@ -162,6 +209,9 @@ export const FINERY_GLSL = /* glsl */ `
       if (abs(q.x) > 1. || abs(q.y) > .36) return c;
       return mix(c, fitPotato(q, max(px.x, px.y), c), side);
     }
+    if (which == ${K.wealthy}) return fitWealthy(0, p, n, px, side, up, c);
+    if (which == ${K.wealthyblue}) return fitWealthy(1, p, n, px, side, up, c);
+    if (which == ${K.wealthynight}) return fitWealthy(2, p, n, px, side, up, c);
     return c;
   }
 
@@ -228,6 +278,7 @@ export function refine(s, [front, long, rim, ahead, behind]) {
   s.uniforms.uFitAt = { value: [front, long] };
   s.uniforms.uFitRim = { value: [rim, ahead, behind] };
   s.uniforms.uFitClock = U.time;
+  s.uniforms.tBrand = { value: picture() };
   const V = [
     ['varying vec3 vSurf;', 'varying vec4 vSurf;'], // the number goes where there is room: a browser need not take a row more, see grain.js
     ['vec3 transformed = position;', 'vec3 transformed = position; float fitA = floor(iPaint.y * .5);'],
@@ -247,7 +298,7 @@ export function refine(s, [front, long, rim, ahead, behind]) {
     ['varying vec3 vSurf;', 'varying vec4 vSurf;'],
     ['void main() {', `${FINERY_GLSL}\nvoid main() {`],
     ['vec3 base = mix(vColor.rgb, vPaint, vSurf.x);', `
-        int fitA = int(vSurf.w + .5), wheelNo = fitA & 7, signNo = (fitA >> 3) & 7, stickerNo = (fitA >> 6) & 7, tintNo = (fitA >> 9) & 3;
+        int fitA = int(vSurf.w + .5), wheelNo = fitA & 7, signNo = (fitA >> 3) & 7, stickerNo = (fitA >> 6) & 15, tintNo = (fitA >> 10) & 3;
         vec3 fitPx = max(abs(dFdx(p)) + abs(dFdy(p)), vec3(1e-4)), fitPaint = vPaint; vec2 fitBend = vec2(0.);
         if (kind == 0 && stickerNo > 0 && vSurf.x > .01) fitPaint = fitStuck(stickerNo, p, n, fitPx, vPaint);
         vec3 base = mix(vColor.rgb, fitPaint, vSurf.x);

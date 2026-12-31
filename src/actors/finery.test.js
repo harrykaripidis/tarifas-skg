@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 
 Object.assign(globalThis, { location: { search: '?q=high' }, matchMedia: () => ({ matches: false, addEventListener() {} }) });
+globalThis.Path2D = class {}, globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fill() {}, save() {}, restore() {}, translate() {}, scale() {} }) }) }; // for the picture of a logo
 const { coat } = await import('./models.js'), { FINERY_GLSL, NO, refine } = await import('./finery.js'), { dressed, packed, ROOM, SIZES, unpacked } = await import('./fits.js');
 const { CARS, FITS, SEEN, heard, told } = await import('../game/cars.js'), { file } = await import('./makes.js'), { mount } = await import('./plates.js'), { Vehicles } = await import('./vehicles.js');
 

@@ -9,7 +9,7 @@ import { inPublic, whole } from './whole.mjs';
 
 const { small: BOX } = CITY;
 /** How the coast goes on beyond the last square, on the map: metres to the south for each to the west, and [x, z] from the southern edge. */
-const { west, south } = { athens: { west: -0.1, south: [33_000, 60_000] }, thessaloniki: { west: 0, south: [0, 700] }, patra: { west: 0.6, south: [0, 0] } }[CITY.id] || {}; // nothing for a city without a sea
+const { west, south } = { athens: { west: -0.1, south: [33_000, 60_000] }, thessaloniki: { west: 0, south: [0, 700] }, patra: { west: 0.6, south: [0, 0] }, volos: { west: 0, south: [0, 9000] } }[CITY.id] || {}; // nothing for a city without a sea
 /** Beyond the west edge: continue the west-edge square row by row where the coast goes on past the sheet (Thessaloniki's peninsula), instead of making everything south of the first sea row sea (Athens' port moles). */
 const WEST_ROWS = CITY.id === 'thessaloniki';
 const LINE = 9; // where a street keeps its points

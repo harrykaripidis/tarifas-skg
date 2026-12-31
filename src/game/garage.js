@@ -35,7 +35,9 @@ export class Garage {
     this.low = this.low > now ? until : 0;
     this.save();
   }
-  owns(kind, id) { const f = fitOf(kind, id); return !!f && (!f.price || this.own.has(`${kind}:${id}`) || Object.entries(FREE).some(([gift, is]) => is[0] === kind && is[1] === id && bought.has.has(gift))); }
+  owns(kind, id) { const f = fitOf(kind, id); return !!f && (f.gift ? bought.has.has(f.gift) : !f.price || this.own.has(`${kind}:${id}`) || Object.entries(FREE).some(([gift, is]) => is[0] === kind && is[1] === id && bought.has.has(gift))); }
+  /** What there is of a kind for this driver: all but what others have from us. */
+  all(kind) { return FITS[kind].all.filter(([id, , , gift]) => !gift || this.owns(kind, id)); }
   /** Some things have come from us. What goes on a cab goes on their cab at once, unless they have chosen something else for that place. */
   given(ids) {
     for (const id of ids) for (const car of FREE[id] ? [this.car, GIFT] : []) { // the one of the pass as well: it may be that one they are in

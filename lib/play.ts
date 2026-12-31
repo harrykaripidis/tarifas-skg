@@ -19,8 +19,10 @@ import { settled } from './settings';
 import { RHYTHMS, type Question } from './talk/ask';
 import type { Quick, Verdict } from './talk/services';
 import { HOSTS } from './talk/roles';
+import type { Pair } from './talk/two';
 import { LIVE } from './talk/voices';
 import { why } from './why';
+import { NAMES } from '../src/game/pairs.js';
 
 const words = (max: number) => z.string().transform((s) => s.slice(0, max)), num = (max: number) => z.number().transform((n) => (n < 1e-6 ? 0 : Math.min(max, n))); // a cab that has all but stopped drives 5e-108 km, and a `real` in the database refuses that
 /** What a machine is like. Whoever has switched the notes off sends '' and 0 (src/allow.js), and nothing is kept. */
@@ -49,6 +51,7 @@ export const Turn = z.object({
   asked: z.array(words(120)).max(40), rumour: words(90).optional(), map: words(4000).optional(), rhythm: z.enum(RHYTHMS),
   prompt: words(40).optional(), fresh: z.boolean().optional(), sells: z.boolean().optional(), typed: z.boolean().default(false),
   money: z.object({ meter: num(500), owes: num(500), extra: num(50).optional(), deal: num(500).optional(), gives: num(500).optional() }).optional(), // when they speak of paying (src/game/haggle.js)
+  pair: z.enum(NAMES as [Pair, ...Pair[]]).optional().catch(undefined), // two who got in together
   host: z.enum(HOSTS).optional().catch(undefined), // the passenger who says how things are done, and whether the driver has a pass
 });
 export type Turn = z.infer<typeof Turn>;

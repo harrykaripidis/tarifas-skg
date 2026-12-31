@@ -9,6 +9,7 @@ import { ZEBRA } from '../game/nav.js';
 import { dressed, quarter, theirs } from '../world/quarters.js';
 import { KEEN, LEAN, SMALL } from '../level.js';
 import { Passenger } from '../cab/passenger.js';
+import { inFront } from '../game/guests.js';
 import { far, near, posed, SEAT } from './body.js';
 import { together } from './together.js';
 
@@ -180,23 +181,33 @@ export class People {
     this.others = []; // those who are drawn elsewhere and walk on the same pavements: src/street/evzones.js
   }
 
-  /** Back-seat passenger, drawn in the cabin scene so the mirror shows them. */
+  /** The passenger, on the back seat or beside the driver, drawn in the cabin scene so the mirror shows them. */
   seat(cabin) {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s) => {
       s.uniforms.uTime = { value: 0 };
       shader(s);
     };
-    this.rider = pool(posed(this.pool.geo, [[0.62, 0.95, 0.35], [0.5, 1.15, 0.15]], true), mat, 1, 0, false);
+    this.rider = pool(posed(this.pool.geo, [[0.62, 0.95, 0.35], [0.5, 1.15, 0.15]], true), mat, 2, 0, false);
     casts(this.rider.mesh, 0);
     cabin.add(this.rider.mesh);
     this.passenger = new Passenger(cabin);
+    this.cabin = cabin;
   }
-  /** Who sits in the back, or null. Until their real face is there, and if it never comes, a plain figure like those on the pavement does. cold: they are dressed for winter. */
+  /** Who sits in the cab, or null. Until their real face is there, and if it never comes, a plain figure like those on the pavement does. cold: they are dressed for winter. */
   setRider(p, sway = 0, cold = false) {
-    if (this.passenger.seat(p?.look, cold) || !p) return flush(this.rider, 0);
-    write(this.rider, 0, { ...p, x: -1.12, z: 0.36 + sway * 0.02, h: 0, stride: 0, wave: 0, umbrella: false }, 0.02 - SEAT * p.look.size);
-    flush(this.rider, 1);
+    if (p?.mate) this.second ??= new Passenger(this.cabin, this.passenger); // not before there is one: most who drive meet nobody but single ones for hours
+    let n = 0;
+    for (const [who, q, side] of [[this.passenger, p, 1], [this.second, p?.mate, -1]]) {
+      if (!who || who.seat(q?.look, cold) || !q) continue;
+      write(this.rider, n++, { ...q, ...(inFront(q) ? { x: -0.23, z: 0.37 } : { x: -1.12, z: side * 0.36 + sway * 0.02 }), h: 0, stride: 0, wave: 0, umbrella: false }, 0.02 - SEAT * q.look.size);
+    }
+    flush(this.rider, n);
+  }
+  /** Another picture of whoever sits there. how: as in update() of passenger.js. faces: what is different for each, if there are two (pair.js). */
+  rides(dt, how, faces) {
+    this.passenger.update(dt, { ...how, ...faces?.[0] });
+    if (faces) this.second?.update(dt, { ...how, ...faces[1] });
   }
 
   /** The pavement on one side of a street: [from, to, nearest, furthest from the kerb], or null where there is none (a median, say). */

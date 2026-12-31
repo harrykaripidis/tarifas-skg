@@ -2,7 +2,7 @@
 import { called } from '../game/driver.js';
 import { CITY } from '#here';
 import { here } from '../game/room.js';
-import { FIRST, SIGNS, where } from '../cities/signs.js';
+import { FIRST, SIGNS, into, where } from '../cities/signs.js';
 import { esc } from './bits.js';
 import { put } from './cabs.js';
 import { codeForm } from './code.js';
@@ -22,7 +22,7 @@ const OUT = {
   code: ['Ο κωδικός σας δεν ισχύει πια.', 'Τον πήρε πίσω όποιος σας τον έδωσε. Μπορείτε να ξαναμπείτε από την ουρά.'],
   banned: ['Σας έχουμε αποκλείσει από την πόλη.', 'Αν πιστεύετε ότι έγινε λάθος, γράψτε μας στο <a href="https://github.com/harrykaripidis/tarifas-skg/issues" target="_blank" rel="noopener noreferrer">GitHub</a>.'],
   rammed: ['Σας πήραν τις πινακίδες.', 'Πέσατε ξανά και ξανά πάνω σε άλλα ταξί, και σας σταμάτησε η Τροχαία.'],
-  near: ['Δεν μπαίνουν καινούργιοι παίκτες από το δίκτυό σας.', 'Από εκεί έπαιζε κάποιος που έχουμε αποκλείσει. Αν δεν είστε εσείς, γράψτε μας στο <a href="https://github.com/harrykaripidis/tarifas-skg/issues" target="_blank" rel="noopener noreferrer">GitHub</a> και θα σας βάλουμε.'],
+  near: ['Δεν μπαίνουν καινούργιοι παίκτες από το δίκτυό σας.', 'Ισχύει για όλους όσοι παίζουν πρώτη φορά από εκεί, και δεν έχει να κάνει με εσάς. Δοκιμάστε ξανά αργότερα.'], // the one person whom it is about reads this as well, and we cannot let in only one of them
   old: ['Θέλει νέα έκδοση.', 'Η έκδοση που έχετε δεν παίζει πια. Κατεβάστε τη νέα από το tarifas.cab/app.'],
   crowd: ['Μπήκαν πάρα πολλοί από το δίκτυό σας.', 'Δεν δεχόμαστε άλλους καινούργιους παίκτες από εκεί για σήμερα. Δοκιμάστε από άλλο δίκτυο, ή αύριο.'],
   lost: ['Χάθηκε η σύνδεση.', 'Λείψατε πάνω από ένα λεπτό και η άδειά σας δόθηκε αλλού.'],
@@ -89,7 +89,7 @@ export class Door {
   /** to: another city with room for them, { id }, or with a queue of its own, { id, queue: how many wait }, or where a place in the queue is kept for them, { id, kept }. The button stays the same one, or a press would be lost. */
   town(to) {
     let text = to ? `${SIGNS[to.id].is}: ${to.kept ? 'κρατάμε τη θέση σας' : 'οδηγείτε τώρα, χωρίς ουρά'}` : '';
-    if (to?.queue !== undefined) text = `Αλλαγή σε ${SIGNS[to.id].is}: ${to.queue ? `${to.queue} στην ουρά` : 'σχεδόν χωρίς ουρά'}`;
+    if (to?.queue !== undefined) text = `Αλλαγή σε ${into(to.id)}: ${to.queue ? `${to.queue} στην ουρά` : 'σχεδόν χωρίς ουρά'}`;
     this.towns.hidden = !to;
     if (this.towns.textContent !== text) this.towns.textContent = text;
   }
@@ -154,7 +154,7 @@ export class Door {
     if (pass) this.show('waiting', {
       head: 'Εδώ οδηγούν προς το παρόν μόνο όσοι έχουν πάσο.',
       says: [told, 'Σύντομα ανοίγει για όλους.', sale && `<b>Με πάσο μπαίνετε τώρα</b>${sale.plain ? ' και μιλάτε με τους πελάτες' : ''}. ${ONCE} <a href="/oroi" target="_blank">Όροι</a>`, friends, sale?.wrong && `<b>${sale.wrong}</b>`],
-      back: `Οδηγήστε στην ${SIGNS[FIRST].is}`, to: FIRST, // the menu behind has nothing for them that is not here as well
+      back: `Οδηγήστε ${where(FIRST)}`, to: FIRST, // the menu behind has nothing for them that is not here as well
     });
     else this.show('waiting', {
       sign: place, head: place === 1 ? `Είστε ${called('ο επόμενος', 'η επόμενη')} στην ουρά ${where(here())}.` : `Είστε στη θέση ${place} της ουράς ${where(here())}.`,

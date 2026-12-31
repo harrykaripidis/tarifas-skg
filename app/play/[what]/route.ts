@@ -32,7 +32,7 @@ import { told } from '@/lib/updates';
 import { why } from '@/lib/why';
 
 /** cab: the number of a taxi in `city`, heard or seen so many milliseconds ago. */
-const Asks = z.object({ cab: z.number().int().min(1).max(999).optional(), city: z.string().optional().transform(cityOf), ago: z.number().min(0).max(864e5).default(0), id: z.uuid().optional(), does: z.enum(DOES).optional(), says: z.string().max(200).optional(), shy: z.boolean().optional() });
+const Asks = z.object({ cab: z.number().int().min(1).max(9999).optional(), city: z.string().optional().transform(cityOf), ago: z.number().min(0).max(864e5).default(0), id: z.uuid().optional(), does: z.enum(DOES).optional(), says: z.string().max(200).optional(), shy: z.boolean().optional() });
 /** Only for the storyteller. */
 const HOUSE = services(key, (what, n) => void count({ ['used:' + what]: n }).catch(() => {}), undefined, undefined, credit);
 const ok = (v: object = {}) => Response.json(v, { headers: { 'cache-control': 'no-store' } });

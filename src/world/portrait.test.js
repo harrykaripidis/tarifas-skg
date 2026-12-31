@@ -42,7 +42,8 @@ globalThis.ImageBitmap ??= class {};
 globalThis.location ??= { search: '?q=light' };
 globalThis.matchMedia ??= () => ({ matches: false });
 globalThis.OffscreenCanvas ??= class { getContext() { return ctx; } transferToImageBitmap() { return new ImageBitmap(); } };
-globalThis.fetch = async (u) => new Response(readFileSync(new URL(`../../public${new URL(u, 'http://x').pathname}`, import.meta.url)));
+// What tools/pieces.mjs makes is never here: version.test.js has it made while this runs, if there was no build, and then two pieces that a test compares are made of different things
+globalThis.fetch = async (u) => { const { pathname } = new URL(u, 'http://x'); return pathname.startsWith('/pieces/') ? new Response(null, { status: 404 }) : new Response(readFileSync(new URL(`../../public${pathname}`, import.meta.url))); };
 const { sheet, work } = await import('./chunk.worker.js'), ask = (m) => new Promise((ok) => work(m, ok));
 const start = (fine) => ask({ type: 'init', height: new Uint8Array(readFileSync(new URL('../../public/map/height.bin', import.meta.url))).buffer, look: true, squares: 3, fine });
 await start(true);

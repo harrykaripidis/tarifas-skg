@@ -8,7 +8,7 @@ import { guests } from '@/lib/guests';
 import { kept } from '@/lib/minute';
 import { money } from '@/lib/money';
 import { heed, sofar } from '@/lib/sofar';
-import { bought, buyers, queues } from '@/lib/sold';
+import { bought, buyers, hourly, queues } from '@/lib/sold';
 import { byCity, stats, wheel } from '@/lib/stats';
 import { given } from '@/lib/strikes';
 import { towns } from '@/lib/towns';
@@ -17,7 +17,7 @@ import type { Glance } from './nav';
 
 /** The sums over many days, which are much work and change little. Never what an admin can change. */
 export const sums = kept(stats), earned = kept(money), spoke = kept(talk), struck = kept(given), small = kept(met), apart = kept(byCity), drove = kept(wheel), spread = kept((days: Range, city: string = FIRST) => afar(days, city));
-export const soon = kept(sofar), arrived = kept(came), again = kept(cohorts), weekly = kept(week), far = kept(reach), sales = kept(bought), waits = kept(queues), payers = kept(buyers), purses = kept(economy), newcomers = kept(firsts), trial = kept(tried), hosts = kept(hostedTalk), rare = kept(guests);
+export const soon = kept(sofar), arrived = kept(came), again = kept(cohorts), weekly = kept(week), far = kept(reach), sales = kept(bought), waits = kept(queues), byHour = kept(hourly), payers = kept(buyers), purses = kept(economy), newcomers = kept(firsts), trial = kept(tried), hosts = kept(hostedTalk), rare = kept(guests);
 
 /** What the rail says beside its names. The cities are asked each time, the day's numbers at most once a minute. */
 export async function glance(): Promise<Glance> {

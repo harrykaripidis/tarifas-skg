@@ -35,6 +35,20 @@ test('what one buys is still there the next day, and goes on any of the cars', (
   next.clear();
   assert.equal(new Garage().cars.size, 1);
 });
+test('what an advertiser gave us stands in the garage only of whoever has it from us, and nobody can buy it', () => {
+  kept.clear(), bought.clear?.();
+  const g = new Garage(), theirs = FITS.sticker.all.filter((f) => f[3]).map(([id]) => id), seen = (one) => one.all('sticker').map(([id]) => id).filter((id) => theirs.includes(id));
+  assert.deepEqual(theirs, ['wealthy', 'wealthyblue', 'wealthynight']);
+  assert.deepEqual([seen(g), theirs.map((id) => g.owns('sticker', id))], [[], [false, false, false]]);
+  for (const id of theirs) g.buyFit('sticker', id), g.put('octavia2', 'sticker', id);
+  assert.deepEqual([seen(g), g.look('octavia2').on.sticker], [[], 'none'], 'not for nothing either');
+  g.given(bought.given(['wealthyhood', 'scent']));
+  assert.deepEqual([seen(g), g.look('octavia2').on.sticker, g.look(GIFT).on.sticker], [theirs, 'wealthy', 'wealthy']);
+  g.put('octavia2', 'sticker', 'wealthynight');
+  assert.equal(heard(JSON.parse(new Garage().looks('octavia2'))).on.sticker, 'wealthynight', 'and others see it');
+  assert.equal(g.all('wheels').length, FITS.wheels.all.length);
+  kept.clear(), bought.clear?.();
+});
 test('a sticker from us costs nothing, goes on the cab at once and stays, but not over one that they have chosen', () => {
   for (const [gift, [kind, id]] of Object.entries(FREE)) assert.ok(GIVES.includes(gift) && !PRICES[gift] && FITS[kind].all.some(([is]) => is === id), gift);
   const g = new Garage();

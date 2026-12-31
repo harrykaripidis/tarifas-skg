@@ -292,7 +292,7 @@ export const trials = pgTable('trials', {
 }, (t) => [primaryKey({ columns: [t.name, t.playerId] }), index('trials_at').on(t.name, t.at), index('trials_player').on(t.playerId)]);
 
 /** Something that a passenger is to bring up. at: on which ride of theirs at the earliest, as `rides` counts them. told, ride: on which they had the chance. tries: in how many answers. */
-export type Beat = { at: number; who: string; what: string; city: string; told?: number; ride?: string; tries?: number };
+export type Beat = { at: number; who: string; what: string; city: string; told?: number; ride?: string; tries?: number; v?: number };
 /** The story that goes on between the rides of one player (lib/story.ts): only what they made up, never anything about them. */
 export const stories = pgTable('stories', {
   playerId: uuid('player_id').primaryKey().references(() => players.id, { onDelete: 'cascade' }),
@@ -353,7 +353,9 @@ export const afar = pgTable('afar', {
 
 /** A long moment in which the city stood still. All in milliseconds, but at (the clock when it was over) and open (how many seconds it had been the city by then). work: it had a processor. clearing: of that, about how long Node took to clear up its memory. queue: it was ready, but the processors had something else to do. What is left it waited for something, like the disk. Without work and queue the machine does not say. what: the parts of the server that took the longest just then (server/parts.ts), threads being how long it waited for those of the traffic. */
 export type Stood = { at: number; ms: number; open: number; work?: number; queue?: number; clearing: number; what?: Record<string, number> };
-/** How the machine was doing, minute by minute, in megabytes: the city server notes it, get_server tells it (lib/box.ts). */
+/** A machine: which one (the same for all that runs on it, and another one after it was switched off and on), its processors, and how many megabytes it has in all. */
+export type Whole = { id: string; processors: number; memory: number; swap: number; disk: number };
+/** How the machine that the server of the first city runs on was doing, minute by minute, in megabytes: that server notes it, get_server tells it (lib/box.ts). Until 29 December 2026 that was the front. */
 export const box = pgTable('box', {
   at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
   cpu: real().notNull(), // how busy all processors together were, from 0 to 1
@@ -374,7 +376,45 @@ export const box = pgTable('box', {
   pace: real(), // milliseconds from the beginning of one step to the beginning of the next, on average: 100 while all is done in time. Null with one thread
   lent: real(), // how much of the minute's work of this machine had to wait because the host gave its processors to other customers, from 0 to 1
   walk: real(), // milliseconds that the same small piece of work took (stroll() in lib/box.ts): how fast the machine was in that minute
+  whole: jsonb().$type<Whole>(), // which machine it was. Null: the version that ran then did not say
+  main: real(), // `busy` of the main thread alone, which has the pages and the queue
+  worst: real(), // and in the second of that minute in which it had the most to do
 });
+
+/** The same of the front, the machine with the web, Caddy and the database: every copy of the web notes it (lib/front.ts). */
+export const front = pgTable('front', {
+  at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
+  cpu: real().notNull(), // as in `box`, and so are the next four
+  lent: real(),
+  memory: integer().notNull(),
+  swap: integer().notNull(),
+  disk: integer().notNull(),
+  busy: real().notNull(), // how much of the minute the busiest copy of the web was at work, from 0 to 1. Each can only do one thing at a time: at 1 it no longer keeps up
+  used: real().notNull(), // how many processors a copy of the web kept busy in all: the one that took the most
+  connections: integer().notNull(), // to the database, from everywhere
+  connectionsOf: integer('connections_of').notNull(), // as many as it allows
+});
+
+/** Every five minutes, each copy of the web about itself: see lib/webs.ts, which keeps two weeks of it. */
+export const webs = pgTable('webs', {
+  at: timestamp({ withTimezone: true }).notNull(),
+  copy: text().notNull(), // made up when it starts
+  commit: text(),
+  busy: real().notNull(), // as in `front`, and so is the next one
+  used: real().notNull(),
+  mb: integer().notNull(),
+  routes: jsonb().$type<Record<string, number[]>>().notNull(), // what it answered: `Did` in lib/webs.ts
+}, (t) => [primaryKey({ columns: [t.at, t.copy] }), index('webs_copy').on(t.copy, t.at)]);
+
+/** What was changed from when on, to hold against how things went: a setting (lib/settings.ts), or a new version. Not by whom, and nothing about a player: see lib/changes.ts. */
+export const changes = pgTable('changes', {
+  id: serial().primaryKey(), // in the order in which they came, which the time alone does not tell
+  at: now('at'),
+  what: text().notNull(), // the name of the setting, or `website` or `city server` for a version that began to run
+  city: text(), // null: it is for all of them
+  from: jsonb(), // null: nobody had ever set it
+  to: jsonb().notNull(),
+}, (t) => [index('changes_at').on(t.at)]);
 
 /** What `crowd`, `afar` and `box` have about the first city, for all the others: how many there were minute by minute, how far from the middle, and how their city server was doing. The names are the same, so whoever asks one of them can ask this: `about` in lib/crowd.ts. */
 export const towns = pgTable('towns', {
@@ -395,6 +435,16 @@ export const towns = pgTable('towns', {
   each: real(),
   own: real(),
   pace: real(),
+  // the machine, which may be that of several cities. Null: until 31 December 2026 only the first one said
+  cpu: real(),
+  memory: integer(),
+  swap: integer(),
+  disk: integer(),
+  lent: real(),
+  walk: real(),
+  whole: jsonb().$type<Whole>(),
+  main: real(),
+  worst: real(),
 }, (t) => [primaryKey({ columns: [t.town, t.at] })]);
 
 /** Everything of one advertiser together: posters, radio adverts and passengers of theirs, from one moment to another. See lib/packs.ts. */

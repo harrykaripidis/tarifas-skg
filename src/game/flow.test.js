@@ -1063,6 +1063,83 @@ test('at lights, too, nobody waits for ever for somebody who is stuck in the jun
   assert.ok(bus.x >= 130 && !met, `after ${k / 10} s at ${bus.x.toFixed(1)}, ${met} times in the same place, ${bus.why} ${bus.no}`);
 });
 
+/** Γρηγορίου Λαμπράκη in Larissa as it is: whether something stands in the way there depends on every bend. way: the lanes k through these streets, each given by where it begins and ends. */
+function lampraki() {
+  const larissa = ready(new Nav().read(JSON.parse(readFileSync(new URL('../../public/larissa/map/graph.json', import.meta.url), 'utf8')), null)), flow = new Flow(larissa, 0), near = (p, x, z) => Math.hypot(p[0] - x, p[1] - z) < 1.5;
+  const street = ([x, z, x2, z2]) => larissa.edges.find((e) => near(e.pts[0], x, z) && near(e.pts.at(-1), x2, z2));
+  const way = (k, ...streets) => streets.map((s) => flow.lane(street(s), 1, k)).flatMap((L, i, all) => (i ? [flow.turn(all[i - 1], L), L] : [L]));
+  const put = (R, i, s, kind) => { const c = flow.make(R[i], s, { kind, think: 0 }); return (c.route = R), (c.i = i), (c.s = s), flow.pose(c, true), flow.add(c), c; };
+  /** Until done, with somebody there to see it. stays: whoever does not move. */
+  const run = (secs, stays, [x, z], done) => {
+    const { s } = stays;
+    let k = 0;
+    for (; k < secs * 10 && !done(); k++) (stays.v = 0), (stays.s = s), flow.pose(stays, true), (flow.time += 0.1), flow.step(0.1, [{ x, z, h: 0, has: 0, want: 0 }], 0);
+    return k / 10;
+  };
+  return { flow, way, put, run, lanes: (s) => flow.lanes(street(s), 1) };
+}
+
+test('a motorcycle between two lanes that bend goes back into its own, and not behind a car in the other one', () => {
+  const streets = [[-459.5, -363.5, -368.4, -308], [-368.4, -308, -359.4, -297.4], [-359.4, -297.4, -358.1, -291.5]];
+  for (const far of [2.2, 2.8, 3]) for (const s of [3.5, 4, 4.5, 4.8]) {
+    const { flow, way, put, run } = lampraki(), car = put(way(0, ...streets), 2, far, 0), right = way(1, ...streets), rider = put(right, 1, s, MOTO);
+    (rider.side = rider.slip = flow.gap(right[0])), (rider.slipOn = right[1]), flow.pose(rider, true);
+    let met = 0;
+    const took = run(40, car, [-340, -310], () => ((met += touch(rider, car)), rider.z > -294));
+    assert.ok(took < 40 && !met, `after ${took} s at ${rider.x.toFixed(1)}, ${rider.z.toFixed(1)}, ${rider.why}, ${met} times in the same place, with the car ${far} m behind the bend`);
+  }
+});
+
+test('whoever comes into an avenue over one of its lanes goes in when it is their turn, although there is no room behind the junction', () => {
+  // Αγίου Χαραλάμπους: the one that waits at its end stands in the right lane of the avenue, and the left one, where it wants to go, is full. As soon as there was room those on the avenue took it, and the right lane stood
+  const { flow, way, put, run } = lampraki(), after = [[-522, -412, -512, -401], [-512, -401, -463, -366]], side = [-549, -438, -522, -412], from = [-534, -499, -522, -412];
+  const last = put(way(0, ...after), 0, 2, 0), waits = put(way(0, side, ...after), 0, 0, 0), right = way(1, from, ...after), car = put(right, 0, right[0].len - 30, 0);
+  (waits.s = waits.route[0].len - waits.len / 2 - 1), flow.pose(waits, true);
+  const took = run(60, last, [-500, -430], () => waits.x > -521);
+  assert.ok(took < 60, `after ${took} s at ${waits.x.toFixed(1)}, ${waits.z.toFixed(1)}, ${waits.why} ${waits.no}`);
+  flow.remove(last);
+  run(60, put(way(0, after[1]), 0, 40, 0), [-500, -430], () => car.x > -500);
+  assert.ok(car.x > -500, `the right lane is still at ${car.x.toFixed(1)}, ${car.why} ${car.no}`);
+});
+
+test('out of a small street they get into an avenue as well when it only moves at walking pace', () => {
+  // Σιτρά in Larissa: the turn of the one that waited was over before the avenue had left the junction, and the next ones of the avenue came in
+  const avenue = [[1167.2, -91.7, 1172.5, -62.6], [1172.5, -62.6, 1177.9, -33.4], [1177.9, -33.4, 1185.4, 10.2]];
+  for (const every of [6, 12, 16]) {
+    const { flow, way, put, lanes } = lampraki(), { lo, hi } = lanes(avenue[0]), main = [];
+    for (let k = lo; k <= hi; k++) main.push(way(k, ...avenue));
+    const side = way(0, [1111.4, -55.1, 1172.5, -62.6], ...avenue.slice(1)), waits = [4, 13, 22, 31].map((d) => put([...side], 0, side[0].len - d, 0));
+    for (const R of main) for (let i = R.length - 1; i >= 0; i -= 2) for (let s = R[i].len - 3; s > 3; s -= 6.5) put([...R], i, s, 0);
+    let k = 0;
+    const inside = () => waits.filter((c) => flow.cars.includes(c) && c.route[c.i] === side[0]).length;
+    for (; k < 3600 && inside() > 2; k++) {
+      flow.time += 0.1;
+      main.forEach((R, m) => { // of each lane the first one gets away every so many seconds, and another one comes at the back
+        const E = R.at(-1), [head] = flow.cars.filter((c) => c.route[c.i] === E && c.s > E.len - 6).sort((a, b) => b.s - a.s);
+        if (head && k % (every * 10) === m * 20) flow.remove(head);
+        else if (head?.s > E.len - 3.2) (head.v = 0), (head.s = Math.min(head.s, E.len - 3));
+        if (!R[0].cars.some((c) => c.s < 7)) put([...R], 0, 3, 0);
+      });
+      flow.step(0.1, [{ x: 1150, z: -20, h: 0, v: 0, has: 0, want: 0 }], 0);
+    }
+    assert.ok(inside() <= 2, `one car every ${every} s: ${4 - inside()} of 4 got in within ${k / 10} s, the first one waits for ${waits[0].no}`);
+  }
+});
+
+test('a car that is stuck for good goes, though a driver looks that way, but not in front of them', () => {
+  const N = [[-6000, 0], [6000, 0]], town = new Nav().read({ names: [['', '']], boundary: [], nodes: N, edges: [[0, 1, 1, 0, 1, 72, 50, 1, 2, [...N[0], ...N[1]], 15, 0, 0]] });
+  const secs = (far, walls, halt = 0) => {
+    const flow = new Flow(Object.assign(Object.create(town), { walls }), 0), L = flow.lane(town.edges[0], 1, 0), s = 600 + far, c = flow.make(L, s, { kind: 0, think: 0 }), me = { x: 0, z: 0, h: 0, v: 0, has: 0, want: 0 };
+    flow.plan(c), flow.pose(c, true), flow.add(c);
+    for (let k = 0; k < 4000; k++) { if (!flow.cars.includes(c)) return k / 10; (c.v = 0), (c.s = s), (c.halt = halt), (c.left = 99), (flow.time += 0.1), flow.step(0.1, [me], 0); }
+    return Infinity;
+  };
+  const open = { between: () => false }, house = { between: () => true };
+  assert.equal(secs(60, open), Infinity, 'it vanished before their eyes');
+  assert.ok(secs(170, open) > 299 && secs(170, open) < 302, `far away ${secs(170, open)} s`);
+  assert.ok(secs(170, house) > 89 && secs(170, house) < 92, `behind a house ${secs(170, house)} s`);
+});
+
 test('no car starts behind a corner that a driver is about to pass', () => {
   // one house on the right of a street that runs along x: from x = 40 on one sees into the street behind it
   const walls = { between(ax, az, bx, bz) { for (let k = 1; k < 100; k++) { const x = ax + ((bx - ax) * k) / 100, z = az + ((bz - az) * k) / 100; if (x > 0 && x < 40 && z > 10 && z < 90) return true; } return false; } };

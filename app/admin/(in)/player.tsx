@@ -44,7 +44,7 @@ export function Find({ city }: { city?: string }) {
     <form className="find" role="search" onSubmit={(e) => {
       e.preventDefault();
       const box = e.currentTarget.elements.namedItem('who') as HTMLInputElement, said = box.value.trim().toLowerCase();
-      if (said) dispatchEvent(new CustomEvent(OPEN, { detail: { ...(/^\d{1,3}$/.test(said) ? { licence: +said, city } : { id: said }), sought: true, from: box } }));
+      if (said) dispatchEvent(new CustomEvent(OPEN, { detail: { ...(/^\d{1,4}$/.test(said) ? { licence: +said, city } : { id: said }), sought: true, from: box } }));
     }}>
       <input name="who" placeholder="Βρείτε παίκτη: αριθμός ταξί ή κωδικός" aria-label="Βρείτε παίκτη με τον αριθμό του ταξί ή τον κωδικό του" autoComplete="off" enterKeyHint="search" />
     </form>

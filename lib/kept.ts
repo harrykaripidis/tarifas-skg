@@ -2,6 +2,7 @@
 import { and, asc, eq, getTableColumns, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { addresses, answers, hearings, invited, invites, likes, logs, meetings, moves, openings, passes, players, rides, saves, sessions, shares, stories, talks, trials } from '../db/schema';
 import { db, rows } from './db';
+import { KEEP } from './webs';
 import { own } from './mates';
 import { former } from './moves';
 import { rammings } from './rams';
@@ -20,6 +21,8 @@ export async function prune(now = Date.now()) {
   await rows(sql`delete from logs where created_at < ${before(NOTES)}`);
   await rows(sql`delete from events where at < ${before(NOTES)}`);
   await rows(sql`update saves set before = null, before_at = null where before_at < ${before(BACK)}`);
+  await rows(sql`delete from webs where at < ${before(KEEP)}`);
+  await rows(sql`delete from changes where at < ${before(GONE)}`);
   await rows(sql`delete from stories where at < ${before(STORY)}`);
   await rows(sql`delete from moves where created_at < ${before(GONE)} or (used_at is null and until < ${before(1)})`);
   await rows(sql`delete from players where seen_at < ${before(GONE)}`); // their shifts, rides, words and what they have go with them

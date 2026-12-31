@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireReader } from '@/lib/admin';
+import { since } from '@/lib/changes';
 import { built } from '@/lib/city';
 import { moment } from '@/lib/crowd';
 import { RATE, total, type Day } from '@/lib/money';
@@ -8,14 +9,15 @@ import { testing } from '@/lib/pay';
 import { onSale } from '@/lib/prices';
 import { type Kind, kind, played, rate, sorts } from '@/lib/sold';
 import { answered } from '@/lib/stats';
+import { SIGNS } from '@/src/cities/signs.js';
 import { Columns, Flow, Key, type Mark, Strip } from '../charts';
 import { Back, Head } from '../head';
-import { arrived, earned, payers, sales, waits } from '../kept';
-import { CLOCK, SPANS, along, at, cents, euro, n1, pick, span } from '../say';
+import { arrived, byHour, earned, payers, sales, waits } from '../kept';
+import { CLOCK, DAY, SPANS, along, at, cents, euro, n1, pick, span } from '../say';
 import { PASSES } from '../words';
 
 export const metadata: Metadata = { title: 'Έσοδα και κέρδος' };
-const ROWS = 14, HOUR = 3600e3; // so many days have a row of their own where every payment is a mark
+const ROWS = 14, WEEK = 7, HOUR = 3600e3; // so many days have a row of their own where every payment is a mark
 const COSTS = [['vat', 'ΦΠΑ'], ['stripe', 'Stripe'], ['claude', 'Claude'], ['voice', 'Φωνή'], ['server', 'Διακομιστής'], ['refunds', 'Επιστροφές']] as const, TAKES: Record<(typeof COSTS)[number][0], string> = { vat: 'ο ΦΠΑ', stripe: 'η Stripe', claude: 'η Claude', voice: 'η φωνή', server: 'ο διακομιστής', refunds: 'οι επιστροφές' };
 const COLOR: Record<Kind, string> = { short: 'var(--p7)', long: 'var(--p30)', deal: 'var(--p30)', fine: 'var(--pfine)' }, BEFORE = ['Καθόλου', 'Ως 10 λεπτά', '10 λεπτά ως 2 ώρες', 'Πάνω από 2 ώρες'];
 const percent = (v: number) => `${n1(v * 100)}%`, times = (n: number) => (n === 1 ? '1 αγορά' : `${n1(n)} αγορές`), hours = (h: number) => (h < 1 ? `${n1(Math.round(h * 60))} λεπτά` : `${n1(Math.round(h))} ώρες`);
@@ -31,7 +33,7 @@ const Row = ({ d, name }: { d: Day; name: string }) => (
 /** What the players paid and what is left of it: where it goes, what sells, when they buy, and whether a queue makes them. */
 export default async function Page({ searchParams }: PageProps<'/admin/money'>) {
   await requireReader();
-  const days = pick((await searchParams).days, SPANS, 14), now = Date.now(), [prices, cash, today, list, spans, who, came] = await Promise.all([onSale(), earned(days), answered(), sales(days), waits(days), payers(days), arrived(days)]);
+  const days = pick((await searchParams).days, SPANS, 14), now = Date.now(), near = Math.min(days, WEEK), [prices, cash, today, list, spans, who, came, by, changed] = await Promise.all([onSale(), earned(days), answered(), sales(days), waits(days), payers(days), arrived(days), byHour(near), since(near)]);
   const sum = total(cash.list), known = cash.list.filter((d) => cash.since && d.day >= cash.since), of = (d: Day, n: number) => (cash.since && d.day >= cash.since ? Math.round(n * 100) / 100 : null), most = [...COSTS].sort((a, b) => sum[b[0]] - sum[a[0]])[0][0];
   const sold = sorts(list, prices.now), best = Math.max(...sold.map((s) => s.paid), 0.01), hourly = days === 1, names = along(cash.list), starts = [...new Set(cash.list.map((d) => d.day.slice(0, 10)))].map((d) => moment(`${d} 00:00`)!), r = rate(list, spans, hourly ? now - 24 * HOUR : starts[0], now), bins = played(list), top = Math.max(...bins, 1);
   const strip = starts.slice(-ROWS).map((from, i, shown) => {
@@ -42,6 +44,9 @@ export default async function Page({ searchParams }: PageProps<'/admin/money'>) 
       marks: list.filter((b) => b.at >= from && b.at < to).map((b): Mark => { const k = kind(b, prices.now); return { t: (b.at - from) / HOUR, kind: k || 'old', say: `${at(b.at, CLOCK)}, ${cents(b.cents / 100)}, ${k ? PASSES[k] : 'παλιότερο πάσο'}` }; }),
     };
   });
+  const raised = Map.groupBy(changed.filter((c) => c.what === 'licences' && c.at >= by[0].at).reverse(), (c) => Math.floor((c.at - by[0].at) / HOUR)), marks = new Set(raised.keys());
+  const places = (i: number) => raised.get(i)?.map((c) => `${(c.city && SIGNS[c.city]?.is) || 'Πόλη'}: ${c.from === null ? '' : `από ${c.from} σε `}${c.to} άδειες`).join(', '), sold1 = (n: number) => (n === 1 ? '1 πάσο' : `${n1(n)} πάσα`);
+  const when = by.map((h, i) => `${at(h.at, { ...DAY, ...CLOCK })}–${i === by.length - 1 ? 'τώρα' : at(h.at + HOUR, CLOCK)}`), foot = by.map((h) => { const clock = at(h.at, CLOCK); return near === 1 ? (+clock.slice(0, 2) % 6 ? '' : clock) : clock === '12:00' ? at(h.at, { weekday: 'short', day: 'numeric' }) : ''; }); // a day has its name under its noon
   const inQueue = r.queue.n, all = r.queue.n + r.free.n, more = r.queue.each !== null && r.free.each ? r.queue.each / r.free.each : null;
   return (
     <>
@@ -95,6 +100,13 @@ export default async function Page({ searchParams }: PageProps<'/admin/money'>) 
           <p className="under">Ποιος από όσους περίμεναν αγόρασε δεν το ξέρουμε: η ουρά δεν κρατάει ποιος ήταν.</p>
           <header><h2>Πόσο είχαν παίξει πριν αγοράσουν</h2></header>
           <table className="bars"><tbody>{BEFORE.map((name, i) => <tr key={name}><td>{name}</td><td><i className="meter" style={{ width: `${(bins[i] / top) * 100}%` }} /></td><td className="n"><b>{n1(bins[i])}</b></td></tr>)}</tbody></table>
+        </section>
+        <section>
+          <header><h2>Ουρά και αγορές, ώρα με την ώρα</h2><span className="soft">{span(near)}, όλες οι πόλεις μαζί</span></header>
+          <Key of={[['Περίμεναν στην ουρά, μέσος όρος', 'var(--queue)'], ['Πάσα που αγοράστηκαν', 'var(--data)', 'line'], ...(marks.size ? [['Άλλαξαν οι άδειες', '', 'when'] as [string, string, 'when']] : [])]} />
+          <Columns kind="thin hours" tall={230} wide={40} lines={4} marks={marks} colors={['var(--queue)']} line={{ n: by.map((h) => h.sold), color: 'var(--data)' }} unit={['στην ουρά', 'στην ουρά']} ends={foot}
+            data={by.map((h, i) => ({ at: when[i], n: h.queue && Math.round(h.queue), more: [sold1(h.sold) + (h.each === null ? '' : `, ${n1(h.each)} ανά 100 παίκτες`), places(i)].filter(Boolean).join(' · ') }))} />
+          <p className="under">Τις βραδινές ώρες παίζουν περισσότεροι, άρα και η ουρά και οι αγορές ανεβαίνουν μαζί. Για να φανεί τι κάνει η ίδια η ουρά, δείτε τα πάσα ανά 100 παίκτες σε κάθε ώρα.{!marks.size && ' Οι αλλαγές στις άδειες φαίνονται εδώ από όταν άρχισαν να σημειώνονται.'}</p>
         </section>
         <section>
           <header><h2>Ανά {hourly ? 'ώρα' : 'ημέρα'}</h2><Link className="onward right" href="/admin/money/prices">Πώς βγαίνει το κέρδος →</Link></header>

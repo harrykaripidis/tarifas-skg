@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FITS } from '../game/cars.js';
 
 /** How many there may be of each kind, and in which order they stand in the number. */
-export const ROOM = { wheels: 8, sign: 8, sticker: 8, tint: 4 };
+export const ROOM = { wheels: 8, sign: 8, sticker: 16, tint: 4 };
 /** How far along the front wheels are, and half the length of the car; then the rims, and how far to the side their faces are, front and back. In metres, as in the drawings (tools/cars). */
 export const SIZES = {
   octavia2: [1.368, 2.286, 0.205, 0.855, 0.855],

@@ -9,7 +9,7 @@ import { BMW, MAKE_OF, MAKES_GLSL, MERCEDES, PLAIN, REAL, ROWS, SKODA, badges, f
 import { coat, first, improve, tops } from './models.js';
 import { Bikes } from './bikes.js';
 import { MOTOS } from './motos.js';
-import { ABOVE, FORCE, PLATE_GLSL, POLICE as FORCED, PRIVATE, UNMOUNT, letters, mount, plate } from './plates.js';
+import { ABOVE, FORCE, LAMPS, PLATE_GLSL, POLICE as FORCED, PRIVATE, UNMOUNT, letters, mount, plate } from './plates.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { KEEN, LEAN, PLATES, REAL_CARS, SMALL } from '../level.js';
 import { spent } from '../world/photo.js';
@@ -18,9 +18,9 @@ import { Lod, pooled, seen } from '../world/lod.js';
 import { COP } from '../world/grounds.js';
 import { scooterGeometry } from '../world/scooters.js';
 import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js';
-import { CABS } from '../game/wire.js';
 import { BUS, COACH, LORRY, MOTO, POLICE, REFUSE, TROLLEY, VAN } from '../game/flow.js';
 import { AMBER, dress, rail } from './coat.js';
+import { CELLS, ROOF_GLSL, written } from './roofsign.js';
 import { shell } from './shell.js';
 import { heavyMaterial, SHAPES as HEAVY } from './heavy.js';
 import { FINER, RUBBER, TURNS, WHEEL, WHEEL_GLSL } from './sway.js';
@@ -29,7 +29,6 @@ import { together } from './together.js';
 const DARK = [0.012, 0.013, 0.015];
 // what a surface is: 0 plain, 3 taxi sign, 4 cabin, 5 lower body, 6 mirror housing
 const CABIN = 4, LOWER = 5;
-const CELLS = Math.ceil((CABS + 2) / 11); // rows of roof signs: the word, a number for each cab, and in the last place of all what a police car says
 const SIGNS = { rows: PLATES ? CELLS + ROWS + 1 : CELLS, width: 11 * 192 }; // of the picture with all that is written on cars
 const NO = PLATES ? { type: 'vec3', take: UNMOUNT, give: 'vec3(lines, plateNo)' } : { type: 'vec2', take: 'vPaint = iPaint;', give: 'lines' }; // how the number of a car gets to its plates
 
@@ -250,19 +249,13 @@ export class Vehicles {
     this.big = {};
     for (const [k, make] of Object.entries(HEAVY)) this.big[k] = yield* each([2, 1, 0], make);
     this.steel = heavyMaterial(mats);
-    // roof signs, eleven in a row: the word, the numbers of the licences, and what a police car says. Below them the makes, and the letters of the number plates
+    // what stands on the roofs (roofsign.js), below it the makes, and the letters of the number plates
     const c = document.createElement('canvas'), x = c.getContext('2d');
     c.width = SIGNS.width;
     c.height = SIGNS.rows * 72;
     x.fillStyle = '#fff';
     x.fillRect(0, 0, c.width, c.height);
-    x.fillStyle = '#111';
-    x.textAlign = 'center';
-    for (let i = 0, last = CELLS * 11 - 1; i <= last; i++) {
-      const word = i === last ? 'ΑΣΤΥΝΟΜΙΑ' : !i && 'ΤΑΞΙ';
-      x.font = word ? `800 ${i ? 45 : 57}px "Arial Narrow", Arial` : '900 84px Arial';
-      x.fillText(word || i, (i % 11) * 192 + 96, Math.floor(i / 11) * 72 + (i === last ? 52 : i ? 66 : 56), 177);
-    }
+    written(x);
     if (PLATES) {
       x.fillStyle = '#000';
       x.fillRect(0, CELLS * 72, c.width, c.height);
@@ -300,7 +293,7 @@ export class Vehicles {
           ${TURNS.wheels}
           if (abs(surf.z - 3.) < .5) {
             // hidden on private cars, and larger where a player drives
-            if (iState.w > 4000.) transformed = (transformed - vec3(-.1, SIGN - .07, 0.)) * vec3(1.2, 1., 2.7) + vec3(-.1, SIGN - .07, 0.);
+            if (iState.w > ${LAMPS}) transformed = (transformed - vec3(-.1, SIGN - .07, 0.)) * vec3(1.2, 1., 2.7) + vec3(-.1, SIGN - .07, 0.);
             else if (iState.w > 31.5) transformed = (transformed - vec3(-.1, SIGN - .065, 0.)) * vec3(1.3, 2., 1.7) + vec3(-.1, SIGN - .065, 0.);
             transformed = mix(vec3(-.1, .9, 0.), transformed, step(.5, mod(iState.w, 2.)));
           }
@@ -317,7 +310,7 @@ export class Vehicles {
           // what is thinner than a pixel gets fainter and not wider: otherwise the gaps of the doors are black stripes down the street
           float ink(float d, float w){ float soft = max(fwidth(d), .0012) * 1.2; return (1. - smoothstep(w, w + soft, abs(d))) * (2. * w + .00144) / (2. * w + soft); }
           float fill(float d){ return 1. - smoothstep(-.5, .5, d / max(fwidth(d), 1e-4)); }
-          ${WHEEL_GLSL}
+          ${WHEEL_GLSL} ${ROOF_GLSL}
           ${PLATES ? PLATE_GLSL + MAKE_OF + MAKES_GLSL(SIGNS.rows, SIGNS.width) : ''}`)
         .replace('#include <color_fragment>', `
           vec3 p = vLoc, n = normalize(vNor); float az = abs(p.z);
@@ -456,8 +449,7 @@ ${ROOF ? `if (kind == 4 && vLin.x - p.y < .085 && mod(says, 2.) > .5 && licence 
           fR = mix(fR, .04, glass); fR = mix(fR, .3, trim); fCoat = mix(fCoat, .6, max(glass, trim));
           if (kind == 3) {
             vec2 u = vec2((n.x > 0. ? -p.z : p.z) / .36 + .5, (p.y - SIGN) / .125 + .5);
-            vec2 cell = vec2(mod(licence, 11.), ${f(SIGNS.rows - 1)} - floor(licence / 11.));
-            float t = abs(n.x) > .5 && licence < ${ABOVE} ? texture2D(tSign, (cell + clamp(u, .02, .98)) / SIGNS).r : 1.;
+            float t = abs(n.x) > .5 && licence < ${ABOVE} ? roofSign(tSign, SIGNS.y, licence, u) : 1.;
             if (licence > .5) t = smoothstep(.3, .7, t); // to be read from afar
             // the number of a player: white and lit while the cab is free, dark while somebody is in it
             float taken = mod(floor(says / 16.), 2.);

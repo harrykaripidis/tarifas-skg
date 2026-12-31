@@ -7,7 +7,7 @@ import type { Kind, Spoken } from '../lib/moderate';
 import type { Circle } from '../lib/mates';
 import { EVER, EXTREME, MINOR, sheltered } from '../lib/terms';
 import type { News } from '../lib/updates';
-import { type Eta, etas, FRESH, Pace } from './eta';
+import { type Eta, etas, FRESH, type Next, Pace } from './eta';
 import { type Around, type AtRank, type Mark, Reports, type What, atRank } from './reports';
 import { type Hit, type Kind as Rammer, Rams } from './rams';
 import { type Spawn, spawn } from './spawns';
@@ -68,7 +68,7 @@ const most = (id: string) => (id === BASE ? T.base : T.speech) / 100 + 30; // pi
 const JUMPED = 30; // metres at once: put somewhere else, and not driven there
 const JUMPS = 9; // times in a row that we do not believe it
 const NAME = 120; // letters of where somebody wants to go
-const NEARBY = 800; // metres: the cabs that a page hears of ten times a second. It draws them from 650 on (NEAR in src/actors/others.js), and by then has to know where they are going
+export const NEARBY = 800; // metres: the cabs that a page hears of ten times a second. It draws them from 650 on (NEAR in src/actors/others.js), and by then has to know where they are going
 const PASSED = 45; // metres from the front of a taxi rank at which one has seen who waits there
 const ONCE = 1 * S, ALSO = 4 * S, LIGHT = 5; // whatever else two cabs do to each other for so long is still the same crash, and for longer what is lighter than so many metres a second: whoever has just been hit still has a foot on the gas
 const SEEN = 150, OLDEST = 1.5 * S; // milliseconds ago that the other cab was where a page had it, if the page does not say, and at most
@@ -131,7 +131,7 @@ type Person = {
   elders: number; // and for the third, if they have it and are elsewhere
   only: Only | undefined; // whether they may only listen, as we last said
   marks: string; // what colleagues have told of, as we last said, or '' for nothing at all
-  eta?: Eta | null; hope: { at: number; place: number; eta: Eta } | null; // hope: the first thing they were told
+  eta?: Eta | null; hope: { at: number; place: number; eta: Eta; mean?: number } | null; // hope: the first thing they were told
   since: number; // in the queue
   paid: Bought | null;
   first: boolean; // a friend of somebody, on their first visit: in front of those who wait (lib/friends.ts)
@@ -557,7 +557,7 @@ export class City {
         const [p] = queue.splice(i, 1);
         held.add(licence);
         Object.assign(p, { state: 'offer', licence, offered: now, hurry: 0, told: '', ticketAt: 0, spawn: null });
-        if (p.hope && !this.vip(p)) this.io.waited?.(p.hope.place, p.hope.eta, (now - p.hope.at) / 60_000); // whoever buys a pass meanwhile goes past the queue: what we said was about something else
+        if (p.hope && !this.vip(p)) this.io.waited?.(p.hope.place, p.hope.eta, (now - p.hope.at) / 60_000), p.hope.mean !== undefined && this.pace.took(now, (now - p.hope.at) / 60_000, p.hope.mean); // whoever buys a pass meanwhile goes past the queue: what we said was about something else
         p.hope = null;
         return true;
       };
@@ -613,8 +613,14 @@ export class City {
     queue.forEach((p, i) => {
       if (!due && p.eta !== undefined) return;
       p.eta = told[i] || null;
-      if (p.eta) p.hope ||= { at: now, place: i + 1, eta: p.eta };
+      if (p.eta) p.hope ||= { at: now, place: i + 1, eta: p.eta, mean: this.pace.means[i] };
     });
+  }
+  /** For somebody who would join now without a pass, and what we go by. `guess` tells it to those who wait. */
+  get next(): Next {
+    const now = this.io.now(), queue = this.queue().filter(this.near), all = this.all('drive', 'offer'), free = this.left - queue.length;
+    const { eta, got, open } = this.pace.next(now, queue.filter((p) => !this.vip(p)).map((p) => (now - p.since) / 60_000));
+    return { eta: this.settings.members ? null : free > 0 ? [0, 0] : eta, got, minutes: open, pass: this.room, paid: all.filter((p) => p.state === 'drive' && this.vip(p)).length };
   }
   /** What to show us if we are not here any more when they next call. */
   private ticket(p: Person) {

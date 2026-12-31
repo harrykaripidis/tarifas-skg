@@ -31,13 +31,15 @@ import { keep, named, take } from '@/lib/takes';
 import { CITIES } from '@/src/cities/all.js';
 import { isCity, twins } from '@/src/cities/signs.js';
 import { decode } from '@/src/game/adpcm.js';
+import { PAIRS } from '@/src/game/pairs.js';
 import * as FINE from '@/src/game/fine.js';
 import { scribe } from '@/src/game/scribe.js';
 import { answer, late } from '@/lib/talk/answer';
 import { ROLES, host } from '@/lib/talk/roles';
 import { DRY, services, type Quick } from '@/lib/talk/services';
+import { TWO, both, voicesOf } from '@/lib/talk/two';
 import { why } from '@/lib/why';
-import { LATE, writer } from '@/lib/writer';
+import { LATE, pairs, writer } from '@/lib/writer';
 
 export const maxDuration = 60;
 
@@ -232,14 +234,14 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
         if (dried) out({ t: 'enough', who: dried });
       });
     }
-    const t = parsed.data as Turn;
+    const t = parsed.data as Turn, voices = t.pair && !t.english ? voicesOf(t.pair) : undefined;
     return lines(req, async (out, gone) => {
-      const voice = can.speak ? S.voice(t.who, t.english) : null, kept = only ? null : heard(player, t).catch((e) => (console.warn('[talk] not kept:', why(e)), null)), plain = !mine && !only && !t.host && !t.english && !ROLES[t.who], [news, { arm, how }, story] = await Promise.all([about(t.prompt).catch(() => undefined), mine || only || t.host ? { arm: null, how: undefined } : writer(player), plain ? carries(player, t.ride, t.person.name, t.city).catch((e) => (console.warn('[story]', why(e)), null)) : null]), city = t.host && (await settled(t.city).catch(() => null)), air = city && city.radio && city.speak === 'open' ? 'open' : 'shut';
-      let quick: Quick = {}, reply = '', failed = '', tells = false;
-      await answer(S, { ...t, at: CITIES[t.city].talk.prompt, ...(t.host ? { guide: host(t.host, air) } : { role: ROLES[t.who] }), ride: t.scene, news, ...(story && { story }) }, (m) => {
+      const voice = can.speak ? S.voice(voices?.[0] ?? t.who, t.english) : null, kept = only ? null : heard(player, t).catch((e) => (console.warn('[talk] not kept:', why(e)), null)), plain = !mine && !only && !t.host && !t.english && !voices && !ROLES[t.who], [news, { arm, how }, story] = await Promise.all([about(t.prompt).catch(() => undefined), voices ? { arm: null, how: pairs(t.pair!) } : mine || only || t.host ? { arm: null, how: undefined } : writer(player), plain ? carries(player, t.ride, t.person.name, t.city).catch((e) => (console.warn('[story]', why(e)), null)) : null]), city = t.host && (await settled(t.city).catch(() => null)), air = city && city.radio && city.speak === 'open' ? 'open' : 'shut';
+      let quick: Quick = {}, reply = '', failed = '', tells = false, turn: unknown;
+      await answer(S, { ...t, at: CITIES[t.city].talk.prompt, ...(t.host ? { guide: host(t.host, air) } : voices ? { guide: TWO, role: both(t.pair!), voices } : { role: ROLES[t.who], pair: undefined }), ride: t.scene, news, ...(story && { story }) }, (m) => {
         if (m.t === 'words' && m.story && m.line) tells = true;
         if (m.t === 'quick') quick = m as Quick;
-        if (m.t === 'say') reply += m.text;
+        if (m.t === 'say') (reply += (m.n !== turn && m.n ? '\n' + (m.who ? PAIRS[t.pair!].who[1].name + ': ' : '') : '') + m.text), (turn = m.n);
         if (m.t === 'words' && m.line) reply = m.line as string;
         // whether whoever has something to tell takes longer or fails more often than all others (told() in lib/story.ts)
         if (m.t === 'words' && plain) spend(tells ? 'story:lines' : 'plain:lines', 1), Number(m.first) > LATE && spend(tells ? 'story:late' : 'plain:late', 1);

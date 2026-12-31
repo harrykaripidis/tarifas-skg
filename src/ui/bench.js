@@ -61,7 +61,7 @@ export class Bench {
     const turn = (all, now) => all[(all.indexOf(now) + by + all.length) % all.length];
     if (this.tab === 'car') return (this.shown = turn(SHOWN.map((c) => c.id), this.shown));
     if (this.wares) { const ids = this.wares.map(([id]) => id); return this.pick(this.trial === null ? ids.at(by > 0 ? 0 : -1) : turn(ids, this.trial)); }
-    if (this.kind) return this.pick(turn(FITS[this.kind].all.map(([id]) => id), this.trial || this.worn));
+    if (this.kind) return this.pick(turn(this.garage.all(this.kind).map(([id]) => id), this.trial || this.worn));
   }
   /** Tries it on. What is theirs already stays on at once, unless somebody sits in the back. */
   pick(id) {

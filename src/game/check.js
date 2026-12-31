@@ -13,7 +13,7 @@ const MANY = 7, APART = 350, OFTEN = 1.5; // so many at once, so many metres fro
 const LONG = 45, SHORT = 3, ALMOST = 2.2; // seconds that one of the others stands there: alone, with a long queue behind, and how much faster it goes for each one in it. Whoever is alone is kept for long, so that there nearly always is a queue
 export const CAB = 3; // a cab in the queue counts for so many: somebody sits in it for whom this is a long time
 export const FINE = 10, SHARE = 0.3; // euros of the game, and how many of those who blow have to pay them, whatever the machine says
-/** The same for a meter that runs too fast (RIGGED in bought.js). A small gamble that pays in the long run: one test in some twenty-six rides against a euro or so more on each. To drive through the test, which costs FINE for certain, is no cheaper. */
+/** The same for a meter that runs too fast (RIGGED in bought.js), with a passenger in the cab: without one it does not run, and nobody sees it. A small gamble that pays in the long run: one test in some twenty-six rides against a euro or so more on each. To drive through the test, which costs FINE for certain, is no cheaper. */
 export const DEAR = 20, SEEN = 0.4;
 export const SPILL = 15; // metres past the line: whoever has stopped by then is tested there, and whoever has not pays the fine for certain
 

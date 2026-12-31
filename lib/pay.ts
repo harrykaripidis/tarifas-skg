@@ -109,6 +109,12 @@ export async function checkout(player: string, { hours, cents, fine, sort }: Pas
   return open && secret ? { id, secret, key: open } : { url: url! };
 }
 
+/** The address that a buyer has typed into Stripe's form, or nothing if they have not paid there. player: only they may ask. */
+export async function typed(id: string, player: string, at: Pick<Stripe, 'checkout'> = stripe()) {
+  const s = await at.checkout.sessions.retrieve(id);
+  return s.metadata?.what === WHAT && s.client_reference_id === player && s.payment_status !== 'unpaid' ? s.customer_details?.email || null : null;
+}
+
 type Session = Pick<Stripe.Checkout.Session, 'id' | 'payment_status' | 'client_reference_id' | 'metadata' | 'amount_total' | 'payment_intent' | 'customer_details'>;
 const name = (o: string | { id: string } | null) => (typeof o === 'string' ? o : o?.id || null);
 

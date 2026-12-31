@@ -174,7 +174,7 @@ export function services(key: (name: string) => string, spent: (what: string, n:
               notes = notes.slice(0, at);
             }
             // below its line the small one sometimes writes what it thinks of it. Only a tourist's line has a second part
-            const line = model === SMALL && !q.english && /^\s*\S.*(?=\n)/.exec(said + bit)?.[0];
+            const line = model === SMALL && !q.english && !q.pair && /^\s*\S.*(?=\n)/.exec(said + bit)?.[0];
             if (line) {
               yield line.slice(said.length);
               return;

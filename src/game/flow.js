@@ -192,6 +192,7 @@ const NEXT_BINS = 70, CRAWLS = 0.42, ROUNDS = [0.05, 0.25, 0.7, 1.5, 2]; // metr
 const SOON = 40; // seconds: a tram that comes before a queue has had its green
 const SQUEEZE = 8; // seconds that somebody has to get past another who waited for them just as they did
 const RING = 45; // seconds: when they still wait for each other after that there are more than two of them, in a ring, and it no longer matters whose turn it is
+const JAMMED = [90, 300], FAINT = 120; // seconds that a car has stood until it may go where a house hides it, and where it is only this many metres away or more
 const HELD = 3; // seconds that somebody who stands in one junction leaves the next one to those whose turn it is
 const ROUND = 185, SQUARE = 300; // metres: round less than that is a roundabout, or a square like one. A longer one has to be one street all the way round, or half of the blocks of the city would be one
 const LEAVE = 12; // so much more somebody in one likes a street that leads out of it
@@ -905,6 +906,11 @@ export class Flow {
     if (p.facing !== p.h) (p.facing = p.h), (p.cos = Math.cos(p.h)), (p.sin = Math.sin(p.h)); // once a step for each driver, and not for every car near them
     return dx * p.cos + dz * p.sin > d * 0.35 || (p.gaze !== undefined && dx * Math.cos(p.gaze) + dz * Math.sin(p.gaze) > d * 0.35); // also where the driver has turned to look
   }
+  /** Does it have to stay because of this driver, at the distance whose square is d? One that has stood for long may go behind a house as well, and one that has stood longer than any light is red also where it is only small in the distance. Of two that locked each other up on Εθνικής Αμύνης in Thessaloniki one of all the drivers around always looked that way: they stood there for an hour, and the next city server took them over as they were (30 Dec 2026). */
+  needed(c, p, d) {
+    if (c.halt || !(c.stood > JAMMED[0])) return this.seen(c.x, c.z, p) || this.awaited(c.x, c.z, p);
+    return this.seen(c.x, c.z, p) && !(c.stood > JAMMED[1] && d > FAINT * FAINT) && !this.behind(c.x, c.z, p);
+  }
   /** Is it on the way of somebody who drives fast, though they cannot see it yet? */
   awaited(x, z, p) {
     if (!(p.v > FAST)) return false;
@@ -1205,6 +1211,15 @@ export class Flow {
     return null;
   }
 
+  /** Whether it would get past o in the middle of its lane. */
+  inLane(c, o) {
+    const { side } = c;
+    c.side = 0;
+    const b = this.blockage(c, o, o.len, 16, 0.1);
+    c.side = side;
+    return !b;
+  }
+
   /** Room to go round a cab that has stopped: how far to move over, or null. */
   room(c, at, cab) {
     // what counts is the street the cab stands in, even while c is still on the way there
@@ -1307,7 +1322,12 @@ export class Flow {
     if (!chain && c.queued > patience) {
       if (first?.c === c && this.time - first.t < TURN) {
         first.t = this.time;
-        if (this.time - first.from > (c.no === 'exit' ? 10 : c.no === 'box' ? 40 : 20)) (box.first = null), (c.queued = patience - 4); // did not work out: let somebody else try. Not so soon where it only waits for those in there to get out: of a queue on an avenue the next two came in each time, and whoever wanted to join it stood for minutes
+        // as long as those in its way get out one by one it is worth waiting. On an avenue that moves at walking pace the last of them was not out after 40 s, the next two came in, and nobody got out of Σιτρά in Larissa for 20 minutes (30 Dec 2026)
+        let most = 0;
+        if (small && c.no === 'box') for (const [o, P] of box) if (o !== c && this.clash(T, P, c, o)) most++;
+        if (most < first.most) first.from = this.time;
+        first.most = most;
+        if (this.time - first.from > (c.no === 'exit' ? (small ? 25 : 10) : c.no === 'box' ? 40 : 20)) (box.first = null), (c.queued = patience - 4); // did not work out: let somebody else try. Not so soon where it only waits for those in there to get out: of a queue on an avenue the next two came in each time, and whoever wanted to join it stood for minutes
       } else box.first = { c, T, t: this.time, from: this.time };
     } else if (chain && next === 1) box.first = { c, T, t: this.time, from: this.time }; // its turn there as well
     // nobody waits for ever because somebody is stuck in there, but whoever is only just setting off is not stuck. `stuck` begins anew at every red light, and a green is shorter than 20 s: a bus stood behind a motorcycle through one green after the other, and Βασιλίσσης Σοφίας, Αλεξάνδρας and Μεσογείων behind it (30 Dec 2026)
@@ -1338,7 +1358,7 @@ export class Flow {
     let space = wall - clear - c.len - 1.5;
     if (space < 60) for (let k = 0; k < m; k += 2) if (rears[k] < wall) space -= rears[k + 1];
     for (const [o, P] of box) if (P !== T && P.to === T.to && o !== c && o.kind !== MOTO && o.route.indexOf(P) >= o.i) space -= o.len + 2; // whoever goes in there before it from another street
-    if (space < 0 && !(next < 2 && this.over(N, T))) return (c.no = 'exit'), false; // an avenue queues past a small street as if it were not there
+    if (space < 0 && !(next < 2 && (this.over(N, T) || (first?.c === c && this.juttingIn(N, T))))) return (c.no = 'exit'), false; // an avenue queues past a small street as if it were not there
     // give way: side street to avenue, left turn to oncoming
     if (c.queued < patience + 5 && !T.merge) {
       const mine = T.from.e.cls, eta = Math.max(dist, 0) / Math.max(c.v, 3), far = small ? 75 : 45, gap = small ? eta + Math.sqrt(T.len + c.len) + 1 : eta + 3; // onto an avenue: until it is over there, from a standstill
@@ -1418,6 +1438,11 @@ export class Flow {
     N.top ??= N.all.reduce((m, e) => Math.min(m, e.cls), 9);
     return N.top <= 2 && !T.from.sig && T.from.e.cls === N.top && T.to.e.cls === N.top && Math.abs(T.ang) < 0.5 && N.all.every((e) => e === T.from.e || e === T.to.e || (e.cls === N.top ? e.one && e.a === T.node : e.cls - N.top >= 2));
   }
+  /** Does a street come into an avenue over one of its lanes, so that whoever waits at the end of it stands in that lane? They may stand in the junction as well then, once it is their turn. The queue on the other lanes of Γρηγορίου Λαμπράκη never left room behind the junction with Αγίου Χαραλάμπους, and a whole lane stood behind one car for a quarter of an hour (Larissa, 30 Dec 2026). */
+  juttingIn(N, T) {
+    N.top ??= N.all.reduce((m, e) => Math.min(m, e.cls), 9);
+    return N.top <= 2 && !T.from.sig && T.from.e.cls > N.top && T.to.e.cls === N.top && this.joins(T.from).some(({ key }) => { const M = this.pieces.get(key); return M && !M.sig && M.e.cls === N.top; });
+  }
   /** The streets of the small roundabout that a street is a part of, or null. */
   ring(e) {
     if (e.ring !== undefined) return e.ring;
@@ -1452,10 +1477,13 @@ export class Flow {
   rethink(c) {
     const T = c.balk, at = c.route.indexOf(T), box = this.boxes.get(T.node);
     if (at <= c.i) return;
-    if (box?.first?.c === c) box.first = null;
+    const turn = box?.first?.c === c ? box.first : null;
+    if (turn) box.first = null;
     c.shun = id(T.to.e, T.to.dir);
     this.reroute(c, () => { c.route.length = at, this.leave(c, false), this.plan(c); });
     c.shun = null;
+    const now = c.route[at];
+    if (turn && now?.node === T.node && now.to.e === T.to.e && now.to.dir === T.to.dir) (turn.T = now), (box.first = turn); // there is no other way: it stays next, or the avenue took its turn from it every 20 s
   }
   /** How many seconds until the whole of c is so many metres on. Behind somebody slow it takes as long as they do. */
   across(c, way) {
@@ -1897,10 +1925,10 @@ export class Flow {
           const d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2;
           if (d < pd) pd = d;
           if (!hidden && pd < CLOSE * CLOSE) break; // it stays, and how much nearer somebody else is makes no difference
-          if (d < NEAR * NEAR) (hidden &&= !this.seen(c.x, c.z, p) && !this.awaited(c.x, c.z, p)), (spare &&= p.has > p.want + 1);
+          if (d < NEAR * NEAR) (hidden &&= !this.needed(c, p, d)), (spare &&= p.has > p.want + 1);
         }
         c.pd = Math.sqrt(pd);
-        if (lost || c.pd > NEAR || (hidden && !c.lined && ((c.pd > 250 && !(c.shift > this.time)) || c.stuck > 25 || c.fed > 75 || c.done || (c.pd > 120 && spare && !(c.shift > this.time)) || (this.nav.shut.on.length && c.route[c.i].lane && this.nav.shut.full(c.route[c.i].e))))) {
+        if (lost || c.pd > NEAR || (hidden && !c.lined && ((c.pd > 250 && !(c.shift > this.time)) || c.stuck > 25 || c.stood > JAMMED[1] || c.fed > 75 || c.done || (c.pd > 120 && spare && !(c.shift > this.time)) || (this.nav.shut.on.length && c.route[c.i].lane && this.nav.shut.full(c.route[c.i].e))))) {
           for (const p of this.eyes.near(c.x, c.z)) if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < NEAR * NEAR) p.has--;
           this.leave(c, true);
           c.halt = 0;
@@ -2108,6 +2136,10 @@ export class Flow {
       const Q = o.route[o.i];
       if (moto && c.slip === null && P.lane && Q.lane && Q.e !== P.e && stands(o)) continue; // that one waits at the end of another street, and those in the middle of this lane get past it as well: it waited for the lane to clear, the motorcycle for it, and all of Βασιλίσσης Σοφίας for the two of them (30 Dec 2026)
       const b = this.blockage(c, o, o.len, 16, -0.1);
+      if (b && b.gap > -half && moto && c.stood > HELD && stands(o) && this.inLane(c, o)) { // where the lanes bend, one that rides between two of them has the corner of a car in the other one before it. It gets past in the middle of its own, and those behind it do as well: they stood through one green after another on Γρηγορίου Λαμπράκη in Larissa (30 Dec 2026)
+        (c.slip = null), this.time < c.until ? c.over.push(o) : ((c.over = [o]), (c.until = this.time + SQUEEZE));
+        continue;
+      }
       if (b && b.gap > -half) follow(Math.max(b.gap, 0.05), b.v, 1.2, 'beside');
     }
     if (c.pass !== null) for (const o of this.around(c.x, c.z)) if (o !== c && o !== lead && Math.cos(o.h - c.h) < 0.4) {

@@ -39,10 +39,12 @@ import { able } from './clip/able.js';
 import { LOUDEST, Sound, USUAL_VOLUME, castFor } from './game/audio.js';
 import { FIRST_CARS, paintOf, TAXI, Vehicles } from './actors/vehicles.js';
 import { Traffic } from './actors/traffic.js';
-import { Others } from './actors/others.js';
+import { DRAWN, Others } from './actors/others.js';
 import { People } from './actors/people.js';
 import { GAVE_UP, TOO_MUCH } from './ui/graphics.js';
 import { Atlas, KINDS } from './ui/atlas.js';
+import { stay } from './ui/stay.js';
+import { leaving } from './going.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { Teleport } from './ui/teleport.js';
 import { snapToRoad } from './game/teleport.js';
@@ -64,7 +66,6 @@ import { habit } from './game/habit.js';
 import { Garages, WAY } from './game/garages.js';
 import { Petrol } from './game/petrol.js';
 import { Licence } from './game/licence.js';
-import { CABS } from './game/wire.js';
 import { identify } from './game/line.js';
 import { OnAir } from './game/onair.js';
 import { First } from './game/first.js';
@@ -81,6 +82,7 @@ import { Shop } from './game/shop.js';
 import { Streets } from './game/streets.js';
 import { allowed } from './allow.js';
 import { Record } from './game/record.js';
+import { inFront } from './game/guests.js';
 import { Moves } from './game/moves.js';
 import { Save } from './game/save.js';
 import { steering } from './game/steering.js';
@@ -325,7 +327,7 @@ const bikes = vehicles.standing(scene, Q.near, city.scooter, city.m.gloss);
 if (bikes) city.lods.push(bikes), (city.parkedBikes = (...a) => vehicles.parkedBikes(...a));
 await breathe();
 shaders();
-const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, CABS, camera);
+const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, DRAWN, camera);
 await inSteps(traffic.opening());
 pieces.onGone = (gone) => traffic.forget(gone);
 const others = new Others(clock, { len: vehicles.len[0], paint: TAXI });
@@ -713,7 +715,7 @@ function menu(from) {
   map.toggle(false);
   if (gaze.free) setLook(false); // the mouse is needed here
   record.use('menu');
-  shop.menu(from, { can: fares.talk.price && fares.talk.can, home: () => (last.keep(), location.reload()), over: (id) => (last.keep(), licence.cross(id)), secs: () => last.before + record.driven });
+  shop.menu(from, { can: fares.talk.price && fares.talk.can, home: () => (last.keep(), leaving(), location.reload()), over: (id) => (last.keep(), licence.cross(id)), secs: () => last.before + record.driven });
 }
 hud.onMenu = menu;
 /** Into the garage before which they stand. */
@@ -730,6 +732,7 @@ hud.options.switches = () => {
     { name: 'Ένταση ραδιοφώνου', key: '− +', least: 0, most: LOUDEST, there: () => !sound.fixedVolume, now: () => sound.volume, set: (v) => volume(0, v) },
     extra && (extra.on || fares.done) && { name: 'Ασύρματος', act: 'airToggle', now: () => extra.on, turn: () => (extra.turn(!extra.on), door.open && hud.card?.close(true)) }, // whoever has never had it on reads first who hears them, on the black screen
     extra?.knob,
+    extra && (extra.on || fares.done) && { name: 'Ο ασύρματος χαμηλώνει το ραδιόφωνο', now: () => sound.yields, turn: () => sound.setYields(!sound.yields) },
     ...(extra?.switches || []),
   ];
 };
@@ -792,6 +795,8 @@ byHand();
 const OVER = -Math.PI; // over the right shoulder: the driver sits on the left
 const gaze = { yaw: 0, to: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 }, turning = new Turning(); // to: where the mouse, a key or somebody beside the cab has it, yaw: that and the turn
 let playing = false, wasReady = false, teleport = null;
+// Only at a computer: a phone has no such keys, and may close the page without asking anyway. Our own apps have a window without a question, which would just not close. The bank's page takes the place of ours while they pay
+if (!touch && !globalThis.shell) stay({ drives: () => playing && !document.querySelector('.sheet.till'), asked: () => letGo(), stayed: () => record.note('stayed') });
 picture.keep = () => playing && last.keep();
 hud.graphics.now = () => ({ level: about, share: view.scale / view.pace.most, short: view.scale < 0.95, fps: playing && 1000 / stats.ms });
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || !!e.target?.isContentEditable; // a field that is being written in keeps its keys
@@ -1074,7 +1079,7 @@ function begin(again) {
   if (!again && was) known.forget();
   if (fares.talk.things) gives(fares.talk.things), (fares.talk.things = null); // after that: a new game begins with an empty cab
   void record.start({ touch: !!TOUCH, fresh: !done, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car, again || !was, done); // with nothing to go back to there was nothing yet: they were still choosing their graphics, perhaps
-  void record.ready.then(() => record.tutorial === 'on' && fares.talk.look(true)); // the answers of that passenger are counted apart
+  void record.ready.then(() => record.tutorial === 'on' && fares.talk.look(true)).then(() => fares.rare.tried()); // the answers of that passenger are counted apart
   if (touch && done < RIDES) {
     const on = half('brakes');
     aid = on ? new Aid(car, record) : null;
@@ -1146,6 +1151,7 @@ const set = {
 };
 // Where it cannot be made nobody hears of it. Whoever opens /?clip gets one of any talk, however dull
 const redraws = FILMS && !/least|bare/.test(LEVEL); // a ride in its streets, for the film of it
+if (DEBUG && params.has('pair')) fares.pair.always = params.get('pair') || 'any'; // all who wait are two: ?pair=mama for those (pairs.js), ?pair for any
 if (params.get('clip') !== '0') able(...(DEBUG && params.get('clip') === 'test' ? [{ 360: ['vp09.00.31.08'] }] : [])).then((sizes) => Object.assign(fares.tape, { on: !!(set.sizes = sizes) && redraws, flat: !!sizes && !redraws && LEVEL !== 'bare', short: true }, params.has('clip') && { good: 0 }));
 let tech;
 /** Opens and closes what ui/tech.js shows. Hardly anybody ever asks for it, so it comes only then. */
@@ -1378,7 +1384,8 @@ function tick(dt, now, real = dt) {
   map.update(others.all);
   if (fares.ride) {
     people.setRider(fares.ride.p, -car.lateral, winter);
-    people.passenger.update(dt, { voice: sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral, seat: car.springs.seat });
+    sound.beside(inFront(fares.ride.p));
+    people.rides(dt, { voice: sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral, seat: car.springs.seat, shows: fares.ride.shows > fares.ride.t, kept: cabin.rightBusy }, fares.ride.p.mate && fares.pair.faces(sound.mouth()));
   }
   weather.update(dt, car, sky);
   sky.set(clock.hour, weather.cover);

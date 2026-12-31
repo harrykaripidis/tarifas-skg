@@ -5,7 +5,7 @@ import { fresh } from './fresh';
 
 // a database of its own, in memory, and a Resend that says what it is told to
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none', RESEND_API_KEY: 're_none', SITE_URL: 'https://www.tarifas.cab' });
-const { OFTEN, claim, grant, revoke } = await import('./pay'), { give } = await import('./codes'), { held } = await import('./hours'), { MORE, letter, link, more, post } = await import('./mail'), { counts } = await import('./log'), { read } = await import('./codes'); const { MOVES } = await import('../src/ui/pay.js');
+const { OFTEN, claim, grant, revoke } = await import('./pay'), { give } = await import('./codes'), { held } = await import('./hours'), { MORE, letter, link, more, post, went } = await import('./mail'), { counts } = await import('./log'), { read } = await import('./codes'); const { MOVES } = await import('../src/ui/pay.js');
 
 type Asked = { url: string; key: string; name: string; body: { from: string; to: string; subject: string; text: string; html: string } };
 let asked: Asked[] = [], answers: (() => Response | Promise<Response>)[] = [], said: string[] = [];
@@ -131,4 +131,14 @@ test('one connection sends ten a day, however many passes there are', async () =
     is.push(await more(who, TO, from('10.0.0.4')));
   }
   assert.deepEqual([is.filter((x) => x === 'sent').length, is.slice(10)], [10, ['enough', 'enough']]);
+});
+
+test('only whoever has paid is told where the letter went', async () => {
+  const D = '00000000-0000-4000-8000-00000000000d', id = 'cs_test_somepayment61', seen: string[] = [], ask = async (i: string, who: string) => (seen.push(i + who), 'driver@gmail.con');
+  await grant(paid(61, { client_reference_id: D }));
+  assert.equal(await went(D, id, ask), 'driver@gmail.con');
+  for (const [who, what] of [[A, id], [null, id], [D, 'cs_test_somepayment99'], [D, 'AEHK-3479']] as const) assert.equal(await went(who, what, ask), null);
+  await revoke('pi_61');
+  assert.equal(await went(D, id, ask), null);
+  assert.deepEqual(seen, [id + D]);
 });

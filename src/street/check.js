@@ -8,7 +8,6 @@ import { sink, walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { U } from '../world/materials.js';
 import { beware } from '../game/carols.js';
-import { bought } from '../game/bought.js';
 import { DEAR, FINE, fine, QUEUE, SAY, SEEN, SHARE, SPILL, VOICES } from '../game/check.js';
 import { BUS, HALF, LENS, POLICE } from '../game/flow.js';
 import { christmas } from '../game/season.js';
@@ -326,7 +325,7 @@ export class Police {
     if (!V.quiet) fares.hush = Math.max(fares.hush, 0.6); // the passenger listens as well
     if (V.step === 'greet' && V.t > 0.2) return (V.step = 'blow'), (V.t = 0), this.blow(car);
     if (V.step === 'blow' && V.t > 2.6) {
-      V.meter ??= bought.seen.has('meter') && Math.random() < SEEN; // that comes first, and then nothing else is written down
+      V.meter ??= R?.rig > 1 && Math.random() < SEEN; // only while it runs, for a passenger (`rig` in fares.js): in an empty cab there is nothing to see. That comes first, and then nothing else is written down
       V.caught ??= V.meter || Math.random() < SHARE;
       if (V.caught && V.quiet && others && V.t < 2.6 + LATE) return; // that they have to hear
       const more = V.meter ? this.charge('Πρόστιμο για το ταξίμετρο', DEAR) : V.caught ? this.charge('Πρόστιμο') : {}, dear = !V.caught ? '' : !more.fine ? 'broke' : V.meter ? 'meter' : this.reason(R);

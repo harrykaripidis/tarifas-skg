@@ -7,7 +7,7 @@ import { fresh } from './fresh';
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '' });
 const { db } = await import('./db'), s = await import('../db/schema'), { GUESTS } = await import('../src/game/guests.js'), { H, W, hang, spread } = await import('../src/world/posters.js');
 const { adverts, divide, hanging, hangUp, light, showing, takeDown } = await import('./ads'), { keep, radioAdverts, spots, turnOn, wasHeard, wasOpened, wentOut } = await import('./radio'), { board, finish, forget, start } = await import('./play');
-const { allPacks, called, dropPack, gotIn, keepPack, instant, newKey, openedTheirs, putIn, sponsors, typed } = await import('./packs'), { behind, results } = await import('./results'), { byDay, calendar, length, places, standing, timeline } = await import('./figures'), { reserved, state } = await import('./runs'), { hold } = await import('./settings'), { MINOR } = await import('./terms');
+const { allPacks, called, dropPack, gotIn, keepPack, instant, newKey, openedTheirs, putIn, sponsors, tried, typed } = await import('./packs'), { behind, results } = await import('./results'), { byDay, calendar, length, places, standing, timeline } = await import('./figures'), { reserved, state } = await import('./runs'), { hold } = await import('./settings'), { MINOR } = await import('./terms');
 
 const HOUR = 3600e3, book = GUESTS as Record<string, object>;
 before(async () => {
@@ -117,6 +117,7 @@ test('a passenger comes to those who have not met them in this package, and is c
   await made({ id: p, starts: Date.now() + HOUR / 2 }), await board(player, b), assert.equal(await (await db()).$count(s.meetings), 0, 'it has not begun'), await made({ id: p, starts: null });
   const [{ ends }] = await allPacks();
   await made({ id: p, on: true });
+  assert.deepEqual([await tried('lent'), await tried('nobody')], [[{ guest: 'lent', pack: p, name: 'Φούρνος', link: 'https://fournos.gr', small: 'Με σουσάμι' }], []], 'an admin tries them');
   assert.deepEqual(await sponsors(player), [{ guest: 'lent', pack: p, name: 'Φούρνος', link: 'https://fournos.gr', small: 'Με σουσάμι', adults: true, until: ends }]);
   await board(player, b), await board(player, b);
   const mine = async () => (await (await db()).select().from(s.meetings).where(eq(s.meetings.playerId, player)));

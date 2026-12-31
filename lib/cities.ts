@@ -36,8 +36,9 @@ export async function leadTo(id: Id, asked: Asked): Promise<never> {
   const said = new URLSearchParams(Object.entries(await asked).flatMap(([k, v]) => [v ?? []].flat().map((one) => [k, one]))).toString();
   redirect(SIGNS[id].path + (said && `?${said}`));
 }
-/** Whoever last drove in another city goes on there, if they can. */
+/** Whoever last drove in another city goes on there, if they can. But an advertiser's passenger is tried here (src/trying.js). */
 export async function goOn(asked: Asked) {
+  if ((await asked).guest) return;
   const jar = await cookies(), at = cityOf(jar.get(COOKIE)?.value);
   if (at === FIRST || !(await cities()).includes(at)) return;
   if (await leads((await ways()).get(at) || 'off', await asked, () => held(signed(jar.get(PLAYER)?.value, 'player')))) await leadTo(at, asked);

@@ -4,8 +4,9 @@ import { friendly } from '@/lib/friends';
 import { NAME, about } from '@/lib/site';
 import { PICTURES, shared } from '@/app/shared';
 import { CITIES } from '@/src/cities/all.js';
-import { FIRST, SIGNS } from '@/src/cities/signs.js';
+import { FIRST, SIGNS, real, where } from '@/src/cities/signs.js';
 import { Game } from '../game';
+import { Old } from '../old';
 import { Still } from '../still';
 import behindTall from './behind-tall.png';
 import behindWide from './behind-wide.png';
@@ -14,18 +15,18 @@ import wide from './street-wide.avif';
 import festiveTall from './xmas-tall.avif';
 import festiveWide from './xmas-wide.avif';
 
-const { is, path } = SIGNS.thessaloniki, ABOUT = about(is), COLOURS = Object.fromEntries(Object.entries(CITIES.thessaloniki.poster).map(([k, v]) => [`--${k}`, v])); // those of its cabs
+const { path } = SIGNS.thessaloniki, ABOUT = about('thessaloniki'), COLOURS = Object.fromEntries(Object.entries(CITIES.thessaloniki.poster).map(([k, v]) => [`--${k}`, v])); // those of its cabs
 
 export async function generateMetadata({ searchParams }: { searchParams: Asked }): Promise<Metadata> {
-  const title = `${NAME}: το παιχνίδι που σας κάνει ταξιτζή στη ${is}`;
+  const title = `${NAME}: το παιχνίδι που σας κάνει ταξιτζή ${where('thessaloniki')}`;
   if (!(await opened()).includes('thessaloniki')) return { title, robots: { index: false, follow: false } };
   const { f } = await searchParams, code = typeof f === 'string' && friendly(f);
   if (code) {
-    const where = ['Αθήνα', ...(await opened()).map((id) => SIGNS[id].is)].join(' ή ');
-    const { openGraph, twitter } = shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${where}`, 'Ένας φίλος σάς περιμένει στην πιάτσα. Δωρεάν, χωρίς κατέβασμα και χωρίς λογαριασμό.', `${path}?f=${code}`, PICTURES.called);
+    const towns = ['Αθήνα', ...(await opened()).map((id) => ('him' in SIGNS[id] ? where(id) : SIGNS[id].is))].join(' ή ');
+    const { openGraph, twitter } = shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${towns}`, 'Ένας φίλος σάς περιμένει στην πιάτσα. Δωρεάν, χωρίς κατέβασμα και χωρίς λογαριασμό.', `${path}?f=${code}`, PICTURES.called);
     return { openGraph, twitter };
   }
-  return { ...shared(`${NAME}: οδηγείτε ταξί στην αληθινή ${is}`, ABOUT, path, PICTURES.thessaloniki), title };
+  return { ...shared(`${NAME}: οδηγείτε ταξί ${real('thessaloniki')}`, ABOUT, path, PICTURES.thessaloniki), title };
 }
 
 /** Thessaloniki. While it is closed its address is the ordinary start page, as with the short one (app/to): a link from the hours in which it was open still leads somewhere. */
@@ -40,6 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Asked }) {
           <h1>{NAME}</h1>
           <p>{ABOUT}</p>
           <p><a href="/odigos">Πώς παίζεται</a> <a href="/nea">Τα νέα του παιχνιδιού</a></p>
+          <Old />
           <p className="made">Forked from <a href="https://github.com/christosporios/tarifas" target="_blank" rel="noopener noreferrer">christosporios/tarifas</a></p>
           <p className="made">Made by <a href="https://github.com/harrykaripidis" target="_blank" rel="noopener noreferrer">Harris Karipidis</a></p>
         </main>

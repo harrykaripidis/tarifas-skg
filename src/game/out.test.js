@@ -30,7 +30,7 @@ test('what may be an order is only worth a question: a kinder one, and what the 
 });
 
 /** A ride to a place at 0, 0, and the cab standing or moving somewhere on the way. talk: what the conversation is doing. */
-function ride({ x = 0, radius = 34, turns = 0, talk = 'idle', verdict = Promise.resolve(null), stuck = false } = {}) {
+function ride({ x = 0, radius = 34, more, turns = 0, talk = 'idle', verdict = Promise.resolve(null), stuck = false } = {}) {
   const said = [], notes = [], ends = [], signs = [], toasts = [], none = () => {}, car = { x, z: 0, h: 0, v: 0, travel: 0, hits: [], lateral: 0 };
   const people = { setRider: none, send: none, enter: none, path: () => null, walkers: [], actors: [] };
   const f = Object.create(Fares.prototype);
@@ -47,7 +47,7 @@ function ride({ x = 0, radius = 34, turns = 0, talk = 'idle', verdict = Promise.
   });
   f.answers = new Answers(f);
   const p = { woman: false, voice: 'anna' };
-  f.ride = { key: 'r', p, t: 60, travel: 0, wait: 0, held: 0, expect: 60, most: 9, km: 1, dist: 900, left: 100, best: 100, hits: 0, help: 0, asks: 0, mood: 0, moan: 99, chat: 99, chats: 9, guide: 99, turns, worth: 0, dest: { x: 0, z: 0, px: 0, pz: 0, radius, el: 'στο Σύνταγμα', en: 'Syntagma', ask: ['Στο Σύνταγμα', 'Syntagma'] }, fares: 0 };
+  f.ride = { key: 'r', p, t: 60, travel: 0, wait: 0, held: 0, expect: 60, most: 9, km: 1, dist: 900, left: 100, best: 100, hits: 0, help: 0, asks: 0, mood: 0, moan: 99, chat: 99, chats: 9, guide: 99, turns, worth: 0, dest: { x: 0, z: 0, px: 0, pz: 0, radius, more, el: 'στο Σύνταγμα', en: 'Syntagma', ask: ['Στο Σύνταγμα', 'Syntagma'] }, fares: 0 };
   /** Lets the cab stand, or roll at v, for so many seconds. until: stops when it is true, and says after how long. */
   const go = async (secs, { v = 0, until = () => false } = {}) => {
     for (let t = 0; t < secs; t += 0.1) {
@@ -72,6 +72,14 @@ test('a little short of the place will do, but not at a red light', async () => 
   assert.ok((await r.go(10, { until: r.left })) <= 2.4 && paid(r));
   const red = ride({ x: 80, stuck: true });
   assert.equal(await red.go(20, { until: red.left }), null);
+});
+test('a whole part of the city is large: they say so where it begins, and get out there, but not at a red light', async () => {
+  const at = (x, stuck) => ride({ x, radius: 80, more: 200, stuck }), r = at(270);
+  await r.go(1, { v: 8 }), assert.match(r.said.join() + r.signs.join(), /Εδώ είμαστε/);
+  assert.ok((await r.go(10, { until: r.left })) <= 2.4 && paid(r));
+  const red = at(270, true), off = at(300);
+  assert.equal(await red.go(20, { until: red.left }), null), assert.deepEqual(red.signs, []);
+  assert.equal(await off.go(20, { until: off.left }), null);
 });
 test('whoever stops further away hears how far it still is, once', async () => {
   const r = ride({ x: 180 });

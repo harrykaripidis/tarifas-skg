@@ -146,11 +146,18 @@ export class Shop {
   /** Their friends, out of the menu, and the taxis that they could ask. */
   mates(from) {
     const { hud, licence, mates: is, others, car } = this.g, muted = licence.extra?.muted;
-    const e = mates(this.sheets, from, { get city() { return here(); }, own: licence.number, around: () => is.around(others.near, car, (n) => n !== licence.number && !muted?.has(n)), room: () => licence.extra?.company, onUse: (what) => hud.onUse?.(what) });
+    const e = mates(this.sheets, from, { get city() { return here(); }, own: licence.number, around: () => is.around(others.near, car, (n) => n !== licence.number && !muted?.has(n)), room: () => licence.extra?.company, onAir: () => this.air(), onUse: (what) => hud.onUse?.(what) });
     hud.onUse?.('menu mates');
     is.read();
     e.querySelector('.back').lastChild.textContent = 'Πίσω στο ταξί';
     this.quiet(e);
+  }
+  /** The wireless on, from the page of their friends. Whoever has not agreed to its rules reads them first, and for that the menu goes. */
+  air() {
+    const { extra } = this.g.licence;
+    if (extra?.agreed) return extra.turn(true);
+    this.then = () => extra?.explain();
+    this.sheets.back(true);
   }
   /** On to another device, out of the menu. */
   move(from) {

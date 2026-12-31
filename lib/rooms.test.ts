@@ -45,6 +45,18 @@ test('with a pass to where most licences are left, above them too, but not where
   assert.equal(to(121, 200, 197, 200), A, 'the same number on both: where fewer drive');
   assert.equal(to(220, 200, 220, 200), A, 'both are full: the first one');
 });
+test('in Thessaloniki the larger server is filled first, and the other from when it is nearly full', () => {
+  const C = 'thessaloniki', D = 'thessaloniki2';
+  const to = (c: number, d: number, more: Parameters<typeof choose>[2] = {}, ofC = 100, ofD = 190) => choose([C, D], { [C]: seat(Math.max(0, ofC - c), 0, c, ofC), [D]: seat(Math.max(0, ofD - d), 0, d, ofD) }, more);
+  assert.deepEqual([to(16, 105), to(0, 150), to(0, 170)], [D, D, D], 'though there is more room on the first');
+  assert.deepEqual([to(0, 171), to(80, 171), to(90, 180)], [C, C, C]);
+  assert.equal(to(95, 175), D, 'both nearly full: where there is more room');
+  assert.equal(to(99, 190), C, 'no queue while there is room next door');
+  assert.deepEqual([to(16, 105, { paid: true }), to(16, 175, { paid: true })], [D, C]);
+  assert.deepEqual([to(16, 105, { was: C }), to(16, 105, { friends: { [C]: 1 } })], [C, C], 'whoever drives there stays, and a friend counts for more');
+  assert.equal(to(16, 105, {}, 200, 190), C, 'the larger one is the one with more licences');
+  assert.equal(choose([...both], { athens: seat(84, 0, 16, 100), athens2: seat(80, 0, 110, 190) }), A, 'Athens is as before');
+});
 test('whoever is on one stays there, as long as it answers', () => {
   assert.equal(choose([...both], { athens: seat(0, 350), athens2: seat(90) }, { was: A }), A);
   assert.equal(choose([...both], { athens2: seat(90) }, { was: A }), B, 'it is gone');
@@ -55,11 +67,11 @@ test('whoever is on one stays there, as long as it answers', () => {
 test('before it is open nobody is sent there, and then everybody without choosing', async () => {
   const me = { at: A, paid: false, friend: null } as const;
   assert.equal(await place(id(1), me), A);
-  assert.deepEqual(await running(), [A, 'thessaloniki', 'patra', 'larissa'], 'this fork keeps every built city open');
-  assert.deepEqual(await opened(), ['thessaloniki', 'patra', 'larissa']);
+  assert.deepEqual(await running(), [A, 'thessaloniki', 'patra', 'larissa', 'volos'], 'this fork keeps every built city open');
+  assert.deepEqual(await opened(), ['thessaloniki', 'patra', 'larissa', 'volos']);
   await settle({ open: [B] });
   mock.method(Date, 'now', () => later); // the web looks again every few seconds
-  assert.deepEqual([await running(), await opened()], [[A, 'thessaloniki', 'patra', 'larissa'], ['thessaloniki', 'patra', 'larissa']], 'the page has no other city to show for the second Athens: it is the same one');
+  assert.deepEqual([await running(), await opened()], [[A, 'thessaloniki', 'patra', 'larissa', 'volos'], ['thessaloniki', 'patra', 'larissa', 'volos']], 'the page has no other city to show for the second Athens: it is the same one');
   assert.equal(await place(id(1), me), B);
   assert.equal(await place(id(1), { ...me, was: A }), A);
   assert.equal(await place(id(1), { at: 'patra', paid: false, friend: null }), undefined, 'a city with one server');

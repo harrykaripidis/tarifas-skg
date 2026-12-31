@@ -21,7 +21,7 @@ import { pardon } from './moderate';
 import { owe } from './owed';
 import { type Change as Wrap, type What, instant, keepPack, putIn } from './packs';
 import { keep, type Change } from './radio';
-import { FIRST, SIGNS } from '../src/cities/signs.js';
+import { FIRST, SIGNS, the } from '../src/cities/signs.js';
 import { MOST, hold, settle, settled, type Mode, type Settings } from './settings';
 import { shelter } from './terms';
 import { heard, trouble } from './spoken';
@@ -136,13 +136,13 @@ export async function license(n: number, city: string = FIRST): Promise<Told> {
 }
 /** Not before there is a server for it: nobody would get a licence. */
 export async function openCity(id: Id, to: Doors): Promise<Told> {
-  const { open } = await settled(), { is } = SIGNS[id];
-  if (id === FIRST) return { error: `Η ${is} είναι πάντα ανοιχτή.` };
+  const { open } = await settled(), city = the(id);
+  if (id === FIRST) return { error: `${city} είναι πάντα ανοιχτή.` };
   if (to !== 'off' && !(built().includes(id) && (await headcount(id)))) return { error: 'Ο διακομιστής της πόλης δεν απαντάει, οπότε δεν θα έμπαινε κανείς.' };
   if (to !== 'all') await settle({ members: true }, id); // first: at no moment is it there for all. And a closed one gives no licences without a pass either, or whoever stands at its door would get in the moment it closes
   await settle({ open: to === 'off' ? open.filter((o) => o !== id) : [...new Set([...open, id])] });
   if (to === 'all') await settle({ members: false }, id);
-  return { ok: to === 'all' ? `Η ${is} άνοιξε για όλους.` : to === 'pass' ? `Η ${is} άνοιξε για όσους έχουν πάσο.` : `Η ${is} έκλεισε. Όσοι οδηγούν εκεί συνεχίζουν ως το τέλος της βάρδιας.` };
+  return { ok: to === 'all' ? `${city} άνοιξε για όλους.` : to === 'pass' ? `${city} άνοιξε για όσους έχουν πάσο.` : `${city} έκλεισε. Όσοι οδηγούν εκεί συνεχίζουν ως το τέλος της βάρδιας.` };
 }
 /** Whether the pages of one city call its own machine, at its own name (lib/straight.ts), or the front as before. It counts for whoever calls from then on; who is driving stays on the line that they have. */
 export async function ownDoor(id: Id, on: boolean): Promise<Told> {

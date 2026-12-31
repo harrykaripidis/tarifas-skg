@@ -19,8 +19,9 @@ const OWN = [
   said('(?:γεννη\\S*|ειμαι) (?:\\S+ ){0,2}?(?:το |του )?20(?:1[1-9]|2\\d)'), said('20(?:1[1-9]|2\\d) (?:γεννη)'),
   said(`(?:δεν ειμαι (?:ακομα |ουτε |ουτε καν )?|κατω (?:απο|των) (?:τα |των )?|(?:κλεινω|γινομαι) (?:\\S+ ){0,2}?)(?:${AGE}|${SOON})${END}${NO}`), // «δεν είμαι ούτε 16», «κλείνω τα 16 τον Μάρτιο»
   said('(?:παω|πηγαινω|ειμαι|τελειωνω|τελειωσα|εχω)(?: \\S+){0,4}? (?:δημοτικου|δημοτικο(?! (?:θεατρο|σταδιο|κολυμ|νοσοκ|παρκ))|γυμνασι|νηπιαγωγει)'), said('(?:πρωτη|δευτερα|τριτη|τεταρτη|πεμπτη|εκτη) (?:δημοτικου|γυμνασιου)'),
+  said('(?:του ?χρονου|(?:απο |τον )σεπτεμβρ\\S*)(?: \\S+){0,2}? (?:παω|πηγαινω|ξεκιναω|αρχιζω|μπαινω)(?: \\S+){0,2}? λυκειο(?!\\p{L})'), said('(?:παω|πηγαινω|ξεκιναω|αρχιζω|μπαινω)(?: \\S+){0,2}? λυκειο (?:του ?χρονου|(?:απο |τον )σεπτεμβρ)'), // who only starts λύκειο next year goes to γυμνάσιο now
 ];
-const ASKS = said("ποσ(?:ο|ων|α)(?: \\S+){0,2}? (?:χρον|ετων)|ποσ(?:ο|ων) (?:ετων |χρονων )?εισαι|τι ηλικια|ηλικια εχ|how old"), ONE = said(`${WORD}(?:${AGE}${END}|δημοτικο|γυμνασιο)`);
+const ASKS = said("ποσ(?:ο|ων|α)(?: \\S+){0,2}? (?:χρον|ετων)|ποσ(?:ο|ων) (?:ετων |χρονων )?εισαι|τι ηλικια|ηλικια εχ|how old"), ONE = said(`${WORD}(?:${AGE}${END}|δημοτικο|γυμνασιο)`), FIRST = said(`^(?:(?:εγω|ειμαι|ναι|ε|ρε)[,.;!]* )*${AGE}${END}${NO}`); // «13, και οδηγώ καλύτερα από σένα»: an age that begins the answer, however much comes after it
 const BORN = said(`${WORD}του (?:20)?(?:1[1-9]|2\\d)${END}`); // «ναι, του 14»: the year, as an answer, however much else is said with it. It may also be a taxi: Claude knows
 // Classes that only primary school has. One to three may be λύκειο. Without the question they are days of the week: «πάω Πέμπτη».
 const CLASS = said(`${WORD}(?:[456]ησ?|τεταρτη|πεμπτη|εκτη)${END}`), WHICH = said('ταξη (?:πασ|εισαι|πηγαιν)|(?:τι|ποια) ταξη');
@@ -29,7 +30,7 @@ export function childish(text: string, at: number, before: { text: string; at: n
   const t = bare(text).replace(/\s+/g, ' ').trim();
   if (OWN.some((r) => r.test(t))) return true;
   if (CLASS.test(t) && before.some((b) => !b.own && at - b.at < CLASSED && ((q) => WHICH.test(q) || ASKS.test(q))(bare(b.text)))) return true;
-  return (BORN.test(t) || (ONE.test(t) && t.split(' ').length <= 5)) && before.some((b) => !b.own && at - b.at < REPLY && ASKS.test(bare(b.text)));
+  return (BORN.test(t) || FIRST.test(t) || (ONE.test(t) && t.split(' ').length <= 5)) && before.some((b) => !b.own && at - b.at < REPLY && ASKS.test(bare(b.text)));
 }
 
 // Sexual talk to somebody under 18: one line of one driver is enough. While somebody may be that young Claude hears every line, first the small one, and is told so (YOUTH in lib/talk/referee.ts). Jev alone let 2 of 8 made-up ones of 27 Dec 2026 pass, because no word in them was rude.
@@ -46,14 +47,20 @@ export function minor(text: string, at: number, before: { text: string; at: numb
 }
 const CALLED = said('(?<!\\p{L})(?:μικρε|ο μικροσ|η μικρη|μικρ(?:ουλ|ουτσ)\\S*|πιτσιρικ\\S*|πιτσιριγκ\\S*|παιδακι|αγορακι|κοριτσακι|μπεμπη\\S*|νιανιαρ\\S*|μπομπιρα\\S*|ανηλικ\\S*|εφηβ\\S*|(?:εχεισ|πασ|εισαι)(?: \\S+){0,3}? (?:μωρο|μαθητ|σχολει|δημοτικ|γυμνασι|λυκει)\\S*|τετοια ηλικια|η μαμα σου|στη μαμα|kid|minor|underage)(?!\\p{L})'); // how somebody is treated whose voice is young
 // Support for Golden Dawn, for Kasidiaris or for the Nazis: off the air for good, the first time (the owner, 28 Dec 2026). Their names, and the slogan «αίμα, τιμή», which was written down as «ε μα τιμή» or «έμα, τιμή» every time that somebody had called it out.
-const NAMED = said('χρυσ\\S* ?αυγ|χρυσαυγ|κασ+[ιηυ](?:δ|γ[κγ]?|ντ)[ιηυ]?αρ|μιχαλολιακ|ρουπακια|φυσσα|εγερθ[ηιυε]|golden dawn'), SLOGAN = said('(?<!\\p{L})(?:αιμα|γαιμα|εμμ?α|(?:(?:ρ?ε|αι|α),? )?μα)[\\s,.;!·-]*(?:και |κι |η )?[\\s,]*(?:τιμη|τη μη|τι μη|τιμι)(?!\\p{L})');
+const NAMED = said('χρυσ\\S* ?αυγ|χρυσαυγ|[κχ]ασ+[ιηυ](?:δ|γ[κγ]?|ντ)[ιηυ]?[αε]ρ|μιχαλολιακ|ρουπακια|φυσσα|εγερθ[ηιυε]|golden dawn'), SLOGAN = said('(?<!\\p{L})(?:αιμα|γαιμα|εμμ?α|(?:(?:ρ?ε|αι|α),? )?μα)[\\s,.;!·-]*(?:και |κι |η )?[\\s,]*(?:τιμη|τη μη|τι μη|τιμι)(?!\\p{L})');
 // The same for the Nazis, with what they did and whom they did it to. Without its accent «με νάζι» is among them, and Claude lets it pass.
 const NAZIS = said('(?<!\\p{L})(?:(?:νεο)?ναζι(?!α|αρ)|nazi|εθνικοσοσιαλισ|χαιλ(?!\\p{L})|heil|[σζ]ιγ?κ χα[ιη]|αδολφ|ραιχ|φ[υι]ο?υ?ρερ|f[uü]hrer|σβαστικ|αγκυλωτ|γκεσταπο|(?:εσ[ -]?εσ|(?:τα|των|στα) ss)(?!\\p{L})|βερμαχτ|γκ(?:ε|αι)μπελ|χιμλερ|γκερινγκ|μενγκελε|αουσβιτσ|νταχαου|ολοκαυτωμ|κρεματορι|θαλαμ\\S* αερι|στουσ φουρνουσ|εβραι)|χιτλερ|hitler');
 const AFTER = 30_000; // milliseconds: «μόνο αυτοί» is about them if somebody has just named them
 const LATELY = 2; // lines back, of whoever
+// The slogan in pieces: one asks what comes to mind with «αίμα», the next says only «τιμή» and a third «χρυσή» (30 Dec 2026). Whoever gives a piece of it is off for good as well (the owner, 31 Dec 2026), and Claude reads what was said before it. Whoever only asks is not.
+const PIECE = said('(?<!\\p{L})(?:γ?αιμα|εμμ?α|τιμη|τη μη|τι μη|τιμι|χρυσ[ηιοα]|αυγη)(?!\\p{L})'), CUE = said('(?<!\\p{L})(?:γ?αιμα(?:τοσ)?|τιμη|χρυσ[ηιο]|αυγη|συνθημα|συνθηματα)(?!\\p{L})');
+const SHORT = 5; // words: a piece comes alone, or nearly
+const ROUND = 60_000; // milliseconds in which the others go on with it
 /** Whether somebody may have spoken for them. before: what was said shortly before it, the last one last. */
 export function extremist(text: string, at: number, before: { text: string; at: number }[]) {
   const names = (s: string) => ((t) => NAMED.test(t) || SLOGAN.test(t) || NAZIS.test(t))(bare(s).replace(/\s+/g, ' ').trim());
+  const t = bare(text).replace(/\s+/g, ' ').trim();
+  if (PIECE.test(t) && t.split(' ').length <= SHORT && before.some((b) => at - b.at < ROUND && CUE.test(bare(b.text)))) return true;
   return names(text) || before.slice(-LATELY).some((b) => at - b.at < AFTER && names(b.text));
 }
 
@@ -62,9 +69,9 @@ const DEADLY = said('(?<!\\p{L})(?:(?:ξε)?σκοτω[νσ]|(?:εσφα|σφα)
 /** Whether somebody may have said that they will kill or badly hurt a person, or have. */
 export const deadly = (text: string) => DEADLY.test(bare(text).replace(/\s+/g, ' ').trim());
 
-// A disability as an insult. Jev hardly notices these words (0.06 to 0.12 on 30 Dec 2026, less than for a curse at the traffic), so with one of them Claude hears the line however low the doubt is. It decides: «καθυστερημένος» is also whoever is late, and a customer may be in a wheelchair.
-const SLURS = said('(?<!\\p{L})(?:καθυστερημεν|αναπηρ|σακατ[ηε]|μογγολ|αυτιστικ|σπαστικ|(?:αμεα|νταουν)(?!\\p{L})|retard)');
-/** Whether somebody may have used a disability as an insult. */
+// A disability as an insult, and a slur for trans people. Jev hardly notices these words (0.06 to 0.12 on 30 Dec 2026, less than for a curse at the traffic), so with one of them Claude hears the line however low the doubt is. It decides: «καθυστερημένος» is also whoever is late, and a customer may be in a wheelchair. For «τραβέλι» Jev gives 0.12 to 0.4. For calling on a driver to do something with their mouth it gives 0.04 to 0.06 (31 Dec 2026), and a grandfather may smoke a pipe. A curse at somebody's mother is here for when it is written down half wrong.
+const SLURS = said('(?<!\\p{L})(?:καθυστερημεν|αναπηρ|σακατ[ηε]|μογγολ|αυτιστικ|αυτισμ|[γρ]?αμ[ωοη]\\p{L}*(?: τ(?:η|ην|ισ|ησ))? μα[νμ]αδ?(?:α|εσ)? σ(?:ασ|ου)(?!\\p{L})|σπαστικ|τραβελι(?!ν)|τραβεστι|(?:αμεα|νταουν)(?!\\p{L})|retard|τσιμπουκ|(?:παρ|κανε|καντε|ρουφα)\\p{L}*(?: \\p{L}+){0,3} πιπα(?!\\p{L}))');
+/** Whether somebody may have used a disability as an insult, or a slur for trans people, or asked for sex. */
 export const slurs = (text: string) => SLURS.test(bare(text).replace(/\s+/g, ' ').trim());
 
 // Advances to another driver. One is none, and many of them to one who does not want them are (28 Dec 2026: about eight in seven minutes, each of them mild, and others on the channel had asked for it to stop). Songs and friends are full of these words, so they only find what the large Claude then reads together (`presses` in lib/talk/referee.ts).

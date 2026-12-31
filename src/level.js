@@ -1,5 +1,5 @@
 // How much detail this machine gets. Decided once, before anything loads.
-import { ANEW, GOING, goOn } from './going.js';
+import { ANEW, GOING, goOn, leaving } from './going.js';
 import { TOUCH } from './ui/touch.js';
 
 export const LEVELS = {
@@ -294,6 +294,7 @@ export function restart(why = 'card', going = false) {
   } catch {}
   if (going) goOn();
   if (why !== 'moved') globalThis.dispatchEvent?.(new Event(ANEW)); // the city keeps the cab for longer then (game/licence.js)
+  leaving();
   location.reload();
 }
 

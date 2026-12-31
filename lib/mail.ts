@@ -11,7 +11,7 @@ import { db } from './db';
 import { count, crowded, enough, sign } from './guard';
 import { held } from './hours';
 import { AGAIN, FAINT, type Letter, address, button, carry, mails, mute, para, sheet } from './letters';
-import { OFTEN } from './pay';
+import { OFTEN, typed } from './pay';
 import { NAME, SITE } from './site';
 import { why } from './why';
 
@@ -46,6 +46,13 @@ export async function post(to: string | null | undefined, p: Bought, waits = AGA
   } catch (e) {
     mute(why(e));
   }
+}
+
+/** Where the letter with the code of this payment went, for whoever has just made it: only Stripe's form has seen what they typed, so they can look at it once more only after they have paid. Null if it is not theirs any more, or nothing went out. */
+export async function went(player: string | null, id: string, ask = typed): Promise<string | null> {
+  if (!mails() || !player || !/^cs_[a-z]+_\w{10,250}$/.test(id)) return null;
+  const [p] = await (await db()).select({ who: passes.playerId, back: passes.refundedAt }).from(passes).where(eq(passes.id, id));
+  return p?.who === player && !p.back ? ask(id, player) : null;
 }
 
 export const MORE = 3; // letters a day with the code of one pass to an address that was typed here: two slips and a good one. Whoever has not paid sends none, and nothing in it is theirs to write
