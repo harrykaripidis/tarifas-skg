@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { CITIES } from './all.js';
-import { FIRST, SIGNS, doorOf, into, isCity, mapOf, onwards, others, passed, real, the, twins, way, where } from './signs.js';
+import { FIRST, SIGNS, doorOf, into, isCity, mapOf, onwards, passed, real, the, twins, way, where } from './signs.js';
+import { AWAY } from '../street/onward.js';
 
 const ids = Object.keys(SIGNS);
 test('every city has its sign, its page and a road to every other', () => {
@@ -49,9 +50,11 @@ test('a page shows the way to every other city that it may show, and never to it
   assert.deepEqual(onwards('athens', 'athens thessaloniki'), [{ id: 'thessaloniki', km: 502 }]);
   assert.deepEqual(onwards('thessaloniki', 'athens thessaloniki lamia'), [{ id: 'athens', km: 502 }]);
   for (const nothing of [undefined, '', 'athens']) assert.deepEqual(onwards('athens', nothing), []);
-  // on 31 December 2026 Volos opened as the fifth, and no page had a sign to it
-  const five = 'athens thessaloniki patra larissa volos', ids = (l) => l.map(({ id }) => id);
-  assert.deepEqual(ids(onwards('athens', five)), ['thessaloniki', 'patra', 'volos']);
-  assert.deepEqual(ids(onwards('volos', five)), ['athens', 'thessaloniki', 'larissa']);
-  for (const here of five.split(' ')) assert.deepEqual(ids(others(here, five)), five.split(' ').filter((id) => id !== here), here);
+  // on 31 December 2026 Volos opened as the fifth, when only three had room: first it had no sign, and then Larissa had none
+  const all = Object.keys(SIGNS), five = all.filter((id) => mapOf(id) === id);
+  for (const here of five) {
+    const to = onwards(here, all.join(' ')).map(({ id }) => id);
+    assert.deepEqual(to, five.filter((id) => id !== here), here);
+    assert.ok(to.length <= AWAY, `${to.length} signs, and the printed sheet has room for ${AWAY}`);
+  }
 });

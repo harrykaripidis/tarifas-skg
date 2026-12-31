@@ -1204,6 +1204,7 @@ body:not(.geared) .with-gears { display: none !important; }
 @media (min-height: 521px) and (min-width: 721px) and (max-aspect-ratio: 11/10) { /* the poster covers the street, or nearly: they stand by the road that the small cab takes, above the start button */
   .signs { position: absolute; left: 12px; bottom: 100%; display: flex; gap: 14px; }
   .signs a { position: relative; width: 33.6em; height: 11.2em; margin-bottom: 6em; font-size: 7px; visibility: visible; opacity: 1; --in: .2em; --down: 0em; }
+  .signs:has(a:nth-child(4)) a { font-size: min(7px, calc((100vw - 112px) / 4 / 33.6)); } /* four of them side by side */
   .signs a::before { content: ''; position: absolute; top: 100%; left: 20%; right: 20%; height: 6em; border: solid #9a9fa1; border-width: 0 1.1em; }
 }
 @media (min-width: 721px) and (max-aspect-ratio: 11/10) and (min-height: 521px) { .begin:has(.signs) { margin-top: 130px; } }

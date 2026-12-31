@@ -65,8 +65,8 @@ export default async function Page({ params }: PageProps<'/apotelesmata/[key]'>)
         {breaks && breaks.next.length > 0 && <section className="next">
           <h2>Επόμενο διάλειμμα</h2>
           <table className="narrow breaks">
-            <thead><tr><td>Πόλη</td><td /><td>Ώρα Ελλάδας</td></tr></thead>
-            <tbody>{breaks.next.map((b) => { const [time, more] = told(b, r.at); return <tr key={b.city}><th scope="row">{b.city}</th><td>{more}</td><td><b>{time}</b></td></tr>; })}</tbody>
+            <thead><tr><td>Πόλη</td><td /><td>Ώρα</td></tr></thead>
+            <tbody>{breaks.next.map((b) => { const [time, more] = told(b, r.at); return <tr key={b.city}><th scope="row">{b.city}</th><td className={b.is === 'at' ? undefined : 'long'}>{more}</td><td><b>{time}</b></td></tr>; })}</tbody>
           </table>
           <p className="small">Σε κάθε διάλειμμα παίζει ένα από τα σποτ σας. Ξεκινά μόνο αν κάποιος οδηγεί στην πόλη με το ραδιόφωνο ανοιχτό, αλλιώς περιμένει. Από το ένα ως το επόμενο περνούν τουλάχιστον {breaks.every} λεπτά.</p>
         </section>}
